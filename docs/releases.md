@@ -5,6 +5,39 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
+## 0.30.0 (2026-11-28)
+
+Edits in a large model cost much less in a host that stays running: the editor, `maquettiste watch` and the agent server
+(MCP). Nothing a model produces changes: the same model gives the same findings, plan and generated files, which tests
+compare against the full check on every change. Measured on a 5,000-entity model (100,000 generated files), one entity
+edited:
+
+| One edit | 0.29.0 | 0.30.0 |
+|---|---:|---:|
+| Memory allocated | about 2.7 GB | about 1.2 GB |
+| Garbage-collection pauses | 1.2 to 1.5 s | none |
+| Time to regenerate | 3.6 to 4.1 s | about 1.9 to 2.0 s |
+| Memory held until the next edit | about 2.1 GB | about 1.6 GB |
+
+- **The previous model is let go as soon as an edit is read**, instead of staying in memory while the next one is built.
+- **Validation after an edit checks what the edit reaches**: the changed elements and the ones whose findings can depend on
+  them. Some changes, such as to settings, scripts or custom kinds, or more than 512 files at once, still validate the
+  whole model.
+- **The check for out-of-date files skips by key**: a unit none of whose inputs changed is not hashed again. Generated
+  files are still checked for hand edits in every unit, as before.
+- **The rescan after an edit is cheaper**, and manifests and unit states stay in memory, read again only when their file
+  changes on disk.
+- **Building the model needs about a third less temporary memory**, and each id, pointer and path is held once in memory.
+- **Previews.** The database view and the query and binding SQL previews no longer validate and build the whole model on
+  every call; they share the host's model. A preview that arrives while a generation run builds the model waits for that
+  run instead of building it a second time.
+- **One-off commands** (`maquettiste validate` or `generate` run once) still read, check and build the whole model each
+  time; they gain the smaller memory use. Reading a model is about 0.15 s slower on a cold start, the price of holding each
+  id once.
+- **For hosts using the engine package:** `EngineJson.Options` now carries one string converter. It reads and writes strings
+  as before; a JSON schema exported from these options describes string properties as any value, and a copy given a
+  `DictionaryKeyPolicy` does not apply it to string keys.
+
 ## 0.29.0 (2026-11-27)
 
 - **The reference sample and the test fixtures use designed tables and bindings.** Each was converted once with "Create
