@@ -3,7 +3,7 @@
 Status: design, revision 2, 2026-11-28. The owner asked for it on 2026-11-27, after measurements showed that one entity
 edit in a large model costs the whole model ("Models should not require that kind of memory"). On 2026-11-28 the owner
 approved the order in section 9 (revision 2), which replaces the plan in sections 4 and 7 where they differ. Steps 1 to 3
-of that order are built; section 10 has the results. Ruling R1 (section 8) and the reuse decision (step 4) are open.
+of that order are built and released in 0.30.0; section 10 has the results. Ruling R1 (section 8) and the reuse decision (step 4) are open.
 
 ## 1. The problem
 
