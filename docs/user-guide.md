@@ -6174,6 +6174,34 @@ and reach the templates the same way; edit them in the element's JSON. A table c
 table inspector's column section, as a property bag. Validation reports a value that does not match as MQ5001 on `/properties/<name>`, and templates read the merged value
 as `entity.properties.retentionDays`.
 
+#### Example: who makes a lifecycle's decisions
+
+Custom properties can describe behaviour the engine does not know, for a pack to build. For example, a team may want each
+decision in a lifecycle to be made by a person (`manual`), by AI with a person confirming (`copilot`), or by AI alone
+(`autopilot`). `.maquettiste/extensions/ai-mode.json` gives processes and states that choice:
+
+```json
+{
+  "name": "ai-mode",
+  "description": "Who makes a decision: a person, AI with a person confirming, or AI alone.",
+  "appliesTo": { "kinds": ["process", "state"] },
+  "properties": {
+    "aiMode": { "type": "string", "enum": ["manual", "copilot", "autopilot"] }
+  }
+}
+```
+
+- The process holds the lifecycle's default: `"properties": { "aiMode": "copilot" }`.
+- A decision is a state that waits for one event per path. It holds its own `aiMode` only when it differs from the
+  default. A choice state is not a good holder: it picks a path from the data at once, so nobody makes a decision there.
+- The inspector of a process or a state shows an **aiMode** picker, and validation refuses any other value (MQ5001).
+- Templates read `state.properties.aiMode` and fall back to the process's value themselves.
+
+The engine gives `aiMode` no meaning: simulation and scenarios ignore it, and nothing checks how it is used. Rules that go
+with it belong to the pack. For example, a pack may treat any transition with a gate as manual, since signatures are
+always given by people. An actor for the AI agent, allowed to send the decision's events, lets scenarios show it
+choosing a path.
+
 #### Translatable properties (`x-translatable`)
 
 A top-level string property of an extension file, or of a stereotype's `parameters`, can be marked
