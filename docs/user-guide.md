@@ -6174,6 +6174,93 @@ and reach the templates the same way; edit them in the element's JSON. A table c
 table inspector's column section, as a property bag. Validation reports a value that does not match as MQ5001 on `/properties/<name>`, and templates read the merged value
 as `entity.properties.retentionDays`.
 
+#### Example: who makes a lifecycle's decisions
+
+Custom properties can describe behaviour the engine does not know, for a pack to build. For example, a team may want each
+decision in a lifecycle to be made by a person (`manual`), by AI with a person confirming (`copilot`), or by AI alone
+(`autopilot`). `.maquettiste/extensions/ai-mode.json` gives processes and states that choice:
+
+```json
+{
+  "name": "ai-mode",
+  "description": "Who makes a decision: a person, AI with a person confirming, or AI alone.",
+  "appliesTo": { "kinds": ["process", "state"] },
+  "properties": {
+    "aiMode": { "type": "string", "enum": ["manual", "copilot", "autopilot"] }
+  }
+}
+```
+
+- The process holds the lifecycle's default: `"properties": { "aiMode": "copilot" }`.
+- A decision is a state that waits for one event per path. It holds its own `aiMode` only when it differs from the
+  default. A choice state is not a good holder: it picks a path from the data at once, so nobody makes a decision there.
+- The inspector of a process or a state shows an **aiMode** picker, and validation refuses any other value (MQ5001).
+- Templates read `state.properties.aiMode` and fall back to the process's value themselves.
+
+The engine gives `aiMode` no meaning: simulation and scenarios ignore it, and nothing checks how it is used. Rules that go
+with it belong to the pack. For example, a pack may treat any transition with a gate as manual, since signatures are
+always given by people. An actor for the AI agent, allowed to send the decision's events, lets scenarios show it
+choosing a path.
+
+#### Example: how links follow revisions
+
+The `links` list of a type's `revisions` block says what a revise of that type does to its links: **Stay**, **Move** or
+**Duplicate** (see [Revisions](#revisions)). Some teams also need to say what a link does when the item it *points at* is
+revised, and how many revisions of an item are in force at once. The engine has no words for these, so custom properties
+can carry them for a pack. `.maquettiste/extensions/revision-links.json` gives relations three properties:
+
+```json
+{
+  "name": "revision-links",
+  "description": "What a link does when the item it points at is revised.",
+  "appliesTo": { "kinds": ["relation"] },
+  "properties": {
+    "targetEnd": { "type": "string", "x-ref": { "kind": "end", "of": "$element" } },
+    "targetBinding": { "type": "string", "enum": ["pinned", "floating", "float-then-freeze"] },
+    "reResolve": { "type": "boolean" }
+  }
+}
+```
+
+- `targetEnd` names the end whose item gets revised. A relation's properties belong to the whole relation, not to one end,
+  so this says which way the other two read. Its value is the end's id; a role name is MQ2010.
+- `targetBinding` says what the link does when the target gets a new revision that comes into force. `pinned`: it stays on
+  the revision it points at. `floating`: it moves to the new revision. `float-then-freeze`: it moves while the item holding it
+  is still in draft, and stays put once that item is released.
+- `reResolve` says that when the item holding the link is revised, the link its new revision gets (moved or duplicated, as
+  the `links` list says) points at the target's latest revision in force, not the one the earlier revision pointed at.
+
+`.maquettiste/extensions/revision-policy.json` gives entities the policy for their own revisions:
+
+```json
+{
+  "name": "revision-policy",
+  "description": "Whether one or several revisions of an item are in force at once.",
+  "appliesTo": { "kinds": ["entity"] },
+  "properties": {
+    "revisionPolicy": { "type": "string", "enum": ["single-effective", "multiple-effective"] }
+  }
+}
+```
+
+With `single-effective`, a new revision coming into force replaces the one before it. With `multiple-effective`, several
+are in force together, and each ends by its own rule.
+
+Two built-in parts complete the picture:
+
+- **Whether a revision is in force** can be a lifecycle on the type, such as Not yet effective, Effective, Superseded and
+  Closed. Rights, trigger points and `in_state` can then read it, and scenarios can run it.
+- **Checks and actions on these events** can be trigger points on your own verbs. Add verbs such as `float` and `pin`
+  (see [Verbs](#verbs)), then trigger points that name them. A check with Severity Error refuses the step, and one with
+  Warning lets it through with a warning; an action runs before the checks, with the change, or after commit. Checks and
+  actions when the holder is revised go on `revise`. Narrow such points by type or with **Only if**: `ends` fits only
+  `connect`, `disconnect`, `read`, `modify`, `freeze` and `thaw` (MQ8102), and the pack reads the relation's properties to
+  know which links a point concerns.
+
+The engine gives these properties no meaning. In a scenario, nothing moves a link when its target is revised, and one
+object's revision coming into force does not change another's: both wait for scenarios across objects. Nothing checks how
+the properties combine. A pack that reads them can build all of it.
+
 #### Translatable properties (`x-translatable`)
 
 A top-level string property of an extension file, or of a stereotype's `parameters`, can be marked
