@@ -307,7 +307,8 @@ export function withGenerationHints(generation: Generation | undefined, pack: st
 }
 
 /** Per-pack generation hints (common.json $defs/generationHints: skip, rename, variables); the key is a pack name or "*". */
-function GenerationHintsEditor({ id, json, edit, flush }: EditorContext) {
+function GenerationHintsEditor({ id, json, edit, flush, title = true }: EditorContext & { title?: boolean }) {
+  const project = useProject();
   const generation = ((json as { generation?: Generation }).generation ?? {}) as Generation;
   const [pack, setPack] = useState("");
   const dom = `${domIdOf(id)}-gen`;
@@ -315,9 +316,11 @@ function GenerationHintsEditor({ id, json, edit, flush }: EditorContext) {
     edit((j) => setOptional(j as Rec, "generation", withGenerationHints((j as { generation?: Generation }).generation, name, hints)));
   const packs = Object.keys(generation).sort((a, b) => (a === "*" ? -1 : b === "*" ? 1 : a.localeCompare(b)));
   const adding = pack.trim();
+  // The project's packs (and "*") the hints do not name yet, offered while typing; any other name can still be typed.
+  const offered = ["*", ...(project.data?.packs ?? []).map((p) => p.name).sort((a, b) => a.localeCompare(b))].filter((n) => !generation[n]);
   return (
     <section className="flex flex-col gap-2" data-testid="generation-hints">
-      <SectionTitle>Generation hints</SectionTitle>
+      {title ? <SectionTitle>Generation hints</SectionTitle> : null}
       <p className="text-12 text-secondary">Hints for one generator pack by name, or for every pack with “*”.</p>
       {packs.map((name) => {
         const hints = generation[name] ?? {};
@@ -373,7 +376,19 @@ function GenerationHintsEditor({ id, json, edit, flush }: EditorContext) {
         }}
       >
         <Field label="Pack" htmlFor={`${dom}-new`}>
-          <Input id={`${dom}-new`} className="font-mono" placeholder="pack name or *" value={pack} onChange={(e) => setPack(e.target.value)} />
+          <Input
+            id={`${dom}-new`}
+            className="font-mono"
+            placeholder="pack name or *"
+            list={`${dom}-packs`}
+            value={pack}
+            onChange={(e) => setPack(e.target.value)}
+          />
+          <datalist id={`${dom}-packs`}>
+            {offered.map((n) => (
+              <option key={n} value={n} label={n === "*" ? "* (every pack)" : n} />
+            ))}
+          </datalist>
         </Field>
         <Button size="sm" type="submit" disabled={!adding || !!generation[adding]}>
           <Plus /> Add hints
@@ -386,7 +401,7 @@ function GenerationHintsEditor({ id, json, edit, flush }: EditorContext) {
 /** The Code generation tab: per-pack generation hints, then the custom properties from the extension schemas that
  * apply (SchemaForm), then the property bag of the free keys (`propertyBag: false` leaves it to a host that shows its own).
  * Every editor kind's document has `generation`, so the tab always shows. */
-export function useCodeGenerationTab(ctx: EditorContext, options: { propertyBag?: boolean } = {}): EditorSubTab {
+export function useCodeGenerationTab(ctx: EditorContext, options: { propertyBag?: boolean; hintsTitle?: boolean } = {}): EditorSubTab {
   const project = useProject();
   const vocab = useVocabularies(ctx.kind);
   const stereotypes = ((ctx.json as { stereotypes?: string[] }).stereotypes ?? []) as string[];
@@ -401,7 +416,7 @@ export function useCodeGenerationTab(ctx: EditorContext, options: { propertyBag?
     label: EDITOR_TAB_LABELS.codeGeneration,
     content: (
       <div className="flex flex-col gap-2">
-        <GenerationHintsEditor {...ctx} />
+        <GenerationHintsEditor {...ctx} title={options.hintsTitle !== false} />
         {extensions.length ? (
           <SchemaForm
             idPrefix={`${domIdOf(ctx.id)}-prop`}

@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 import { useServices } from "./context";
 import { useEditorNavigation } from "./navigation";
 import { RAIL_LABELS, RAIL_NAME } from "@/model/labels";
+import { isWorkspaceLoaded, preloadWorkspace } from "./workspaceViews";
 
 const item = (view: SidebarView, icon: LucideIcon, home: Workspace) => ({ view, ...RAIL_LABELS[view], icon, home });
 
@@ -26,6 +27,9 @@ export const RAIL: { view: SidebarView; label: string; tooltip: string; icon: Lu
 
 const buttonClass = "grid size-7 place-items-center rounded-control text-secondary hover:bg-accent-subtle hover:text-primary";
 
+/** The screen the last rail click asked for (a click on a screen still loading opens it only if nothing was chosen since). */
+let pendingScreen: Workspace | null = null;
+
 export function Rail() {
   const { store } = useServices();
   const workspace = useEditor(store, (s) => s.workspace);
@@ -36,7 +40,15 @@ export function Rail() {
     store.getState().setSidebar(view);
     // A hidden explorer comes back when its rail icon is clicked (the rail is the explorer's edge).
     if (store.getState().explorerCollapsed) store.getState().toggle("explorer", false);
-    if (store.getState().workspace !== home) openWorkspace(home);
+    if (store.getState().workspace === home) return;
+    // The current screen stays until the next one's code has arrived (no full-screen spinner between screens).
+    // The last click wins: a screen still loading does not open after another one was chosen.
+    pendingScreen = home;
+    if (isWorkspaceLoaded(home)) openWorkspace(home);
+    else
+      void preloadWorkspace(home).then(() => {
+        if (pendingScreen === home && store.getState().workspace !== home) openWorkspace(home);
+      });
   };
   return (
     <nav
@@ -54,6 +66,8 @@ export function Rail() {
               aria-label={label}
               aria-current={current ? "page" : undefined}
               data-testid={`rail-${view}`}
+              onPointerEnter={() => void preloadWorkspace(home)}
+              onFocus={() => void preloadWorkspace(home)}
               onClick={() => show(view, home)}
               className={cn(buttonClass, current && "bg-accent-subtle text-accent")}
             >
@@ -69,7 +83,12 @@ export function Rail() {
           aria-label={RAIL_LABELS.settings.label}
           aria-current={workspace === "settings" ? "page" : undefined}
           data-testid="rail-settings"
-          onClick={() => openWorkspace("settings")}
+          onPointerEnter={() => void preloadWorkspace("settings")}
+          onFocus={() => void preloadWorkspace("settings")}
+          onClick={() => {
+            pendingScreen = "settings";
+            openWorkspace("settings");
+          }}
           className={cn(buttonClass, workspace === "settings" && "bg-accent-subtle text-accent")}
         >
           <Settings className="size-5" aria-hidden />

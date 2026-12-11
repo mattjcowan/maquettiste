@@ -385,6 +385,11 @@ export function AttributeGrid({
                         onClick={(e) => {
                           if (column.kind === "type" && !isEditing && definition?.onClick(typeRefId(a), e)) return;
                           setActive({ row: r, col: c });
+                          // One click flips a yes/no cell (and keeps focus on it); Space and Enter still do.
+                          if (column.kind === "toggle" || column.kind === "key") {
+                            startEdit(r, c);
+                            focusCell(r, c);
+                          }
                         }}
                         title={
                           column.kind === "type" && typeRefId(a)
@@ -393,7 +398,7 @@ export function AttributeGrid({
                               ? display(a, column.key, typeOptions) || undefined
                               : undefined
                         }
-                        onDoubleClick={() => startEdit(r, c)}
+                        onDoubleClick={column.kind === "toggle" || column.kind === "key" ? undefined : () => startEdit(r, c)}
                         onKeyDown={(e) => onCellKeyDown(e, r, c)}
                         className={cn(
                           "h-[var(--mq-row-h)] px-1.5 align-middle outline-none",

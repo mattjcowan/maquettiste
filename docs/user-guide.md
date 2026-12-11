@@ -49,6 +49,8 @@ The editor is laid out like an IDE:
 
 ### Hiding panels, and what the editor remembers
 
+Edits save by themselves a moment after you stop typing. Ctrl+S (Cmd+S) saves any pending edit at once and says "All changes saved".
+
 Every panel hides and comes back, so a crowded screen can get the room it needs. Each has a button in its header, a
 command in the palette (Toggle explorer, Toggle inspector, Toggle bottom panel, Toggle editor tabs, Toggle top bar
 controls) and a shortcut:
@@ -171,8 +173,9 @@ tab in the centre, beside the screen. A single click opens it in the **preview**
 click replaces; editing it, a double click or Enter keeps it open. Each editor has top controls (name, domain, and for an
 entity its key, **Base entity**, **Is abstract**, stereotypes, tags and category as chips) over tabs:
 
-- **Entity**: Attributes, Relationships, Indexes, Storage, Inheritance, Seed data, References, Code generation. The
-  attribute grid's last two columns are each attribute's **Display name** and **Description** (what the attribute
+- **Entity**: Attributes, Relationships, Indexes, Storage, Inheritance, Seed data, References, Code generation. In the
+  attribute grid a click on a yes/no cell (Key, Req, Uniq, Idx) flips it, and so do Space and Enter. The
+  grid's last two columns are each attribute's **Display name** and **Description** (what the attribute
   means; the whole text shows when you hover the cell, and Shift+Enter adds a line while you edit it). Under
   the attribute grid, **Inherited** lists the base entities' fields and **Virtual** the fields the entity's stereotypes
   add, both read-only. Relationships has **New relationship…**, which starts the New relationship dialog from this
@@ -234,7 +237,7 @@ database shows on the Database screen at once. The explorers remember which rows
 - **Domain model**: the domains, each with one folder per kind (Entities, Relationships, Enums, Value objects, Custom
   types, Seed data), and elements not in a domain listed first under "Not in a domain". Its screen is the canvas.
   Cards are entities with their attributes; edges are relationships with their cardinality. Click a card or an edge
-  to select it and edit it in the inspector. The diagram picker lists the diagrams and, for each domain, "All of
+  to select it and edit it in the inspector; double-click one to open its editor. The diagram picker lists the diagrams and, for each domain, "All of
   <domain>". "Add related" pulls in neighbours to a chosen depth, and Auto-layout untangles the diagram. Export
   writes SVG or PNG.
 
@@ -532,7 +535,7 @@ database shows on the Database screen at once. The explorers remember which rows
 
   **Columns.** Under the diagram, the **Columns** panel lists the selected table's columns in a grid: Name, Type,
   Length, Prec. (precision), Scale, Native, Null, Default, Comment and Description, with key and foreign key markers.
-  Arrow keys move, Enter or F2 edits (Enter again saves), Escape cancels, Tab moves right, Space toggles Null, and a
+  Arrow keys move, Enter or F2 edits (Enter again saves), Escape cancels, Tab moves right, a click or Space toggles Null, and a
   description edits in a text area where Shift+Enter adds a line. Each saved cell is one change of the table's file you
   can undo. Clearing Native goes back to the dialect's type map. The Comment column shows the comment the database gets:
   an explicit comment, else (with the **comments** convention, on by default) the column's description. The panel hides
@@ -5207,7 +5210,8 @@ Selecting a file opens its diff below and, on the right, **Why this file**: pack
 the reason and every cause; **What it read** asks the engine for the inputs the unit recorded. Generation is
 incremental, so most units are skipped when little changed: **Unchanged units** lists them, and **Why not?** on one
 answers "Skipped: its 23 recorded inputs are unchanged since its last render, and its outputs are intact."
-**Explain** answers for any pack, unit and element, planned or not: the pack is disabled, not in this run, the scope
+**Explain** takes a pack, a unit (the list offers the units of the plan) and an element, which you find by typing its
+name (it starts as the selected element; empty means the whole model), and answers for it, planned or not: the pack is disabled, not in this run, the scope
 does not cover that kind, a filter excludes it, `generation.skip` is set, or it renders and why.
 
 ### Regenerate one element or one unit

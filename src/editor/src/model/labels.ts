@@ -449,6 +449,7 @@ export const CHART_LABELS = {
   layoutState: (state: string) => `Lay out the states of ${state}`,
   loading: "Laying out the chart…",
   notSaved: "Arrangement not saved yet: moving a state, Layout, pan or zoom saves it in the process diagram.",
+  shortcuts: "Shortcuts",
   hint: "Drag a state's dot onto another state to draw a transition · Arrows move · Enter enters · Esc leaves · Tab walks transitions · N adds a state · T draws a transition · F2 renames · Delete deletes · F12 opens · Shift+F12 lists uses",
   linking: (source: string) => `New transition from ${source}: pick the target with the arrow keys or the mouse, Enter or a click confirms, Esc cancels.`,
   linkHandle: (source: string) => `Draw a transition from ${source} (drag onto the target state)`,
@@ -1248,3 +1249,18 @@ export const APPROVAL_LABELS = {
   moveToTip: "The stage that holds this signature. Choosing another moves it there.",
   durationPlaceholder: "PT4H",
 } as const;
+
+/** The Settings tabs by their address segment, as the tab strip names them (the breadcrumbs follow it). */
+export const SETTINGS_TAB_LABELS: Record<string, string> = {
+  general: "General",
+  tags: "Tags",
+  categories: "Categories",
+  stereotypes: "Stereotypes",
+  verbs: "Verbs",
+  conventions: "Conventions",
+  locales: "Locales",
+  validation: "Validation",
+  project: "Type maps, outputs, formatters",
+  explorer: "Explorer",
+  assistant: "Assistant",
+};

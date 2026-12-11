@@ -162,7 +162,8 @@ test("Layout creates InvoiceLifecycle's diagram; the Diagrams explorer lists it 
   // Looking at a chart creates nothing: it is drawn from a layout held in memory.
   await expect(state(page, "Draft")).toBeVisible();
   await expect(chart(page).locator("xpath=..").getByTestId("chart-not-saved")).toBeVisible();
-  await expect(state(page, "Draft").getByTestId("state-bound-member")).toHaveText("Draft");
+  // The bound member is not repeated when it reads the same as the state's name.
+  await expect(state(page, "Draft").getByTestId("state-bound-member")).toHaveCount(0);
   await page.waitForTimeout(600);
   expect(await diagramOf(page, INVOICE_LIFECYCLE)).toBeNull();
 

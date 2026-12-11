@@ -1,7 +1,7 @@
 // The editor shell (SPEC Section 14, phase2-design.md 4.8): top bar, workspace rail, explorer,
 // the active workspace, the inspector and the bottom panel, with resizable, collapsible regions
 // in the F6 focus order rail → explorer → center → inspector → bottom.
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, useLocation } from "react-router";
 import { Explorer } from "@/explorer/Explorer";
@@ -31,6 +31,7 @@ import { Breadcrumbs } from "./Breadcrumbs";
 import { ServicesProvider, useServices, type AppServices } from "./context";
 import { parseLocation } from "./navigation";
 import { Rail } from "./Rail";
+import { WORKSPACE_VIEWS, preloadAllWorkspaces } from "./workspaceViews";
 import { GenerateExplorer } from "@/workspaces/generate/GenerateExplorer";
 import { useGlobalShortcuts } from "./shortcuts";
 import { BrandingSync } from "./branding";
@@ -41,18 +42,6 @@ import { useSnapshotScope, useSnapshotUrlSync } from "@/snapshots/state";
 import { SnapshotDialogs } from "@/snapshots/SnapshotDialogs";
 import { CompareView } from "@/snapshots/CompareView";
 import { NotForSnapshot } from "@/snapshots/NotForSnapshot";
-
-function named<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
-  return lazy(() => load().then((m) => ({ default: m[name] })));
-}
-
-const WORKSPACE_VIEWS: Record<Workspace, ComponentType> = {
-  entities: named(() => import("@/workspaces/entities/EntitiesWorkspace"), "EntitiesWorkspace"),
-  "reference-data": named(() => import("@/workspaces/reference-data/ReferenceDataWorkspace"), "ReferenceDataWorkspace"),
-  database: named(() => import("@/workspaces/database/DatabaseWorkspace"), "DatabaseWorkspace"),
-  generate: named(() => import("@/workspaces/generate/GenerateWorkspace"), "GenerateWorkspace"),
-  settings: named(() => import("@/workspaces/settings/SettingsWorkspace"), "SettingsWorkspace"),
-};
 
 export { LIMITS };
 
@@ -189,6 +178,7 @@ function Shell({ asOf }: { asOf: string | null }) {
   useLayoutPersistence();
   useGlobalShortcuts();
   useSourceRenameFollow();
+  useEffect(() => preloadAllWorkspaces(), []);
 
   const workspace = useEditor(store, (s) => s.workspace);
   const sidebar = useEditor(store, (s) => s.explorer.active);
@@ -251,7 +241,7 @@ function Shell({ asOf }: { asOf: string | null }) {
           </>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          {workspace === "generate" || workspace === "settings" ? null : <Breadcrumbs />}
+          <Breadcrumbs />
           <EditorTabBar workspace={workspace} />
           <main
             aria-label={`${SCREEN_LABELS[workspace]} screen`}
