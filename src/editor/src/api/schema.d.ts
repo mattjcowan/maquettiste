@@ -500,6 +500,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export elements as rows
+         * @description A row set (docs/engineering/rows-design.md): the elements of `kind` (element rows), or the items of one of its lists with
+         *     `list` (list rows, such as `attributes` or `members`), as flat rows for spreadsheets, scripts and other tools. Columns:
+         *     `@id`, `@parent` (list rows: the element that holds the item), `@hash` (the element's hash when exported), then field paths
+         *     joined by `.` (`name`, `key.strategy`, `properties.owner`). Without `fields`, the columns are the leaves of every exported
+         *     document or item (plain objects walked; lists, `kind`, `$schema`, ids and members whose name holds a dot left out; an
+         *     object keyed by ids is one JSON cell), top-level members in the schema's order. The element-page filters narrow the
+         *     elements; rows come in their order (kind, name, id), items in list order. `kind=seed` is refused (400): seeds have their own
+         *     CSV.
+         *
+         *     CSV (the default) is UTF-8 without a byte order mark, LF line ends, RFC 4180 quoting and typed cells, the seed rows file's
+         *     rules: a quoted cell is text, an unquoted cell is a number, `true`, `false`, an array or an object when it reads as one,
+         *     else text, and an empty unquoted cell is no value. `format=json` answers `{ kind, list, columns, rows }`, each row an
+         *     object of the cells that hold a value. The MCP tool `export_rows` and `maquettiste model export-rows` answer the same.
+         */
+        get: operations["exportRows"];
+        put?: never;
+        /**
+         * Preview or apply a row import
+         * @description Compares each row with the model and runs every change as one batch (docs/engineering/rows-design.md section 5). The body is
+         *     `{ "content": "<CSV text>" }` or the JSON row set itself (`{ kind, list, columns, rows }`), JSON as every write of the API.
+         *
+         *     Per row: `@id` names an element of the kind (or, for list rows, an item of the `@parent` element's list), or is empty or an
+         *     unused id for a new one (appended at the end of the list); an element row whose unused `@id` comes with a `@hash` is refused
+         *     as `not-found` (its element was deleted after the export); a `@hash` that differs from the element's hash refuses the row
+         *     as `conflict`; a cell with no value removes the member (a member holding `null` stays), a value sets it, and a value equal
+         *     to the current one changes nothing. Rows never delete elements or items. Two rows for one element or item, an id of another
+         *     kind, and a `@parent` that is not an element of the kind are refused (`duplicate`, `invalid`, `not-found`); any refused row
+         *     means nothing runs.
+         *
+         *     Every changed element is one `update` (its whole document, with its hash as expected) and every new one a `create`, in one
+         *     batch: `?dryRun=true` (the default) previews it as `POST /api/model/batch` would run it (files with diffs, diagnostics added
+         *     and removed, impact); `dryRun=false` applies it all or nothing. A bad header (no `@id`, list rows without `@parent`, a column
+         *     `id`, `kind` or `$schema`, a path through an array, a list of the kind, a repeated column, a semicolon-separated file) and
+         *     `kind=seed` (seeds have their own CSV, `/api/seeds/{id}/csv`) refuse the import (400).
+         *
+         *     The body is at most 4 MB, as every request body of this API (400 `too-large` past it). For a bigger file, use the MCP tool
+         *     `import_rows` or `maquettiste model import-rows`, which take the file directly, or split the rows by domain (`package`).
+         */
+        post: operations["importRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model/references/{id}": {
         parameters: {
             query?: never;
@@ -3610,6 +3664,61 @@ export interface components {
             facts?: components["schemas"]["RecordedFact"][] | null;
             /** @description When saved, the names the batch resolved, the placeholders it declared and the ids it minted; empty otherwise. */
             ids?: components["schemas"]["BatchIds"];
+        };
+        /** @description A row set in JSON form (docs/engineering/rows-design.md section 4). A path missing from a row, or null, is no value. */
+        RowSet: {
+            kind: string;
+            list?: string;
+            /** @description Every column, system columns (`@id`, `@parent`, `@hash`) first, then the field paths. */
+            columns: string[];
+            rows: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * @description The answer of a row import: the counts, each added, changed or refused row, and the batch's dry run (`preview`) or result
+         *     (`result`) when every row was accepted and something changes.
+         */
+        RowImportResult: {
+            outcome: components["schemas"]["SaveOutcome"];
+            added: number;
+            changed: number;
+            unchanged: number;
+            refused: number;
+            rows: components["schemas"]["RowImportRow"][];
+            preview?: components["schemas"]["RowImportPreview"];
+            result?: components["schemas"]["BatchResult"];
+        };
+        RowImportRow: {
+            /** @description The row's number, 1 being the first data row. */
+            row: number;
+            /** @description The `@id` as given; after an apply, the id minted for a new element or item. `null` when empty. */
+            id: string | null;
+            /** @enum {string} */
+            outcome: "added" | "changed" | "refused";
+            /** @description The field columns the row changes (or sets, when added), in column order. */
+            paths: string[];
+            /** @description For list rows, the `@parent`. */
+            parent?: string;
+            /** @description The name of the element or item. */
+            name?: string;
+            /** @enum {string} */
+            code?: "conflict" | "not-found" | "invalid" | "duplicate";
+            message?: string;
+        };
+        /** @description A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts. */
+        RowImportPreview: {
+            outcome: components["schemas"]["SaveOutcome"];
+            items: components["schemas"]["SaveResult"][];
+            files: components["schemas"]["AssistProposalFile"][];
+            ids: components["schemas"]["BatchIds"];
+            diagnosticsAdded: components["schemas"]["Diagnostic"][];
+            diagnosticsRemoved: components["schemas"]["Diagnostic"][];
+            facts?: components["schemas"]["RecordedFact"][] | null;
+            /** @description The elements that point at what the batch changes, the databases it reaches and, per pack, the units it touches. */
+            impact?: {
+                [key: string]: unknown;
+            };
         };
         /** @description The names a batch resolved and the ids it minted (next-phase-1-design.md section 5.1). */
         BatchIds: {
@@ -15729,6 +15838,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchResult"] | components["schemas"]["BatchParseResult"];
+                };
+            };
+        };
+    };
+    exportRows: {
+        parameters: {
+            query: {
+                /**
+                 * @description The kind of the elements, such as `entity`, or `custom:<type>`.
+                 * @example entity
+                 */
+                kind: string;
+                /**
+                 * @description For list rows, a top-level list of the kind's documents whose items carry ids (`attributes`, `members`, `columns`...).
+                 * @example attributes
+                 */
+                list?: string;
+                /**
+                 * @description Comma-separated field paths, in column order; absent for the default columns.
+                 * @example name,type,length
+                 */
+                fields?: string;
+                format?: "csv" | "json";
+                /** @description Comma-separated element or sub-element ids (a sub-element id names the element that holds it). */
+                ids?: string;
+                /** @description Only elements directly in this package, by package id or package name (ignoring case). */
+                package?: components["parameters"]["FilterPackage"];
+                /** @description Only elements with this tag key. */
+                tag?: components["parameters"]["FilterTag"];
+                /** @description Only elements in this category (its id). */
+                category?: components["parameters"]["FilterCategory"];
+                /** @description Only elements with this stereotype key. */
+                stereotype?: components["parameters"]["FilterStereotype"];
+                /** @description Only elements whose name contains this text, ignoring case. */
+                query?: components["parameters"]["FilterQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example @id,@parent,@hash,name,type,length
+                     *     01J92P0V0KGPC29TQQG8R57EBM,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,id,uuid,
+                     *     01J92P0V0MS09YFZHX07JQ3KMN,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,name,string,120
+                     */
+                    "text/csv": string;
+                    "application/json": components["schemas"]["RowSet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["ModelUnavailable"];
+        };
+    };
+    importRows: {
+        parameters: {
+            query: {
+                /** @example entity */
+                kind: string;
+                list?: string;
+                dryRun?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The CSV text. */
+                    content: string;
+                } | components["schemas"]["RowSet"];
+            };
+        };
+        responses: {
+            /** @description The rows compared and the batch previewed (or applied, or nothing to change). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description An element the batch updates was deleted meanwhile; nothing was written. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowImportResult"];
+                };
+            };
+            /** @description A row's `@hash` is stale (the element changed after the export), or the batch met a conflict; nothing was written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowImportResult"];
+                };
+            };
+            /** @description A row was refused, or the batch makes the model invalid (its items carry the diagnostics); nothing was written. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowImportResult"];
                 };
             };
         };

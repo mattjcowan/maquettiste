@@ -39,6 +39,8 @@ export type MenuActionId =
   | "import-seed-csv"
   | "export-seeds"
   | "import-seeds"
+  | "export-rows"
+  | "import-rows"
   | "rename"
   | "delete"
   | "open-new-tab"
@@ -167,6 +169,8 @@ function single(t: MenuTarget): MenuItem[] {
           ...storageMenuItems(t),
           item("export-seeds", "Export this domain's seed data"),
           item("import-seeds", "Import seed data…"),
+          item("export-rows", "Export rows…"),
+          item("import-rows", "Import rows…"),
           item("delete", "Delete", false, true),
         ]
       : [item("expand-all", "Expand all")];
@@ -180,6 +184,8 @@ function single(t: MenuTarget): MenuItem[] {
   if (t.type === "group" && t.explorer) return [...EXPLORER_CREATE[t.explorer].filter((k) => k !== "package").map(create), item("expand-all", "Expand all")];
   // A schema holds everything but queries, which have no schema (they show under the default one, and the database row adds them).
   if (t.type === "schema") return [...SCHEMA_ELEMENT_KINDS.map(createInDatabase), item("expand-all", "Expand all")];
+  if (t.type === "root" && t.home === "domain-model")
+    return [item("expand-all", "Expand all"), item("export-rows", "Export rows…"), item("import-rows", "Import rows…")];
   if (t.type === "group" || t.type === "root") return [item("expand-all", "Expand all")];
   // A table: its New part actions and Rename; a table file also Favorite, Used and Delete (its delete plan).
   if (t.type === "table")

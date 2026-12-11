@@ -416,6 +416,97 @@ public static class ModelEndpoints
     });
 
     /// <summary>
+    /// A row set (docs/engineering/rows-design.md): the elements of a kind, or the items of one of its lists, as flat rows of
+    /// <c>@id</c>, <c>@parent</c>, <c>@hash</c> and field paths, in CSV (the default) or JSON, narrowed by the element-page filters.
+    /// </summary>
+    /// <param name="kind">The kind (required): an element kind, <c>custom</c> or <c>custom:&lt;type&gt;</c>.</param>
+    /// <param name="list">For list rows, the list (<c>attributes</c>, <c>members</c>...).</param>
+    /// <param name="fields">Comma-separated field paths; absent for the default columns.</param>
+    /// <param name="format"><c>csv</c> (the default) or <c>json</c>.</param>
+    /// <param name="ids">Comma-separated element or sub-element ids.</param>
+    /// <param name="package">Only elements directly in this package (id or name).</param>
+    /// <param name="tag">Only elements with this tag.</param>
+    /// <param name="category">Only elements in this category.</param>
+    /// <param name="stereotype">Only elements with this stereotype.</param>
+    /// <param name="query">Only elements whose name contains this text, ignoring case.</param>
+    /// <param name="context">The request.</param>
+    /// <param name="generation">The generation service.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>200 with the text, or 400.</returns>
+    [HttpGet("/api/model/rows")]
+    public static Task<IResult> ExportRows(string? kind, string? list, string? fields, string? format, string? ids, string? package, string? tag, string? category,
+        string? stereotype, string? query, HttpContext context, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    {
+        ArgumentNullException.ThrowIfNull(generation);
+        var idList = ModelPages.SplitList(ids);
+        if (idList is not null && idList.Any(id => !Api.IsUlid(id)))
+            return Api.BadRequest("ids must be element or sub-element ids (uppercase ULIDs), separated by commas.");
+        format = string.IsNullOrEmpty(format) ? "csv" : format;
+        try
+        {
+            var rows = await generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, ModelPages.SplitList(fields),
+                new ElementFilter(null, package, tag, category, stereotype, query), idList), format, ct).ConfigureAwait(false);
+            return Results.Text(rows.Content, format == "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8");
+        }
+        catch (FormatException ex)
+        {
+            return Api.BadRequest(ex.Message);
+        }
+    });
+
+    /// <summary>
+    /// Previews (<c>dryRun</c>, the default) or applies a row-set import: each row is compared with the model and every change runs as
+    /// one batch, all or nothing. The body is <c>{ "content": "&lt;CSV text&gt;" }</c> or the JSON row set itself.
+    /// </summary>
+    /// <param name="kind">The kind (required).</param>
+    /// <param name="list">For list rows, the list.</param>
+    /// <param name="dryRun">Only preview (default true).</param>
+    /// <param name="context">The request.</param>
+    /// <param name="generation">The generation service.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>200, 409, 422, 404 or 400.</returns>
+    [HttpPost("/api/model/rows")]
+    public static Task<IResult> ImportRows(string? kind, string? list, string? dryRun, HttpContext context, GenerationService generation, CancellationToken ct) =>
+        Api.GuardAsync(context, async () =>
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(generation);
+        if (Api.Require(context, "editor") is { } forbidden)
+            return forbidden;
+        var (body, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
+        if (error is not null)
+            return error;
+        string content;
+        string format;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("content", out var text) && text.ValueKind == System.Text.Json.JsonValueKind.String)
+                (content, format) = (text.GetString()!, "csv");
+            else if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("columns", out _))
+                (content, format) = (System.Text.Encoding.UTF8.GetString(body!), "json");
+            else
+                return Api.BadRequest("The body is { \"content\": \"<CSV text>\" } or a JSON row set { \"columns\": [...], \"rows\": [...] }.");
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            return Api.BadRequest(ex.Message);
+        }
+
+        try
+        {
+            var result = await generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != "false"),
+                ChangeSource.Editor, ct).ConfigureAwait(false);
+            return Api.Json(result, Api.StatusOf(result.Outcome));
+        }
+        catch (FormatException ex)
+        {
+            return Api.BadRequest(ex.Message);
+        }
+    });
+
+    /// <summary>
     /// Rewrites model files in canonical form (<c>maquettiste format</c> from the editor): <c>paths</c> absent means every model file
     /// and <c>maquettiste.json</c>. A path that is not a model file refuses the whole request (400) and nothing is written. The rewrite
     /// goes through the store, so <c>model.changed</c> follows, and <c>project.changed</c> when <c>maquettiste.json</c> was rewritten.

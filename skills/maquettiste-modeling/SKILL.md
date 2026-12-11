@@ -65,6 +65,10 @@ clobber a concurrent edit or leave a dangling id.
    or `get_schema` `resolved-model:<scope>`). Each page's `contract` is the version it follows; the copy matches the release.
 3. Change: `save_element` (the whole edited document plus `expectedHash` = the hash you read), `create_element`,
    `delete_element`, or `apply_batch` for several changes that must land together (all or nothing).
+   - To change many elements of one kind the same way, `export_rows` (`kind`, and `list` for the items of one list such as
+     `attributes`) gives them as CSV or JSON rows: `@id`, `@parent`, `@hash`, then field paths (`name`, `key.strategy`). Edit
+     the cells and send the rows to `import_rows`: it previews the change as one batch, and `dryRun: false` applies it. An
+     empty `@id` adds an element or item; rows never delete; a row whose `@hash` is stale is refused (export again).
    - To change part of a large element, `patch_element` takes its `id` (an id, never a name), an RFC 6902 `patch` over
      the document `get_element` returned and the same `expectedHash`, so you do not send the whole document back.
      Put a `test` before a `replace` to check you change what you read: `[{"op":"test","path":"/columns/3/name",

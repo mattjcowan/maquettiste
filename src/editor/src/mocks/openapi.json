@@ -3475,6 +3475,335 @@
         }
       }
     },
+    "/api/model/rows": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "operationId": "exportRows",
+        "summary": "Export elements as rows",
+        "description": "A row set (docs/engineering/rows-design.md): the elements of `kind` (element rows), or the items of one of its lists with\n`list` (list rows, such as `attributes` or `members`), as flat rows for spreadsheets, scripts and other tools. Columns:\n`@id`, `@parent` (list rows: the element that holds the item), `@hash` (the element's hash when exported), then field paths\njoined by `.` (`name`, `key.strategy`, `properties.owner`). Without `fields`, the columns are the leaves of every exported\ndocument or item (plain objects walked; lists, `kind`, `$schema`, ids and members whose name holds a dot left out; an\nobject keyed by ids is one JSON cell), top-level members in the schema's order. The element-page filters narrow the\nelements; rows come in their order (kind, name, id), items in list order. `kind=seed` is refused (400): seeds have their own\nCSV.\n\nCSV (the default) is UTF-8 without a byte order mark, LF line ends, RFC 4180 quoting and typed cells, the seed rows file's\nrules: a quoted cell is text, an unquoted cell is a number, `true`, `false`, an array or an object when it reads as one,\nelse text, and an empty unquoted cell is no value. `format=json` answers `{ kind, list, columns, rows }`, each row an\nobject of the cells that hold a value. The MCP tool `export_rows` and `maquettiste model export-rows` answer the same.\n",
+        "x-maquettiste-role": "viewer",
+        "x-maquettiste-engine": "GenerationService.ExportRowsAsync(query, format)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "description": "The kind of the elements, such as `entity`, or `custom:<type>`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "entity"
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "description": "For list rows, a top-level list of the kind's documents whose items carry ids (`attributes`, `members`, `columns`...).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "attributes"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated field paths, in column order; absent for the default columns.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "name,type,length"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "default": "csv"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Comma-separated element or sub-element ids (a sub-element id names the element that holds it).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/FilterPackage"
+          },
+          {
+            "$ref": "#/components/parameters/FilterTag"
+          },
+          {
+            "$ref": "#/components/parameters/FilterCategory"
+          },
+          {
+            "$ref": "#/components/parameters/FilterStereotype"
+          },
+          {
+            "$ref": "#/components/parameters/FilterQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rows.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "@id,@parent,@hash,name,type,length\n01J92P0V0KGPC29TQQG8R57EBM,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,id,uuid,\n01J92P0V0MS09YFZHX07JQ3KMN,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,name,string,120\n"
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowSet"
+                },
+                "examples": {
+                  "members": {
+                    "summary": "GET /api/model/rows?kind=enum&list=members&format=json on the billing fixture (first row)",
+                    "value": {
+                      "kind": "enum",
+                      "list": "members",
+                      "columns": [
+                        "@id",
+                        "@parent",
+                        "@hash",
+                        "name",
+                        "value",
+                        "code"
+                      ],
+                      "rows": [
+                        {
+                          "@id": "01J92P0V0A895FZKKJSFWJC6GV",
+                          "@parent": "01J92P0V05WQDH2GZG539D9VG1",
+                          "@hash": "240ebdae171b74f662dca27e6a39feecda3a5ed11eab9d15f97e1120fef020bd",
+                          "name": "Draft",
+                          "value": 0,
+                          "code": "D"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "503": {
+            "$ref": "#/components/responses/ModelUnavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "model"
+        ],
+        "operationId": "importRows",
+        "summary": "Preview or apply a row import",
+        "description": "Compares each row with the model and runs every change as one batch (docs/engineering/rows-design.md section 5). The body is\n`{ \"content\": \"<CSV text>\" }` or the JSON row set itself (`{ kind, list, columns, rows }`), JSON as every write of the API.\n\nPer row: `@id` names an element of the kind (or, for list rows, an item of the `@parent` element's list), or is empty or an\nunused id for a new one (appended at the end of the list); an element row whose unused `@id` comes with a `@hash` is refused\nas `not-found` (its element was deleted after the export); a `@hash` that differs from the element's hash refuses the row\nas `conflict`; a cell with no value removes the member (a member holding `null` stays), a value sets it, and a value equal\nto the current one changes nothing. Rows never delete elements or items. Two rows for one element or item, an id of another\nkind, and a `@parent` that is not an element of the kind are refused (`duplicate`, `invalid`, `not-found`); any refused row\nmeans nothing runs.\n\nEvery changed element is one `update` (its whole document, with its hash as expected) and every new one a `create`, in one\nbatch: `?dryRun=true` (the default) previews it as `POST /api/model/batch` would run it (files with diffs, diagnostics added\nand removed, impact); `dryRun=false` applies it all or nothing. A bad header (no `@id`, list rows without `@parent`, a column\n`id`, `kind` or `$schema`, a path through an array, a list of the kind, a repeated column, a semicolon-separated file) and\n`kind=seed` (seeds have their own CSV, `/api/seeds/{id}/csv`) refuse the import (400).\n\nThe body is at most 4 MB, as every request body of this API (400 `too-large` past it). For a bigger file, use the MCP tool\n`import_rows` or `maquettiste model import-rows`, which take the file directly, or split the rows by domain (`package`).\n",
+        "x-maquettiste-role": "editor",
+        "x-maquettiste-engine": "GenerationService.ImportRowsAsync(request, ChangeSource.Editor)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "entity"
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dryRun",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "content"
+                    ],
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "description": "The CSV text."
+                      }
+                    }
+                  },
+                  {
+                    "$ref": "#/components/schemas/RowSet"
+                  }
+                ]
+              },
+              "examples": {
+                "csv": {
+                  "summary": "One changed description on the billing fixture's Customer",
+                  "value": {
+                    "content": "@id,@hash,description\n01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,Someone we invoice.\n"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rows compared and the batch previewed (or applied, or nothing to change).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowImportResult"
+                },
+                "examples": {
+                  "changed": {
+                    "summary": "The dry run of the example body (the preview's diff shortened)",
+                    "value": {
+                      "outcome": "saved",
+                      "added": 0,
+                      "changed": 1,
+                      "unchanged": 0,
+                      "refused": 0,
+                      "rows": [
+                        {
+                          "row": 1,
+                          "id": "01J92P0V0ETQKXXP951CMMNHH3",
+                          "outcome": "changed",
+                          "paths": [
+                            "description"
+                          ],
+                          "name": "Customer"
+                        }
+                      ],
+                      "preview": {
+                        "outcome": "saved",
+                        "items": [
+                          {
+                            "outcome": "saved",
+                            "id": "01J92P0V0ETQKXXP951CMMNHH3",
+                            "hash": null,
+                            "current": null,
+                            "diagnostics": [],
+                            "referrers": [],
+                            "changes": null
+                          }
+                        ],
+                        "files": [
+                          {
+                            "path": ".maquettiste/model/entities/customer.json",
+                            "action": "changed",
+                            "id": "01J92P0V0ETQKXXP951CMMNHH3",
+                            "kind": "entity",
+                            "name": "Customer",
+                            "beforeHash": "99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99",
+                            "before": null,
+                            "after": null,
+                            "diff": "--- a/.maquettiste/model/entities/customer.json\n+++ b/.maquettiste/model/entities/customer.json\n@@ -5,3 +5,3 @@\n   \"package\": \"01J92P0V01KDRN8GX5PGYCNKSX\",\n-  \"description\": \"Someone we bill.\",\n+  \"description\": \"Someone we invoice.\",\n   \"stereotypes\": [\n"
+                          }
+                        ],
+                        "ids": {
+                          "names": {},
+                          "minted": []
+                        },
+                        "diagnosticsAdded": [],
+                        "diagnosticsRemoved": [],
+                        "facts": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "An element the batch updates was deleted meanwhile; nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowImportResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A row's `@hash` is stale (the element changed after the export), or the batch met a conflict; nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowImportResult"
+                },
+                "examples": {
+                  "stale": {
+                    "summary": "A row exported before the element changed",
+                    "value": {
+                      "outcome": "conflict",
+                      "added": 0,
+                      "changed": 0,
+                      "unchanged": 0,
+                      "refused": 1,
+                      "rows": [
+                        {
+                          "row": 1,
+                          "id": "01J92P0V0ETQKXXP951CMMNHH3",
+                          "outcome": "refused",
+                          "paths": [],
+                          "name": "Customer",
+                          "code": "conflict",
+                          "message": "The element changed after the export (its @hash differs); export it again."
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A row was refused, or the batch makes the model invalid (its items carry the diagnostics); nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/model/references/{id}": {
       "parameters": [
         {
@@ -13743,6 +14072,200 @@
                 "$ref": "#/components/schemas/BatchIds"
               }
             ]
+          }
+        }
+      },
+      "RowSet": {
+        "description": "A row set in JSON form (docs/engineering/rows-design.md section 4). A path missing from a row, or null, is no value.",
+        "type": "object",
+        "required": [
+          "kind",
+          "columns",
+          "rows"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "list": {
+            "type": "string"
+          },
+          "columns": {
+            "description": "Every column, system columns (`@id`, `@parent`, `@hash`) first, then the field paths.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "RowImportResult": {
+        "x-engine-record": "Maquettiste.Engine.RowImportResult",
+        "description": "The answer of a row import: the counts, each added, changed or refused row, and the batch's dry run (`preview`) or result\n(`result`) when every row was accepted and something changes.\n",
+        "type": "object",
+        "required": [
+          "outcome",
+          "added",
+          "changed",
+          "unchanged",
+          "refused",
+          "rows"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/SaveOutcome"
+          },
+          "added": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowImportRow"
+            }
+          },
+          "preview": {
+            "$ref": "#/components/schemas/RowImportPreview"
+          },
+          "result": {
+            "$ref": "#/components/schemas/BatchResult"
+          }
+        }
+      },
+      "RowImportRow": {
+        "x-engine-record": "Maquettiste.Engine.RowImportRow",
+        "type": "object",
+        "required": [
+          "row",
+          "id",
+          "outcome",
+          "paths"
+        ],
+        "properties": {
+          "row": {
+            "description": "The row's number, 1 being the first data row.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The `@id` as given; after an apply, the id minted for a new element or item. `null` when empty.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "refused"
+            ]
+          },
+          "paths": {
+            "description": "The field columns the row changes (or sets, when added), in column order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parent": {
+            "description": "For list rows, the `@parent`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the element or item.",
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "conflict",
+              "not-found",
+              "invalid",
+              "duplicate"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RowImportPreview": {
+        "x-engine-record": "Maquettiste.Engine.BatchPreview",
+        "description": "A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "items",
+          "files",
+          "ids",
+          "diagnosticsAdded",
+          "diagnosticsRemoved"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/SaveOutcome"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaveResult"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistProposalFile"
+            }
+          },
+          "ids": {
+            "$ref": "#/components/schemas/BatchIds"
+          },
+          "diagnosticsAdded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "diagnosticsRemoved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "facts": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RecordedFact"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "impact": {
+            "description": "The elements that point at what the batch changes, the databases it reaches and, per pack, the units it touches.",
+            "type": "object",
+            "additionalProperties": true
           }
         }
       },

@@ -113,6 +113,7 @@ import { exportAllSeeds } from "@/workspaces/reference-data/seedBundle";
 import { createTargetSeed } from "@/workspaces/reference-data/seedTargets";
 import { CREATE_LABELS, domainOfKey, EXPLORER_CREATE, processOfKey, startDomain, type CreateKind } from "./create";
 import { CreateButtons } from "./NewElementDialog";
+import { ExportRowsDialog, ImportRowsDialog } from "./rowsDialogs";
 import { isStorageAction, runStorageAction } from "@/editors/storage/menuItems";
 import { useStorageChipIds } from "@/editors/storage/useStorage";
 import { StorageNewMenuItems } from "@/editors/storage/StorageNewMenu";
@@ -439,6 +440,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
   // The pinned second explorer keeps its own selection (1.0); the inspector follows it while it is pinned.
   const select = useCallback((ids: string[]) => selectIn(ids, null, pinned ? id : undefined), [selectIn, pinned, id]);
   const [importingSeeds, setImportingSeeds] = useState(false);
+  const [rowsDialog, setRowsDialog] = useState<{ mode: "export" | "import"; domain: string | null } | null>(null);
   const [importingCsv, setImportingCsv] = useState<{ id: string; name: string } | null>(null);
   const exportSeeds = (domain?: { id: string; name: string }) =>
     void exportAllSeeds(services, domain)
@@ -1261,6 +1263,10 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       case "import-seeds":
         setImportingSeeds(true);
         break;
+      case "export-rows":
+      case "import-rows":
+        setRowsDialog({ mode: action === "export-rows" ? "export" : "import", domain: node?.type === "domain" && node.id ? node.id : null });
+        break;
       case "rename":
         setRenaming(key);
         break;
@@ -1658,6 +1664,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       {forest ? (
         <>
           <ImportSeedsDialog open={importingSeeds} onOpenChange={setImportingSeeds} />
+          {rowsDialog ? <RowsDialogs forest={forest} request={rowsDialog} onClose={() => setRowsDialog(null)} /> : null}
           {importingCsv ? <ImportCsvDialog open onOpenChange={(o) => !o && setImportingCsv(null)} seed={importingCsv} /> : null}
           {marking ? <MarkDialog forest={forest} request={marking} onClose={() => setMarking(null)} /> : null}
           {promoting ? (
@@ -1869,5 +1876,18 @@ function AlsoMatches({ id, answer, filter }: { id: ExplorerId; answer: FilterRes
       ) : null}
       {answer.tablesLoading ? <span data-testid="explorer-tables-loading">Table names still loading</span> : null}
     </div>
+  );
+}
+
+/** The kinds present in the model, or in one domain, for the rows dialogs (seeds have their own CSV, on the reference type). */
+function RowsDialogs({ forest, request, onClose }: { forest: Forest; request: { mode: "export" | "import"; domain: string | null }; onClose(): void }) {
+  const present = new Set<string>();
+  for (const row of forest.byId.values()) if ((!request.domain || row.package === request.domain) && row.kind !== "seed") present.add(row.kind);
+  const kinds = [...present].sort();
+  const domain = request.domain ? forest.byId.get(request.domain) : undefined;
+  return request.mode === "export" ? (
+    <ExportRowsDialog kinds={kinds} domain={domain ? { id: domain.id, name: domain.name } : null} onClose={onClose} />
+  ) : (
+    <ImportRowsDialog kinds={kinds} onClose={onClose} />
   );
 }
