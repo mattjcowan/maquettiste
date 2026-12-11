@@ -12,6 +12,9 @@ The engine additions the editor's functions call (phase2-design.md section 3.8, 
 - E5c `DatabaseTables.GetAsync(databaseId)`: the table list without columns, partial on a model with errors.
 - E5f `DatabaseTables.GetTableAsync(databaseId, key)`: one `TableView` (`DatabaseViews.Table`), null when absent or left out.
 - E5e `ModelReads.IndexTag(summaries)`: the index ETag. E5d (summaries on `model.changed`) lives in the functions host.
+- Row sets (2026-12-11, docs/engineering/rows-design.md): `ModelRows` exports the elements of a kind, or the items of one of
+  its lists, as CSV or JSON rows (the cell rules of `Loading/CsvCells`, shared with `SeedCsv`) and plans an import (rows compared
+  with the model, one batch); `GenerationService.ExportRowsAsync` and `ImportRowsAsync` run them (the dry run with the impact's packs).
 - Bulk reads (2026-10-01): `ModelPages` (index filters, pages by (kind, name, id) with an opaque cursor, documents trimmed to
   fields, kind counts) and `ResolvedRecords` with `GenerationService.GetResolvedAsync` (the resolved model as flat records per
   template scope; the last snapshot's validation and resolution are kept, so paging resolves once).

@@ -7,7 +7,7 @@ using Maquettiste.Engine;
 namespace Maquettiste.Cli.Commands;
 
 /// <summary>
-/// <c>maquettiste model export|stats|delete|materialize|apply|calculated|diff</c>: the whole model, or a filtered part of it, as data for another system. <c>export</c> writes the
+/// <c>maquettiste model export|export-rows|import-rows|stats|delete|materialize|apply|calculated|diff</c>: the whole model, or a filtered part of it, as data for another system. <c>export</c> writes the
 /// canonical documents as one JSON array or as one JSON value per line (with <c>--resolved</c>, the resolved model's flat records as one
 /// object with the contract version, the schema's file name and <c>items</c>, or a header line then one record per line);
 /// <c>stats</c> counts the kinds present, per package with <c>--by package</c>. Both take <c>--kind</c>, where <c>custom</c> means every custom
@@ -31,9 +31,21 @@ internal static class ModelCommand
     public static async Task<int> RunAsync(GlobalContext context, CancellationToken ct)
     {
         var line = context.Line;
-        var verb = line.Positionals.Count > 1 ? line.Positionals[1] : throw new UsageException("'model' needs a verb: export, stats, delete, materialize, apply, calculated or diff.");
+        var verb = line.Positionals.Count > 1 ? line.Positionals[1] : throw new UsageException("'model' needs a verb: export, export-rows, import-rows, stats, delete, materialize, apply, calculated or diff.");
         switch (verb)
         {
+            case "export-rows":
+                line.Expect("model export-rows", 2, "--kind", "--list", "--fields", "--format", "--out", "--package", "--tag", "--category", "--stereotype", "--query", "--ids");
+                if (line.Value("--kind") is null)
+                    throw new UsageException("'model export-rows' needs --kind <kind>.");
+                line.Choice("--format", "csv", "csv", "json");
+                break;
+            case "import-rows":
+                line.Expect("model import-rows", 3, "--kind", "--list", "--apply", "--format");
+                if (line.Value("--kind") is null)
+                    throw new UsageException("'model import-rows' needs --kind <kind> and the rows file.");
+                line.Choice("--format", "text", "text", "json");
+                break;
             case "export":
                 line.Expect("model export", 2, "--format", "--out", "--kind", "--package", "--tag", "--category", "--stereotype", "--query", "--ids", "--fields",
                     "--resolved", "--scope", "--database");
@@ -73,7 +85,7 @@ internal static class ModelCommand
                 });
                 break;
             default:
-                throw new UsageException($"Unknown model verb '{verb}': use export, stats, delete, materialize, apply, calculated or diff.");
+                throw new UsageException($"Unknown model verb '{verb}': use export, export-rows, import-rows, stats, delete, materialize, apply, calculated or diff.");
         }
 
         if (await ProjectGuard.RepoAsync(context).ConfigureAwait(false) is not { } repo)
@@ -95,6 +107,10 @@ internal static class ModelCommand
                 return await CalculatedAsync(context, store, options, ct).ConfigureAwait(false);
             if (verb == "diff")
                 return await DiffAsync(context, store, ct).ConfigureAwait(false);
+            if (verb == "export-rows")
+                return await ExportRowsAsync(context, new GenerationService(store, options), ct).ConfigureAwait(false);
+            if (verb == "import-rows")
+                return await ImportRowsAsync(context, new GenerationService(store, options), snapshot, ct).ConfigureAwait(false);
             var ndjson = line.Choice("--format", "json", "json", "ndjson") == "ndjson";
             if (line.Has("--resolved"))
             {
@@ -136,6 +152,93 @@ internal static class ModelCommand
         await CliFiles.EmitAsync(context, Join(values, ndjson), ct).ConfigureAwait(false);
         context.Info(string.Create(CultureInfo.InvariantCulture, $"Exported {values.Count} {(values.Count == 1 ? "document" : "documents")}."));
         return page.Missing.Count > 0 ? Program.ExitCodes.Invalid : Program.ExitCodes.Success;
+    }
+
+    /// <summary>
+    /// <c>model export-rows --kind K [--list L]</c>: the row set as CSV (the default) or JSON, to stdout or <c>--out</c>, as the MCP tool
+    /// <c>export_rows</c> answers (docs/engineering/rows-design.md).
+    /// </summary>
+    private static async Task<int> ExportRowsAsync(GlobalContext context, GenerationService generation, CancellationToken ct)
+    {
+        var line = context.Line;
+        var filter = new ElementFilter(null, line.Value("--package"), line.Value("--tag"), line.Value("--category"), line.Value("--stereotype"), line.Value("--query"));
+        RowExport rows;
+        try
+        {
+            rows = await generation.ExportRowsAsync(new RowSetQuery(line.Value("--kind")!, line.Value("--list"), ModelPages.SplitList(line.Value("--fields")), filter,
+                ModelPages.SplitList(line.Value("--ids"))), line.Choice("--format", "csv", "csv", "json"), ct).ConfigureAwait(false);
+        }
+        catch (FormatException ex)
+        {
+            throw new UsageException(ex.Message);
+        }
+
+        await CliFiles.EmitAsync(context, rows.Content, ct).ConfigureAwait(false);
+        context.Info(string.Create(CultureInfo.InvariantCulture, $"Exported {rows.Rows} {(rows.Rows == 1 ? "row" : "rows")} with {rows.Columns.Count} columns."));
+        return Program.ExitCodes.Success;
+    }
+
+    /// <summary>
+    /// <c>model import-rows --kind K [--list L] FILE [--apply]</c>: compares the rows with the model and previews the batch (the default) or
+    /// applies it, as the MCP tool <c>import_rows</c> does. A file whose text starts with <c>{</c> is the JSON form, else CSV. Text on stdout:
+    /// a line per added, changed or refused row, then the preview's diffs, diagnostics and impact (<see cref="BatchOutput.PreviewText"/>) or
+    /// the paths written; <c>--format json</c> prints the answer. Exit 0 when previewed or applied, 3 when a row is stale or a file changed,
+    /// 1 for anything else.
+    /// </summary>
+    private static async Task<int> ImportRowsAsync(GlobalContext context, GenerationService generation, Engine.Model.ModelSnapshot snapshot, CancellationToken ct)
+    {
+        var line = context.Line;
+        var json = line.Choice("--format", "text", "text", "json") == "json";
+        var apply = line.Has("--apply");
+        var file = line.Positionals[2];
+        if (await CliFiles.ReadAsync(context, file, ct).ConfigureAwait(false) is not { } text)
+            return Program.ExitCodes.Invalid;
+        RowImportResult result;
+        try
+        {
+            var format = text.TrimStart().StartsWith('{') ? "json" : "csv";
+            result = await generation.ImportRowsAsync(new RowImportRequest(line.Value("--kind")!, line.Value("--list"), text, format, !apply), ChangeSource.Cli, ct).ConfigureAwait(false);
+        }
+        catch (FormatException ex)
+        {
+            await context.Error.WriteLineAsync($"maquettiste: {file}: {ex.Message} Nothing was written.").ConfigureAwait(false);
+            return Program.ExitCodes.Invalid;
+        }
+
+        if (json)
+        {
+            await context.Out.WriteLineAsync(JsonSerializer.Serialize(result, Options)).ConfigureAwait(false);
+        }
+        else
+        {
+            var output = new StringBuilder();
+            foreach (var row in result.Rows)
+            {
+                output.Append(string.Create(CultureInfo.InvariantCulture, $"row {row.Row}  {row.Outcome}  {row.Name ?? row.Id ?? "(new)"}"));
+                output.Append(row.Outcome == "refused" ? $"  {row.Code}: {row.Message}" : row.Paths.Count > 0 ? "  " + string.Join(", ", row.Paths) : "").Append('\n');
+            }
+
+            if (result.Preview is { Outcome: SaveOutcome.Saved } preview)
+                output.Append(BatchOutput.PreviewText(preview, snapshot, new ModelBatch([])));
+            else if (result.Result is { Outcome: SaveOutcome.Saved } applied)
+                output.Append(BatchOutput.AppliedText(applied, snapshot, new ModelBatch([])));
+            await context.Out.WriteAsync(output.ToString()).ConfigureAwait(false);
+        }
+
+        await context.Out.FlushAsync(ct).ConfigureAwait(false);
+        var counts = string.Create(CultureInfo.InvariantCulture, $"{result.Added} added, {result.Changed} changed, {result.Unchanged} unchanged, {result.Refused} refused");
+        if (result.Outcome == SaveOutcome.Saved)
+        {
+            context.Info(apply ? $"Applied: {counts}." : $"Preview: {counts}; nothing was written. Pass --apply to write it.");
+            return Program.ExitCodes.Success;
+        }
+
+        foreach (var failure in BatchOutput.FailureLines(result.Preview?.Items ?? result.Result?.Items ?? []))
+            await context.Error.WriteLineAsync(failure).ConfigureAwait(false);
+        await context.Error.WriteLineAsync(result.Refused > 0
+            ? $"maquettiste: nothing was written: {counts}; fix or remove the refused rows (a stale row needs a new export)."
+            : $"maquettiste: nothing was written: {counts}; the change is not valid.").ConfigureAwait(false);
+        return BatchOutput.ExitCode(result.Outcome);
     }
 
     private static async Task<int> ExportResolvedAsync(GlobalContext context, ModelStore store, EngineOptions options, bool ndjson, CancellationToken ct)

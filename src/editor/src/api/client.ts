@@ -102,6 +102,10 @@ const contract: Middleware = {
     if (/\/api\/seeds\/[^/]+\/csv$/.test(path) && request.method === "GET" && /^text\/csv\b/i.test(contentType) && response.ok) {
       return response;
     }
+    // The rows of one kind or list (rows-design.md section 6) are text/csv by default.
+    if (path === "/api/model/rows" && request.method === "GET" && /^text\/csv\b/i.test(contentType) && response.ok) {
+      return response;
+    }
     if (!JSON_TYPE.test(contentType)) {
       throw new ApiUnexpectedResponse(request.url, response.status, contentType);
     }

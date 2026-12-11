@@ -43,6 +43,7 @@ import type {
   ValidationScope,
   EditorHealth,
   ImportPreview,
+  RowImportResult,
   ReferenceTypeUsage,
   RuleCatalogEntry,
   PackRenameResult,
@@ -546,6 +547,32 @@ export async function importSeedCsv(
     body: { content },
   });
   return { ...record<ImportPreview>(data, error, response), status: response.status };
+}
+
+/** The rows of one kind (or one of its lists) as CSV text; `package` limits them to a domain (rows-design.md section 6). */
+export async function exportRows(kind: string, options: { list?: string; fields?: string[]; package?: string } = {}): Promise<string> {
+  const { data, response } = await api().GET("/api/model/rows", {
+    params: { query: { kind, list: options.list, fields: options.fields?.join(","), package: options.package, format: "csv" } },
+    parseAs: "text",
+  });
+  return must(data as string | undefined, response);
+}
+
+/**
+ * Previews (`dryRun`, the default) or applies a row import as one batch. 409 and 422 come back as the answer (the refused rows
+ * and why); a request the server cannot read throws.
+ */
+export async function importRows(
+  kind: string,
+  list: string | undefined,
+  content: string,
+  options: { dryRun?: boolean } = {},
+): Promise<RowImportResult & { status: number }> {
+  const { data, error, response } = await api().POST("/api/model/rows", {
+    params: { query: { kind, list, dryRun: options.dryRun ?? true } },
+    body: { content },
+  });
+  return { ...record<RowImportResult>(data, error, response), status: response.status };
 }
 
 /** Several seed CSV imports: previews every file, or applies the rows of all or none (409 stale, 422 invalid), then their translations. */

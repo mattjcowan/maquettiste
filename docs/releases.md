@@ -7,7 +7,19 @@ one.
 
 ## 0.31.0 (not released yet)
 
-Small editor fixes:
+- **Bulk changes as rows.** Take the elements of one kind, or the items of one list inside them (an entity's attributes, an
+  enum's members, a table's columns), out of the model as rows; edit them in a spreadsheet, a script or another tool; and
+  bring them back. The import compares every row with the model, shows what would change, and applies it all as one change,
+  with the usual checks, or nothing. Rows never delete, and a row whose element changed since the export is refused. See
+  the [user guide](user-guide.md#bulk-changes-as-rows).
+  - **In the editor.** The Domain model explorer's root and domain menus have **Export rows…** and **Import rows…**
+    (preview, then apply as one change that Undo takes back).
+  - **Command line:** `maquettiste model export-rows` and `model import-rows` (a preview unless `--apply`).
+  - **Agents:** the MCP tools `export_rows` and `import_rows`.
+  - **API:** `GET` and `POST /api/model/rows`.
+  - Rows use the seed CSV file's cell rules (now shared code); seed CSV files are written and read exactly as before.
+
+Smaller editor fixes:
 
 - **One click toggles a yes/no cell** in the attribute grid (Key, Req, Uniq, Idx) and the column grid (Null). Space and
   Enter still do.

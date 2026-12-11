@@ -17,6 +17,7 @@ import { BAD_CURSOR, filterOf, filterRows, isEmptyFilter, kinds, MAX_LIMIT, page
 import type { DatabaseView, ResolvedRecord } from "@/api/types";
 import { resolveQueries } from "./model/queries";
 import { bindingSql } from "./model/bindings";
+import * as rows from "./model/rows";
 import { parseDialect } from "./model/querySql";
 import { isUlid, readTag } from "./wire";
 import { processHandlers } from "./processHandlers";
@@ -518,6 +519,33 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       if (!body.ok) return body.response;
       const { status, body: result } = model.batch(body.value);
       return HttpResponse.json(result, { status });
+    }),
+    http.get("/api/model/rows", ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const format = q.get("format") ?? "csv";
+      if (format !== "csv" && format !== "json") return problem(400, "bad-request", `format must be 'csv' or 'json', not '${format}'.`) as never;
+      try {
+        const out = rows.exportRows(
+          model,
+          { kind: q.get("kind") ?? "", list: q.get("list"), fields: q.get("fields"), ids: q.get("ids"), filter: filterOf(q) },
+          format,
+        );
+        if (typeof out !== "string") return HttpResponse.json(out as never);
+        return new HttpResponse(out, { headers: { "Content-Type": "text/csv; charset=utf-8" } }) as never;
+      } catch (error) {
+        return problem(400, "bad-request", (error as Error).message) as never;
+      }
+    }),
+    http.post("/api/model/rows", async ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const body = await jsonBody(request);
+      if (!body.ok) return body.response;
+      try {
+        const answer = rows.importRows(model, body.value, { kind: q.get("kind") ?? "", list: q.get("list"), filter: {} }, q.get("dryRun") !== "false");
+        return HttpResponse.json(answer.body as never, { status: answer.status as 200 });
+      } catch (error) {
+        return problem(400, "bad-request", (error as Error).message);
+      }
     }),
     http.get("/api/model/references/{id}", ({ params }) => {
       const refs = model.references(params.id);

@@ -5840,6 +5840,8 @@ the editor reads one: `zh_cn` is `zh-CN` and `fr_ca` is `fr-CA`; a tag that cann
 | `maquettiste process sync-codes <process> <entity> <attribute>` | Previews giving the states codes from the attribute's type (a reference type's codes, enum members or `allowedValues`) and binding the attribute, and lists the states left unmatched; `--apply` writes it; `--check` exits 2 when something would be written. |
 | `maquettiste process sync-enum <process>` | Previews making a lifecycle's bound enum follow its root-level states (members added, removed, reordered, and removals refused because a default, allowed values, a seed cell or a scenario still uses the member); `--apply` writes it; `--check` exits 2 when the enum is out of sync. A refused removal exits 1: change the uses first. `--entity <id\|name>` picks the subject whose enum to sync, else the lifecycle's one enum binding. |
 | `maquettiste model export` | Writes the model as data for another system: the canonical document of every element, or of the ones `--kind`, `--package` (id or name), `--tag`, `--category`, `--stereotype`, `--query` (name contains) and `--ids a,b,...` select, as one JSON array (`--format json`, the default) or one document per line (`--format ndjson`, for a pipeline); `--fields name,attributes` keeps only those members of each document (`id` and `kind` always), `--out <file>` writes a file. With `--resolved` it writes the resolved model instead, what templates read, as flat records: `--scope entities` (attributes resolved, inherited ones marked, keys, relations and mappings by id), `databases` (each database's tables, views, sequences, routines, database types, SQL objects and queries), `tables`, `routines`, `database-types`, `sql-objects`, `queries`, `migrations` (open migration facts by database, in applied order), `processes`, `operations` (each operation's input members, outcomes with what they return, errors with their codes, and the events it fires and what it requires, by id) and the other kinds, `all` by default; `--database <id or name>` keeps what is mapped to that database. The file states the version of the [resolved model's contract](resolved-model.md) it follows: with `--format json` it is one object, `{ "contract", "schema", "items" }`, the records in `items`; with `--format ndjson` the first line is `{"contract": ..., "schema": "resolved-model.json"}` and each line after it is one record. A model with errors cannot be resolved: the errors go to stderr and the command exits 1. |
+| `maquettiste model export-rows --kind <kind>` | Writes the elements of a kind, or with `--list <list>` the items of one of its lists (`attributes`, `members`, `columns`...), as rows to edit in a spreadsheet or a script (see "Bulk changes as rows"): CSV by default, `--format json` for scripts; `--fields name,key.strategy` picks the columns, `--package`, `--tag`, `--category`, `--stereotype`, `--query` and `--ids` pick the elements, `--out <file>` writes a file. |
+| `maquettiste model import-rows --kind <kind> <file>` | Compares edited rows (CSV, or the JSON form) with the model and prints what would change: one line per changed, added or refused row, then the diffs and the problems the change adds or removes. `--list <list>` for list rows; `--apply` writes it as one change, all or nothing; `--format json` prints the answer. Rows never delete. Exits 3 when a row is stale (export again), 1 when a row is refused or the change is not valid. |
 | `maquettiste model stats` | The kinds of element the model holds and how many of each; `--by package` adds the counts per package, `--format json` for scripts. |
 | `maquettiste model calculated` | The calculated values (see "Calculated values") of the elements `--element <id>` names (repeat it; an attribute id gives one line per entity that holds the attribute), evaluated for them only: one line per object and value, such as `entity Invoice 01J92P0V0FJ23CGSNKM7P1W5V7 publicName = "invoices"`; `--name <name>` (repeatable) keeps only those values, `--format json` prints the answer `get_calculated` gives. A value that fails is reported on stderr and the command exits 1. |
 | `maquettiste model diff <a> [<b>]` | Review what differs between two models, each `working` (the default `<b>`), a model snapshot id or a folder that holds another copy of the project (a CI checkout of the base; compared without its packs): one section per package by qualified name, then "(no package)", then the migration facts of each database; one line per element (change, kind, name, id) with a nested line per field change naming its sub-element, such as ``attribute `code`, `/name` from `"number"` to `"code"` ``, then the other files. `--format markdown` prints the same lines for a pull request or a change log, `--format json` the joined comparison, `--element <id>` one element's field changes. Exit 4 when a side names nothing, is not a project or holds a newer model format. |
@@ -6099,6 +6101,103 @@ that something without properties still uses (a relation end, for example): its 
 `"elementIds": [...]` only those elements change and the declarations stay. Nothing is written when one holder cannot
 take its value: no schema declares the property, the suffixes do not fit (two for a string, `big` for an integer), or
 the holder already has another value there; each such holder is MQ5001 at its property. No matching tag is MQ1002.
+
+## Bulk changes as rows
+
+When you need to change many elements the same way (fix the descriptions of a hundred attributes, set a length on every
+code column, add a dozen enum members), you can take them out of the model as rows, edit the rows in a spreadsheet, a
+script or another tool, and bring them back. The import checks every row against the model, shows you what would change,
+and applies all of it as one change, with the usual checks, or nothing at all. The model files stay the record; rows are
+only a way in and out.
+
+**A row set** is the elements of one kind, or the items of one list inside them:
+
+- **Element rows**: one row per element of a kind (entities, enums, tables, reference types, ...).
+- **List rows**: one row per item of a list inside those elements, for example an entity's `attributes`, an enum's
+  `members` or a table's `columns`. Each row names the element that holds it.
+
+The same filters as the explorers' bulk reads pick the elements: a domain, a tag, a category, a stereotype, a name that
+contains some text, or a list of ids. Rows come in name order; list rows follow their element, then the list's own order.
+
+**The columns.** Three columns start with `@`:
+
+| Column | Element rows | List rows |
+|---|---|---|
+| `@id` | the element's id; empty for a new element | the item's id; empty for a new item |
+| `@parent` | (none) | the id of the element that holds the item |
+| `@hash` | the element's version when you exported it | the holding element's version, on each of its items |
+
+The other columns are the fields, written as paths: `name`, `description`, `key.strategy` (a field inside `key`),
+`properties.owner` (a custom property). By default you get every field the exported elements use, in the order the
+editor shows them; you can also name the fields you want. Lists never appear as one cell (they have their own rows), and
+ids are never fields. References hold ids (a package, a category, a type), as in the model files. A field whose members
+are named by ids (such as the column records of a binding) is one cell holding the whole object, not a column per id. A
+field whose own name holds a dot is left out, because a path cannot name it; the import leaves it as it is.
+
+**The cells.** CSV files are UTF-8, comma separated, with one row per line, the same rules as seed CSV files: text in
+quotes is always text; a cell without quotes is a number, `true`, `false`, a list (`["a","b"]`) or an object when it reads
+as one, and text otherwise; an empty cell means "no value". Spreadsheet programs keep these rules when they save CSV. The
+JSON form, for scripts, is `{ "kind", "list", "columns": [...], "rows": [ { "@id": ..., "<path>": value } ] }`, where a missing
+or `null` field means "no value".
+
+**How the import compares.** For each row:
+
+1. It finds the element (or item) by `@id`. An empty `@id` adds a new one; so does an id that nothing in the model uses yet,
+   with an empty `@hash`, so another tool can choose the ids. A new list item goes at the end of its element's list. An id
+   that nothing uses with a `@hash` filled in is refused as not found: the row was exported, so its element was deleted
+   since.
+2. If `@hash` is filled in and the element changed since you exported it, the row is refused as a conflict: export again
+   and redo that row. Leave `@hash` empty to skip this check.
+3. It compares each cell: an empty cell removes the field, a value sets it, and a value equal to the current one changes
+   nothing. A field that holds an explicit `null` exports as an empty cell and stays as it is.
+
+Rows that change nothing are counted as unchanged. **Rows never delete**: a row you remove from the file leaves its element
+as it is. Two rows for the same element, an id of another kind, or a `@parent` that is not an element of the kind are
+refused. If any row is refused, nothing is written and the answer lists those rows with the reason. Row numbers count
+every line after the header, blank lines included, so row 2 is the second line below the header.
+
+**What rows change.** Rows change existing elements and add items to their lists. They add new elements only when one row
+is enough to make a valid element: an enum, say, but not an entity with a key, since the key needs attributes, which are
+rows of another set. Create those in the editor, or with a batch (`apply_batch`), then fill them in with rows.
+
+**Sizes and separators.** Files must be comma separated; a file saved with semicolons is refused with that reason (save
+it again as CSV with commas). The editor and its API take an import of up to 4 MB. For a bigger file, use the command
+line or the agent server, which have no such limit, or export and import one domain at a time.
+
+**In the editor.** In the Domain model explorer, the menu of the root and of each domain has **Export rows…** and **Import
+rows…**. Export rows asks for the kind and, optionally, a list, and downloads `<kind>.csv` or `<kind>-<list>.csv` (from a
+domain's menu, only that domain's elements). Import rows asks for the kind and list, takes pasted text or a file (it shows
+the file's name and size, not its text, and says at once when the file is over 4 MB), and
+**Preview** shows the counts, a table of the rows that change, are added or are refused (with the element's name and the
+changed columns) and the problems the change would add. **Apply** writes it as one change that Undo takes back.
+
+**Example** (the billing sample): give two of Customer's attributes better descriptions.
+
+```sh
+maquettiste model export-rows --kind entity --list attributes --fields name,description --ids 01J92P0V0ETQKXXP951CMMNHH3 --out attributes.csv
+```
+
+```csv
+@id,@parent,@hash,name,description
+01J92P0V0KGPC29TQQG8R57EBM,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,id,
+01J92P0V0MS09YFZHX07JQ3KMN,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,name,
+01J92P0V0NRX99014KNVAZGPEW,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,email,
+01J92P0V0P4MBJRM6QN6H0RSVP,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,customerSince,
+```
+
+Fill in the two descriptions (`The customer's legal name.` and `Where invoices are sent.`), save, then preview and apply:
+
+```sh
+maquettiste model import-rows --kind entity --list attributes attributes.csv
+# row 2  changed  name  description
+# row 3  changed  email  description
+# (the diff of customer.json, then the problems the change adds or removes)
+maquettiste model import-rows --kind entity --list attributes attributes.csv --apply
+```
+
+Both rows change one file, so the import is one update of Customer. The agent server's `export_rows` and `import_rows`
+(docs/mcp.md) and the editor's API (`GET` and `POST /api/model/rows`, docs/api/openapi.yaml) do the same. Seeds keep their
+own CSV (Import CSV and Export CSV on a seed); rows are for the elements themselves.
 
 ## Extending the model and the generation
 

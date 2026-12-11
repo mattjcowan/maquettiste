@@ -199,7 +199,7 @@ claude mcp add maquettiste -- docker run -i --rm --user 0:0 -v "$PWD:/repo" -w /
 
 Checked on Linux (Docker Engine, amd64) with a stdio client over `docker run -i --rm --user ... maquettiste mcp`:
 `initialize` in 0.7 s, `tools/list` with 18 tools (image 0.1.0; the published 0.2.0 image lists 24,
-the current source 79), `validate` in 55 ms, the container removed on exit. The registration (the arguments exactly,
+the current source 81), `validate` in 55 ms, the container removed on exit. The registration (the arguments exactly,
 both forms and both runtimes, the merge, the replacement and the removal of an earlier `mcp.sh`) is covered by the CLI
 tests; the `/bin/sh` line was run with a stand-in `docker` reachable only through `$HOME/.docker/bin` from a folder
 behind a symbolic link (the real path mounted, stderr in the log). A Mac client started from the Dock over this entry
@@ -221,7 +221,7 @@ Create the copy first with `docker/dev-billing.sh`, or without Docker, then buil
 ```sh
 mkdir -p tmp/billing && cp -r tests/fixtures/models/billing/.maquettiste tmp/billing/
 dotnet build src/Maquettiste.Cli -c Release
-claude                               # then /mcp shows maquettiste connected with 79 tools
+claude                               # then /mcp shows maquettiste connected with 81 tools
 ```
 
 A headless check that needs no approval prompt (an explicit `--mcp-config` is trusted):
@@ -343,6 +343,8 @@ change to the other. The assistant has none of the write tools; it proposes mode
 | `create_seed` | (CLI `seed new`) | `type`: a reference type id | the seed id: a new seed named after the type with the columns `code`, `label` and `description` and no rows, or the seed the type already has (nothing changes). `create_element` of a seed for a reference type without `columns` gets the same three |
 | `export_seed_csv` | exportSeedCsv | `id` of a seed, `bom` (byte order mark and CRLF), `locales` (adds `@label:<locale>` and `@description:<locale>`) | the CSV text: `@id`, then `@code`, `@label`, `@description` for a reference type, then attribute names and end roles, or a table seed's column names; a foreign-key entry is headed by the foreign key's name (its id when it has none) and holds the referenced row's natural key, a composite one as JSON array text; a seed with a rows script exports the rows its script returns with their derived `@id`, and a script that fails is `invalid` with its MQ7127 |
 | `import_seed_csv` | importSeedCsv | `id`, `csv`, `mode` (`merge` default, or `replace`), `apply` (false: a dry run), `expectedHash` | the preview: `added`, `changed` (before and after), `removed`, `blocked` (rows other seeds reference, kept), `ignoredHeaders`, `applied`, `hash`, `diagnostics`; a seed with a rows script takes no import (`bad-request`); a line whose `@code` is a former code of the type is skipped and listed with MQ7019 |
+| `export_rows` | exportRows | `kind` (an element kind or `custom:<type>`), `list` (for list rows: a top-level list of the kind, such as `attributes` or `members`), `fields` (field paths, in column order), `format` (`csv` default, or `json`), `ids`, `package`, `tag`, `category`, `stereotype`, `query` | the rows as text: `@id`, `@parent` (list rows), `@hash`, then field paths joined by dots; without `fields` the leaves of every exported document or item (lists, `kind`, `$schema` and ids left out); CSV with the seed rows file's typed cells, or `{ kind, list, columns, rows }`; an unknown kind or list or a bad path is `bad-request` |
+| `import_rows` | importRows | `kind`, `list`, `csv` (the text) or `rows` (the JSON form), `dryRun` (default true) | `added`, `changed`, `unchanged`, `refused` and `rows` (each added, changed or refused row: `row`, `id`, `outcome`, `paths`, `parent`, `name`, `code`, `message`), then `preview` (the batch's dry run, as `apply_batch` answers it) or, applied, `result`; a stale `@hash` refuses its row (`conflict`), and any refused row writes nothing; a bad header is `bad-request` |
 | `preview_seed_rows` | (none) | `seed` (an id), `database` (an id or name, optional), `cursor`, `limit` (1 to 1000, default 100) | one page of one seed's rows `{ seed, script, database, rows: [{ id, key, values, refs }], total, next, diagnostics }`. Without `database`: the rows as the seed writes them (inline or in its CSV rows file) or as its rows script returns them, `values` by the seed's column names as written, `key` the row key in seed terms (empty when the target has none), a scripted row's `id` derived from the seed and its key. With `database`: the rows that database receives from the seed in database terms, `values` by column name with stable ids and the values foreign-key entries fill, `key` the row key there, and `refs` per foreign-key entry `{ foreignKey, table, key, found, unknown }` (`unknown`: the columns whose referenced value the database fills). Only the seed's script and the scripts of the seeds its entries name run; `diagnostics` holds their findings (MQ7116, MQ7127, MQ7128, MQ5005), or the errors that keep the model from resolving. An unknown seed is `not-found`; an unknown database or cursor is `bad-request` |
 | `reference_type_usage` | getReferenceTypeUsage | `id` of a reference type | `usages`: attribute, owner, domain, collection, required and the effective storage per database; `columns`: the own and inherited columns of designed and imported tables that bindings map to attributes of the type, their bound type, each with `table`, `column` (a keyed id when inherited), `database`, `domain` (the table's package), `required`, `storage` (the effective choice in that database, null for template-defined) and `boundTable` (the table of the type's binding there, or null), ordinal by table id then column id |
 | `tag_usage` | getTagUsage | `package` (a domain; the global vocabulary without it), `tag`, `cursor`, `limit` (1 to 1000), all optional | a summary, `{ package, vocabulary, strict, tags, next }`, each tag `{ tag, declared, uses, examples }` in key order: the tags the vocabulary declares and the undeclared ones used in its scope, with their uses there and up to five names of the elements that hold them; the whole list unless `limit` or `cursor` pages it. With `tag`: `{ package, tag, declared, uses, elements, next }`, the ids of the elements that hold it in pages, in id order (a tag the scope neither declares nor uses is `not-found`). Remove or rename tags everywhere with `apply_batch` `retag` |
@@ -765,6 +767,32 @@ the same bytes. Nothing is resolved, planned or rendered: the impact comes from 
 pack's stored unit states, so a model with thousands of tables answers as fast as a small one. It names the files
 whose units would render again, not whether their bytes change: apply, then `plan` with `elements` or `units` to see
 them. A reach-based key (`d:`, `n:table:` and the facts row) can list a unit the plan then skips.
+
+### Bulk changes as rows
+
+`export_rows` and `import_rows` give one flat form of the model's elements for spreadsheets, scripts and other tools, and one
+safe way back (docs/engineering/rows-design.md; the user guide's "Bulk changes as rows"). A row set is the elements of one kind
+(element rows), or with `list` the items of one of its lists (list rows, one per item, with `@parent` naming the element that
+holds it). `@hash` is the element's hash when it was exported: an import refuses a row whose element changed since. The import
+compares each row with the model and turns the differences into one batch, an `update` per changed element (its whole new
+document) and a `create` per new one, previewed or applied exactly as `apply_batch` runs it. Rows never delete.
+
+```json
+export_rows { "kind": "entity", "list": "attributes", "fields": ["name", "length"], "ids": ["01J92P0V0ETQKXXP951CMMNHH3"] }
+@id,@parent,@hash,name,length
+01J92P0V0KGPC29TQQG8R57EBM,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,id,
+01J92P0V0MS09YFZHX07JQ3KMN,01J92P0V0ETQKXXP951CMMNHH3,99c25f7e...,name,120
+...
+
+import_rows { "kind": "entity", "list": "attributes", "csv": "<the text, with name changed to fullName and 120 to 200>" }
+{ "outcome": "saved", "added": 0, "changed": 1, "unchanged": 3, "refused": 0,
+  "rows": [ { "row": 2, "id": "01J92P0V0MS09YFZHX07JQ3KMN", "outcome": "changed", "paths": ["name", "length"],
+              "parent": "01J92P0V0ETQKXXP951CMMNHH3", "name": "fullName" } ],
+  "preview": { "outcome": "saved", "files": [ { "path": ".maquettiste/model/entities/customer.json", "diff": "..." } ], ... } }
+```
+
+Send the same arguments with `dryRun: false` to write it. `maquettiste model export-rows` and `model import-rows` do the same
+from the command line, and the editor API serves `GET` and `POST /api/model/rows`.
 
 ### Seeds by name
 

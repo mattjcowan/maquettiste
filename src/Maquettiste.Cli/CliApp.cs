@@ -227,6 +227,13 @@ public sealed class CliApp(CliEnvironment environment)
                                   --format json|ndjson (default json: one array), --out <file>, --fields <a,b,...>,
                                   --kind, --package <id|name>, --tag, --category, --stereotype, --query, --ids <a,b,...>;
                                   --resolved --scope all|entities|relations|processes|databases|tables|... --database <id|name>
+          model export-rows --kind <kind>
+                                The elements of a kind, or with --list <list> the items of one of its lists (attributes,
+                                  members...), as rows to edit in a spreadsheet: --format csv|json (default csv), --out <file>,
+                                  --fields <a,b.c,...>, --package <id|name>, --tag, --category, --stereotype, --query, --ids
+          model import-rows --kind <kind> <file>
+                                Compare edited rows with the model and preview the change as one batch: --list <list>,
+                                  --apply (write it, all or nothing), --format text|json; rows never delete
           model stats           The kinds present with their counts: --by kind|package, --kind <kind>, --format text|json
           model delete <id|name>
                                 Delete an element: --resolution refuse|remove-references|delete-dependents (default refuse;

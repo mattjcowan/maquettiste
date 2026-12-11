@@ -358,6 +358,89 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         return result is null ? NotFound("seed", id) : FromOutcome(result.Outcome, result.Preview, null);
     }, ct);
 
+    /// <summary>The elements of a kind, or the items of one of its lists, as rows (exportRows).</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="list">For list rows, the list.</param>
+    /// <param name="fields">The field paths.</param>
+    /// <param name="format">csv or json.</param>
+    /// <param name="ids">Only these elements.</param>
+    /// <param name="package">Only elements directly in this package.</param>
+    /// <param name="tag">Only elements with this tag.</param>
+    /// <param name="category">Only elements in this category.</param>
+    /// <param name="stereotype">Only elements with this stereotype.</param>
+    /// <param name="query">Only elements whose name contains this text.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The CSV or JSON text.</returns>
+    [McpServerTool(Name = "export_rows", Title = "Export rows", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("The elements of one kind (element rows), or the items of one of its lists (list rows: list attributes, members, columns...; the items of that top-level array, each with an id), as flat rows to edit in bulk and give back to import_rows. Columns: @id, @parent (list rows: the element holding the item), @hash (the element's hash when exported; import refuses the row as a conflict when the element changed since), then field paths joined by dots (name, key.strategy, properties.owner); without fields, the leaves of every exported document or item (plain objects walked; lists, kind, $schema and ids left out), top-level members in the schema's order. Cells hold ids for references. CSV (the default): UTF-8, LF, RFC 4180 quoting; a quoted cell is text, an unquoted cell is a number, true, false, an array or an object when it reads as one, else text; an empty unquoted cell is no value. format json: {kind, list, columns, rows: [{\"@id\", \"@hash\", \"<path>\": value}]}, a missing path being no value. The filters (package, tag, category, stereotype, query, ids) narrow the elements as get_elements does; rows come by kind, name and id, items in list order. An unknown kind or list, or a bad field path, is bad-request.")]
+    public Task<CallToolResult> ExportRows(
+        [Description("The kind: entity, enum, table, reference-type..., or custom:<type>; required.")] string? kind = null,
+        [Description("For list rows: a top-level list of the kind, such as attributes or members.")] string? list = null,
+        [Description("The field paths to export, in column order; absent for the default columns.")] string[]? fields = null,
+        [Description("csv (default) or json.")] string? format = null,
+        [Description("Only these elements (or the elements holding these sub-elements).")] string[]? ids = null,
+        [Description("Only elements directly in this package (id or name).")] string? package = null,
+        [Description("Only elements with this tag.")] string? tag = null,
+        [Description("Only elements in this category (its id).")] string? category = null,
+        [Description("Only elements with this stereotype.")] string? stereotype = null,
+        [Description("Only elements whose name contains this text, ignoring case.")] string? query = null,
+        CancellationToken ct = default) => GuardAsync(async () =>
+    {
+        try
+        {
+            var rows = await _generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, fields,
+                new ElementFilter(null, package, tag, category, stereotype, query), ids is { Length: > 0 } ? ids : null), string.IsNullOrEmpty(format) ? "csv" : format, ct).ConfigureAwait(false);
+            return Text(rows.Content, isError: false);
+        }
+        catch (FormatException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }, ct);
+
+    /// <summary>Previews or applies a row import (importRows).</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="list">For list rows, the list.</param>
+    /// <param name="csv">The CSV text.</param>
+    /// <param name="rows">The JSON row set.</param>
+    /// <param name="dryRun">Only preview.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The comparison and the batch's dry run or result.</returns>
+    [McpServerTool(Name = "import_rows", Title = "Import rows", Destructive = true, OpenWorld = false)]
+    [Description("Imports rows from export_rows, edited: compares each row with the model and runs every change as one batch, all or nothing, as apply_batch runs it. Per row: @id names an element of the kind (list rows: an item of the @parent element's list), or is empty or an unused id for a new one (a new item is appended to the list; an element row with an unused id and a @hash is not-found: deleted since the export); a non-empty @hash that differs from the element's hash refuses the row (conflict: export again); a cell with no value removes the member, a value sets it, a value equal to the current one changes nothing. Rows never delete elements or items. Two rows for one element or item (duplicate), an id of another kind (invalid) and a @parent that names nothing (not-found) refuse their row; any refused row means nothing is written. Send csv (the text) or rows (the JSON form). dryRun true (the default) answers {outcome, added, changed, unchanged, refused, rows: [{row, id, outcome: added|changed|refused, paths, parent, name, code, message}], preview}, preview being apply_batch's dry run (files with diffs, diagnosticsAdded, diagnosticsRemoved, impact); dryRun false applies it and answers result (the batch result; new rows carry the ids minted). A bad header (no @id, list rows without @parent, a column id, kind or $schema, a path through an array, a list of the kind, a repeated column) or a malformed file is bad-request.")]
+    public Task<CallToolResult> ImportRows(
+        [Description("The kind of the row set; required.")] string? kind = null,
+        [Description("For list rows, the list.")] string? list = null,
+        [Description("The CSV text, with its header line; or send rows.")] string? csv = null,
+        [Description("The JSON row set {columns, rows}, as export_rows with format json gives it; or send csv.")] JsonElement? rows = null,
+        [Description("true (default): compare and preview only; false: apply.")] bool? dryRun = null,
+        CancellationToken ct = default) => GuardAsync(async () =>
+    {
+        if ((csv is null) == (rows is not { ValueKind: JsonValueKind.Object or JsonValueKind.String }))
+            return BadRequest("Send csv (the CSV text) or rows (the JSON row set), one of them.");
+        var (content, format) = csv is not null ? (csv, "csv")
+            : (rows!.Value.ValueKind == JsonValueKind.String ? rows.Value.GetString() ?? "" : rows.Value.GetRawText(), "json");
+        RowImportResult result;
+        try
+        {
+            result = await _generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != false),
+                ChangeSource.Cli, ct).ConfigureAwait(false);
+        }
+        catch (FormatException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+
+        return result.Outcome switch
+        {
+            SaveOutcome.Saved => Ok(result),
+            SaveOutcome.Conflict => Problem("conflict", 409, "A row was exported before its element changed, or the batch met a changed file; nothing was written. Export again.", body: Node(result)),
+            SaveOutcome.Invalid => Problem("invalid", 422, "A row was refused or the change is not valid; nothing was written. See rows and the batch's items.", body: Node(result)),
+            SaveOutcome.NotFound => Problem("not-found", 404, "An element the batch updates no longer exists; nothing was written.", body: Node(result)),
+            _ => FromOutcome(result.Outcome, result, null),
+        };
+    }, ct);
+
     /// <summary>Creates a reference type's seed with the code, label and description columns.</summary>
     /// <param name="type">The reference type id.</param>
     /// <param name="ct">Cancellation.</param>
