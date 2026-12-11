@@ -17,6 +17,7 @@ import { focusProcess } from "@/app/processFocus";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { EmptyState, Toolbar } from "@/components/ui/misc";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { useBinding } from "@/editors/process/ProcessControls";
 import { useRevisionLevelLabels } from "@/editors/process/revisionLevels";
@@ -1028,9 +1029,27 @@ function ChartCanvas({ pc, panelOpen }: { pc: ProcessContext; panelOpen: boolean
             {CHART_LABELS.notSaved}
           </span>
         ) : null}
-        <span className="ml-auto min-w-0 truncate text-11 text-secondary" data-testid="chart-hint" title={linking ? undefined : CHART_LABELS.hint}>
-          {linking ? CHART_LABELS.linking(chart.states.get(linking.source)?.label ?? "") : CHART_LABELS.hint}
-        </span>
+        {linking ? (
+          <span className="ml-auto min-w-0 truncate text-11 text-secondary" data-testid="chart-hint">
+            {CHART_LABELS.linking(chart.states.get(linking.source)?.label ?? "")}
+          </span>
+        ) : (
+          // The shortcuts sit behind a button so the line cannot run off a narrow window.
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="ghost" className="ml-auto shrink-0" data-testid="chart-hint">
+                {CHART_LABELS.shortcuts}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72" aria-label={CHART_LABELS.shortcuts}>
+              <ul className="flex flex-col gap-0.5" data-testid="chart-shortcuts">
+                {CHART_LABELS.hint.split(" · ").map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </PopoverContent>
+          </Popover>
+        )}
       </Toolbar>
       <div
         ref={canvasRef}

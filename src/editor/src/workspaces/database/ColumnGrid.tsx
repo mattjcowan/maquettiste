@@ -39,7 +39,7 @@ export const GRID_COLUMNS: GridColumn[] = [
     kind: "text",
     physical: true,
   },
-  { key: "nullable", label: "Null", title: "Whether the column accepts nulls (Space toggles)", width: "w-10", kind: "toggle" },
+  { key: "nullable", label: "Null", title: "Whether the column accepts nulls (click or Space toggles)", width: "w-10", kind: "toggle" },
   { key: "default", label: "Default", title: "The literal default", width: "min-w-20", kind: "text" },
   {
     key: "comment",
@@ -223,8 +223,15 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
                     aria-selected={isActive}
                     aria-readonly={!EDITABLE(gc) || undefined}
                     title={cellTitle(gc, text, column)}
-                    onClick={() => setActive({ row: r, col: c })}
-                    onDoubleClick={() => startEdit(r, c)}
+                    onClick={() => {
+                      setActive({ row: r, col: c });
+                      // One click flips a yes/no cell (and keeps focus on it); Space and Enter still do.
+                      if (gc.kind === "toggle") {
+                        startEdit(r, c);
+                        focusCell(r, c);
+                      }
+                    }}
+                    onDoubleClick={gc.kind === "toggle" ? undefined : () => startEdit(r, c)}
                     onKeyDown={(e) => onCellKeyDown(e, r, c)}
                     className={cn(
                       "h-[var(--mq-row-h)] px-1.5 align-middle outline-none",

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ElementSummary, ReferenceInfo } from "@/api/types";
 import { groupReferences, indexReferences, referenceCount, referenceLabel, sideReferences } from "@/references/data";
-import { breadcrumbPath } from "@/app/Breadcrumbs";
+import { breadcrumbPath, screenPath, tablePath } from "@/app/Breadcrumbs";
 import { emptyHistory, HISTORY_LIMIT, prune, travel, visit } from "@/state/history";
 import { createEditorStore } from "@/state/store";
 import { treeKeyAction } from "@/explorer/useTreeKeyboard";
@@ -197,5 +197,22 @@ describe("Used on the database side", () => {
     expect(sideReferences("query", refs, kindOf).map((r) => r.fromElementId)).toEqual(["T2", "V", "Q", "R"]);
     expect(sideReferences("entity", refs, kindOf)).toHaveLength(6);
     expect(sideReferences(undefined, refs, kindOf)).toHaveLength(6);
+  });
+});
+
+describe("breadcrumbs follow the screen", () => {
+  it("names Generate with its open pack, and Settings with its tab", () => {
+    expect(screenPath("generate", null, null).map((c) => c.label)).toEqual(["Generate"]);
+    expect(screenPath("generate", "sql-ddl", null).map((c) => c.label)).toEqual(["Generate", "sql-ddl"]);
+    expect(screenPath("generate", "+extensions", null).map((c) => c.label)).toEqual(["Generate", "Extensions"]);
+    expect(screenPath("settings", null, null).map((c) => c.label)).toEqual(["Settings", "General"]);
+    expect(screenPath("settings", null, "project").map((c) => c.label)).toEqual(["Settings", "Type maps, outputs, formatters"]);
+  });
+
+  it("shows Databases, the database and the table", () => {
+    const dbs = [row("D1", "database", "main"), row("D2", "database", "reporting")];
+    const path = tablePath(dbs[0], "invoices", dbs);
+    expect(path.map((c) => c.label)).toEqual(["Databases", "main", "invoices"]);
+    expect(path[1].siblings.map((s) => s.label)).toEqual(["main", "reporting"]);
   });
 });

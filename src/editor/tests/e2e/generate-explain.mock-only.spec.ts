@@ -63,7 +63,6 @@ test("the plan explains itself: groups, why this file, why not, explain", async 
   const unchanged = page.getByTestId("unchanged-units");
   await unchanged.getByRole("button", { name: /Unchanged units/ }).click();
   const entity = unchanged.locator('[data-testid^="unchanged-csharp-dapper/entity:"]').first();
-  const key = (await entity.getAttribute("data-testid"))!.slice("unchanged-".length);
   await entity.getByRole("button", { name: "Why not?" }).click();
   await expect(entity.getByTestId("why-not-answer")).toContainText("Skipped: its");
   await expect(entity.getByTestId("why-not-answer")).toContainText("element (1)");
@@ -72,7 +71,10 @@ test("the plan explains itself: groups, why this file, why not, explain", async 
   const explain = page.getByTestId("explain");
   await explain.locator("#explain-pack").selectOption("csharp-dapper");
   await explain.locator("#explain-unit").fill("entity");
-  await explain.locator("#explain-element").fill(key.split(":")[1]);
+  // The element is picked by name from a search, not typed as an id.
+  const elementName = ((await entity.locator("span.truncate span").textContent()) ?? "").trim();
+  await explain.locator("#explain-element").fill(elementName);
+  await explain.getByTestId(`element-hit-${elementName}`).first().click();
   await explain.getByTestId("explain-run").click();
   await expect(explain.getByTestId("explain-answer")).toContainText("unchanged");
   await expect(explain.getByTestId("explain-answer")).toContainText("Skipped");

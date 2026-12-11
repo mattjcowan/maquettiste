@@ -78,6 +78,21 @@ describe("AttributeGrid", () => {
     expect(nameCells()[3]).toHaveFocus();
   });
 
+  it("flips a yes/no cell on one click, keeps the focus there, and flips it back on Space", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const cell = () => screen.getByTestId("attribute-grid").querySelectorAll<HTMLElement>('td[data-column="required"]')[1];
+    await user.click(cell());
+    expect(last?.attributes?.[1].required).toBe(true);
+    expect(cell()).toHaveFocus();
+    await user.keyboard(" ");
+    expect(last?.attributes?.[1].required).toBeUndefined();
+    await user.click(cell());
+    await user.click(cell());
+    // Two clicks end where they began.
+    expect(last?.attributes?.[1].required).toBeUndefined();
+  });
+
   it("opens the editor on double-click and leaves it on blur without taking focus back", async () => {
     const user = userEvent.setup();
     render(

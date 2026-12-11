@@ -5,6 +5,25 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
+## 0.31.0 (not released yet)
+
+Small editor fixes:
+
+- **One click toggles a yes/no cell** in the attribute grid (Key, Req, Uniq, Idx) and the column grid (Null). Space and
+  Enter still do.
+- **A double-click on an entity card or a relation line** on the domain diagram opens its editor.
+- **The path above the screen follows every screen**: Databases shows the database and table, Generate the pack,
+  Settings the tab.
+- **No "(not found)" flash** on an entity's Storage tab while its database loads.
+- **Screens load ahead** (when the rail button is pointed at, and once the editor is idle), so switching screens shows no
+  full-screen spinner.
+- **Process diagrams** show a state's name once; the shortcut hints moved behind a **Shortcuts** button so they never run
+  off the edge; a process's code generation hints no longer show two headings.
+- **Explain** (Generate) finds the element by name instead of asking for its id; **generation hints** offer the
+  project's packs and "every pack".
+- **Ctrl+S (Cmd+S)** saves any pending edit at once and says "All changes saved" (the browser's save dialog no longer
+  opens).
+
 ## 0.30.0 (2026-11-28)
 
 Edits in a large model cost much less in a host that stays running: the editor, `maquettiste watch` and the agent server

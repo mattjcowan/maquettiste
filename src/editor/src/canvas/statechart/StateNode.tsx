@@ -192,7 +192,7 @@ function StateNodeView({ id, data, selected }: NodeProps<StateFlowNode>) {
     <div className="flex h-6 shrink-0 items-center gap-1 px-1.5 text-12">
       {toggle}
       <Name data={data} className={state.container ? "font-semibold" : undefined} />
-      {state.bound !== null ? (
+      {state.bound !== null && state.bound !== state.label && state.bound !== state.name ? (
         <span className="shrink-0 truncate text-11 text-secondary" title={CHART_LABELS.boundMember(state.bound)} data-testid="state-bound-member">
           {state.bound}
         </span>

@@ -42,6 +42,25 @@ must help any team whether they use it or not, and it stays optional.
 | 4.1 | Lifecycles any implementation can follow: a stable code per state, `subjects` for one lifecycle on many types (the one-subject form deprecated with a warning), the state held in an attribute as one option, guard conditions that read the object, and a scenario's objects | yes | Built, 0.13.0 | [The design](lifecycle-design.md), with the owner's decisions of 2026-11-05, checked four times. Built in #36 to #39, each reviewed independently, in about four hours by agents. [What lifecycle systems can do](lifecycle-capabilities.md) is its yardstick, and [Who, what and when](lifecycle-actors-scenarios.md) sets the order of the items that follow. |
 | | Change-driven edits: an edit costs what it changes, not the whole model | yes (the owner) | Order approved 2026-11-28 ([design](change-driven-edits-design.md), section 9); steps 1 to 3 released in 0.30.0 (#101 to #106): one edit allocates 1.2 GB instead of 2.7 GB and takes about 2 s; reuse (step 4) and ruling R1 wait for the owner ([results](change-driven-edits-design.md#10-results-after-steps-2-and-3-2026-11-28)) | Measured on 2026-11-27: after a one-entity edit of the 5,000-entity bench model, only rendering is limited to what changed (57 of 100,050 units). Rescan, validation, resolve, the skip check and the manifest and unit-state files all cover the whole model, so the edit allocates about 2.8 GB (0.56 MB per entity) and takes about 3.6 s against the 2 s budget; the old resolved model also stays alive while the new one is built. Done only for changed work, an edit should allocate about 30 to 60 MB. Steps: release the old model before resolving; pass the rescan's changes to the run; keep manifests and unit states in memory and write only what changed; validate changed files and their referrers; check only units that read a changed key; a cheaper rescan (about two weeks together); then resolve only what the edit affects (two to four weeks), [sketched in the Resolution README](../../src/Maquettiste.Engine/Resolution/README.md#not-built-reuse-across-an-edit). |
 
+## Bulk changes and editor speed (the owner, 2026-12-11)
+
+Teams with large models copy parts of the model into another database or a spreadsheet to change many things at once,
+then merge the changes back with scripts of their own. These steps give one row form of the model's elements and one
+safe path back (rows, then a previewed batch, then one change undo reverts), then build the editor's bulk screens on
+that same path, so outside tools and the editor never drift apart. In this order, one pull request each.
+
+Decided by the owner on 2026-12-11: the explorer will allow selecting elements of different kinds together (step 3
+changes the one-kind rule of [explorer-redesign.md section 1.8](explorer-redesign.md)); a short form for types (such as
+`str(100)`) and spacing choices for diagram layout are not built for now, and can come back if wanted.
+
+| # | Item | Requested | Status | Notes |
+| --- | --- | --- | --- | --- |
+| | Small editor fixes | yes (the owner) | Built (not released) | One click toggles a yes/no cell in the attribute and column grids; a double-click on an entity card or a relation line opens its editor; the path above the screen follows Databases, Generate and Settings; no "(not found)" flash on the Storage tab; screens load ahead, so switching shows no full-screen spinner; a state's name shows once on a process diagram, its shortcut hints sit behind a Shortcuts button, and the doubled heading in a process's code generation hints is gone; Explain picks an element by name; generation hints offer the project's packs; Ctrl+S (Cmd+S) saves what is pending and says so. |
+| | Export the model as rows and import them back | yes | Building | The elements of one kind, or one list inside them (such as attributes), as CSV or JSON rows; the import compares each row with the model, previews the changes, and applies them as one batch. Rows never delete. |
+| | Bulk editing in the editor, on the same rows | yes | Later (next) | A table view of many elements, a full panel for many selected elements (tags and stereotypes added or removed, shared fields), selection across kinds, find and replace, and fixing every problem of one rule at once. Reads in pages: models hold thousands of elements. |
+| | The attribute and column grids catch up with the reference data grid | yes (the owner) | Later | Paste from a spreadsheet, reorder, select many rows; add and delete columns. |
+| | Layout, diagram and command palette polish | yes (the owner) | Later | Panels that start closed when empty, diagram right-click menus, recent elements in an empty Ctrl+K. |
+
 ## Lifecycles after 4.1 (the owner, 2026-11-05)
 
 The owner's order for what follows 4.1, from [Who, what and when](lifecycle-actors-scenarios.md#10-order) and

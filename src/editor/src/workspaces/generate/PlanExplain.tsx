@@ -16,6 +16,7 @@ import { useEditor } from "@/state/store";
 import { useServices } from "@/app/context";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/misc";
+import { ElementSearchField } from "@/search/ElementSearchField";
 import { Input, Select } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import {
@@ -575,7 +576,9 @@ export function ExplainForm({ planId, plan, ask }: { planId: string | null; plan
   const packs = useMemo(() => [...new Set(plan?.units.map((u) => u.pack ?? "").filter(Boolean) ?? [])].sort(), [plan]);
   const [pack, setPack] = useState("");
   const [unit, setUnit] = useState("");
-  const [element, setElement] = useState("");
+  const { store } = useServices();
+  // The element starts as the selected one, if there is one; empty means the whole model.
+  const [element, setElement] = useState(() => store.getState().selection[0] ?? "");
   const [answer, setAnswer] = useState<ExplainResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const chosen = pack || packs[0] || "";
@@ -625,13 +628,7 @@ export function ExplainForm({ planId, plan, ask }: { planId: string | null; plan
         <label htmlFor="explain-element" className="text-secondary">
           Element
         </label>
-        <Input
-          id="explain-element"
-          placeholder="id, or empty for the model"
-          className="h-6 text-12"
-          value={element}
-          onChange={(e) => setElement(e.target.value)}
-        />
+        <ElementSearchField id="explain-element" placeholder="Search by name, or leave empty for the model" value={element} onChange={setElement} />
       </div>
       <Button size="sm" className="h-6 self-start" disabled={!chosen || !unit.trim()} onClick={() => void run()} data-testid="explain-run">
         Explain

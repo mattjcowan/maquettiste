@@ -3,13 +3,14 @@
 // selection history (Alt+Left, Alt+Right).
 import { useMemo } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
-import { useIndex } from "@/api/queries";
+import { useDatabaseTables, useIndex } from "@/api/queries";
 import type { ElementSummary } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/menu";
-import { EXPLORER_LABELS, kindFolder, OTHER_FOLDER } from "@/model/labels";
+import { EXPLORER_LABELS, kindFolder, OTHER_FOLDER, SCREEN_LABELS, SETTINGS_TAB_LABELS } from "@/model/labels";
 import { placeOf } from "@/search/engine";
-import { useEditor } from "@/state/store";
+import { useEditor, type Workspace } from "@/state/store";
+import { EXTENSIONS_TAB } from "@/workspaces/generate/packTabs";
 import { useServices } from "./context";
 import { useEditorNavigation } from "./navigation";
 
@@ -64,6 +65,35 @@ export function breadcrumbPath(id: string, rows: readonly ElementSummary[], byId
   return out;
 }
 
+/** The path on the screens that have no selected element: Generate (with its open pack tab) and Settings (with its tab). */
+export function screenPath(workspace: Workspace, packTab: string | null, settingsTab: string | null): Crumb[] {
+  const root: Crumb = { key: "screen", label: SCREEN_LABELS[workspace], siblings: [] };
+  if (workspace === "generate" && packTab) return [root, { key: `pack:${packTab}`, label: packTab === EXTENSIONS_TAB ? "Extensions" : packTab, siblings: [] }];
+  if (workspace === "settings") {
+    const tab = settingsTab ?? "general";
+    return [root, { key: `tab:${tab}`, label: SETTINGS_TAB_LABELS[tab] ?? tab, siblings: [] }];
+  }
+  return [root];
+}
+
+/** `Databases › <database> › <table>` for the table the Databases side inspects. */
+export function tablePath(db: ElementSummary | undefined, tableName: string, databases: readonly ElementSummary[]): Crumb[] {
+  const out: Crumb[] = [{ key: "place", label: EXPLORER_LABELS.databases, siblings: [] }];
+  if (db)
+    out.push({
+      key: `db:${db.id}`,
+      label: db.name,
+      id: db.id,
+      siblings: databases
+        .filter((r) => r.kind === "database")
+        .sort(byName)
+        .slice(0, MAX_SIBLINGS)
+        .map(entry),
+    });
+  out.push({ key: `table:${tableName}`, label: tableName, siblings: [] });
+  return out;
+}
+
 export function Breadcrumbs() {
   const { store } = useServices();
   const index = useIndex();
@@ -79,7 +109,16 @@ export function Breadcrumbs() {
       : !selection.length && workspace === "entities" && activeDiagram && !activeDiagram.startsWith("pkg:")
         ? activeDiagram
         : null;
-  const path = useMemo(() => (current && index.data ? breadcrumbPath(current, index.data, byId) : []), [current, index.data, byId]);
+  const packTab = useEditor(store, (s) => s.generation.packTab);
+  const settingsTab = useEditor(store, (s) => s.settingsTab);
+  const inspected = useEditor(store, (s) => s.inspectedTable);
+  const tables = useDatabaseTables(workspace === "database" ? (inspected?.database ?? null) : null);
+  const tableName = inspected && workspace === "database" ? tables.data?.tables.find((t) => t.key === inspected.key)?.name : undefined;
+  const path = useMemo(() => {
+    if (workspace === "generate" || workspace === "settings") return screenPath(workspace, packTab, settingsTab);
+    if (workspace === "database" && inspected && tableName) return tablePath(byId.get(inspected.database), tableName, index.data ?? []);
+    return current && index.data ? breadcrumbPath(current, index.data, byId) : [];
+  }, [workspace, packTab, settingsTab, inspected, tableName, current, index.data, byId]);
 
   return (
     <nav aria-label="Breadcrumbs" className="flex h-7 shrink-0 items-center gap-1 border-b border-default bg-surface px-2 text-12" data-testid="breadcrumbs">

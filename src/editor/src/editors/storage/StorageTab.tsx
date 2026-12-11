@@ -234,6 +234,7 @@ function AddBinding({
               <SourceSelect
                 id="add-binding-source"
                 sources={sources}
+                loading={pending}
                 value={source?.id ?? ""}
                 onChange={(v) => setPicked(v)}
                 placeholder="Pick a table, view or query"
@@ -281,10 +282,13 @@ function SourceSelect({
   value,
   onChange,
   placeholder,
+  loading,
   ...rest
 }: {
   id?: string;
   sources: BindingSource[];
+  /** The database's tables have not arrived yet: a source that is not listed is not a missing one. */
+  loading?: boolean;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -306,7 +310,9 @@ function SourceSelect({
   };
   return (
     <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} {...rest}>
-      {!value || !sources.some((s) => s.id === value) ? <option value={value}>{value ? `${value} (not found)` : (placeholder ?? "")}</option> : null}
+      {!value || !sources.some((s) => s.id === value) ? (
+        <option value={value}>{value ? (loading ? "Loading…" : `${value} (not found)`) : (placeholder ?? "")}</option>
+      ) : null}
       {group("table", "Tables")}
       {group("view", "Views")}
       {group("query", "Queries")}
@@ -460,6 +466,7 @@ function BindingCard({
           <SourceSelect
             id={`${dom}-source`}
             sources={sources}
+            loading={loading}
             value={binding.source}
             data-testid="binding-source"
             onChange={(v) => {
@@ -501,6 +508,7 @@ function BindingCard({
         binding={binding}
         role={typeRole}
         columns={columns}
+        loading={loading}
         codes={typeRole.role === "none" ? [] : readCodes(entityId, binding, derived, hierarchyDocs)}
         walkCut={walkCut}
         onEdit={onEdit}
@@ -909,6 +917,7 @@ function TypeColumnSection({
   binding,
   role,
   columns,
+  loading,
   codes,
   walkCut,
   onEdit,
@@ -918,6 +927,8 @@ function TypeColumnSection({
   binding: Binding;
   role: TypeColumnRole;
   columns: BindingSource["columns"];
+  /** The source's columns have not arrived yet. */
+  loading: boolean;
   codes: (string | number)[];
   /** The walk down the derived entities stopped at its limit, so the list of codes may be short. */
   walkCut: boolean;
@@ -974,7 +985,7 @@ function TypeColumnSection({
             >
               <option value="">None</option>
               {binding.discriminatorColumn && !findColumn(columns, binding.discriminatorColumn) ? (
-                <option value={binding.discriminatorColumn}>{`${binding.discriminatorColumn} (not found)`}</option>
+                <option value={binding.discriminatorColumn}>{loading ? "Loading…" : `${binding.discriminatorColumn} (not found)`}</option>
               ) : null}
               {columns.map((c) => (
                 <option key={c.key} value={c.key}>

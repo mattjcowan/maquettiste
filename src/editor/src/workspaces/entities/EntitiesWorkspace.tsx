@@ -145,7 +145,7 @@ function EntitiesCanvas() {
   if (!covered) shownSelection.current = selection;
   const canvasSelection = shownSelection.current;
   const draftsState = useEditor(store, (s) => s.drafts);
-  const { openDiagram, select } = useEditorNavigation();
+  const { openDiagram, select, openEditor } = useEditorNavigation();
   const flow = useReactFlow<FlowNode, FlowEdge>();
   const nodesInitialized = useNodesInitialized();
 
@@ -719,6 +719,17 @@ function EntitiesCanvas() {
     [selectRelation],
   );
 
+  // A double-click on an entity card or a relation line opens that element's editor.
+  const openElementOf = useCallback(
+    (flowId: string) => {
+      const row = lookup.byId.get(relationOfFlowId(flowId));
+      if (row && (row.kind === "entity" || row.kind === "relation")) openEditor(row, true);
+    },
+    [lookup, openEditor],
+  );
+  const onNodeDoubleClick = useCallback((_e: React.MouseEvent, node: FlowNode) => openElementOf(node.id), [openElementOf]);
+  const onEdgeDoubleClick = useCallback((_e: React.MouseEvent, edge: FlowEdge) => openElementOf(edge.id), [openElementOf]);
+
   // Controlled canvas: clicks, Shift+click, Enter on a focused card and box selection arrive as
   // `select` changes on nodes and edges; they update the store's selection (and so the inspector).
   const applySelection = useCallback(
@@ -1202,6 +1213,8 @@ function EntitiesCanvas() {
           onNodeContextMenu={onNodeContextMenu}
           onEdgeClick={onEdgeClick}
           onNodeClick={onNodeClick}
+          onNodeDoubleClick={onNodeDoubleClick}
+          onEdgeDoubleClick={onEdgeDoubleClick}
           onPaneClick={() => select([])}
           onConnect={(c: Connection) => c.source && c.target && setConnecting({ source: c.source, target: c.target })}
           onMoveEnd={onMoveEnd}

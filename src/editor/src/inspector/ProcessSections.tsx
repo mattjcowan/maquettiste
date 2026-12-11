@@ -73,7 +73,10 @@ function ProcessSection({ props }: { props: FormProps }) {
   const index = useIndex();
   const summary = indexLookup(index.data).byId.get(props.id);
   // The inspector shows the process's property bag under its own fields.
-  const codeGeneration = useCodeGenerationTab({ ...props, kind: "process", summary, name: String((props.json as Rec).name ?? "") }, { propertyBag: false });
+  const codeGeneration = useCodeGenerationTab(
+    { ...props, kind: "process", summary, name: String((props.json as Rec).name ?? "") },
+    { propertyBag: false, hintsTitle: false },
+  );
   const source = (props.json as Rec).source;
   return (
     <section className="flex flex-col gap-2" aria-label="Process" data-testid="inspector-process">
