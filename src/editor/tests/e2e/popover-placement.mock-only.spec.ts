@@ -36,6 +36,10 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   await editor.getByRole("button", { name: "Add attribute" }).click();
   await page.keyboard.type("lowRow");
   await page.keyboard.press("Tab");
+  // The new attribute's check adds a warning badge to the editor's header a moment later, moving the rows below it; wait
+  // for it, so the row scrolled to the bottom edge stays there (if it moved out of sight, opening the picker would
+  // scroll it back to the middle).
+  await expect(editor.getByRole("button", { name: /\b1 warning$/ })).toBeVisible();
   // The row at the bottom edge of the editor, low in the window: the list does not fit below it.
   await grid
     .locator('td[data-column="type"]')
@@ -47,28 +51,27 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   const picker = page.getByTestId("type-picker");
   const list = picker.getByRole("listbox", { name: "Types" });
   await expect(input).toBeFocused();
-  // The new attribute's check ends a moment later and can add a badge to the editor's header, moving the row down:
-  // wait until the search box stays put.
-  let seen = -1;
-  await expect
-    .poll(
-      async () => {
-        const y = (await input.boundingBox())!.y;
-        const still = y === seen;
-        seen = y;
-        return still;
-      },
-      { intervals: [250] },
-    )
-    .toBe(true);
   const anchor = (await input.boundingBox())!;
   expect(anchor.y).toBeGreaterThan(300);
   await expect(picker).toHaveAttribute("data-side", "above");
   await inViewport(page, picker);
-  // Pinned to its anchor, also after that move: the panel's bottom edge sits just above the search box.
-  await expect
-    .poll(async () => Math.abs(Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - (await input.boundingBox())!.y)))
-    .toBeLessThanOrEqual(4);
+  // Pinned to its anchor: the panel's bottom edge sits just above the search box.
+  const gap = async () => Math.abs(Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - (await input.boundingBox())!.y));
+  await expect.poll(gap).toBeLessThanOrEqual(4);
+
+  // Content above the field grows (as when a badge appears in the editor's header), with no scroll or resize event:
+  // the panel follows the field.
+  await editor
+    .locator("header")
+    .first()
+    .evaluate((el) => ((el as HTMLElement).style.paddingTop = "40px"));
+  await expect.poll(async () => (await input.boundingBox())!.y).toBeGreaterThan(anchor.y + 10);
+  await expect.poll(gap).toBeLessThanOrEqual(4);
+  await editor
+    .locator("header")
+    .first()
+    .evaluate((el) => ((el as HTMLElement).style.paddingTop = ""));
+  await expect.poll(async () => (await input.boundingBox())!.y).toBeLessThan(anchor.y + 4);
 
   // Scrolling the editor moves the anchor; the panel follows it (the capture-phase scroll listener).
   await input.evaluate((el) => {
