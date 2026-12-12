@@ -45,7 +45,7 @@ const READS = new Set(["view", "query", "mapping", "routine", "sql-object"]);
 /**
  * The documents of the database a delete plan looks through: tables with keys to this one, its binders, mappings, queries, views, routines and SQL objects. `read` gets the hashes and paths.
  */
-async function planDocuments(
+export async function planDocuments(
   qc: QueryClient,
   database: string,
   key: string,
