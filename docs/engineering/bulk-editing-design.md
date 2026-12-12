@@ -158,6 +158,48 @@ The mock (`src/editor/src/mocks`) answers all three as the engine does.
 9. **Fix all is offered per rule**, in a bar above the list (the list itself is grouped by element), for two or more saved
    findings; findings in unsaved drafts wait for the save.
 
+## 9a. Grids (the attribute grid and the column grid)
+
+Step 4 of the track. Both grids select rows, copy, paste from a spreadsheet, move, duplicate and delete as the reference data
+grid does, through one shared module (`grids/gridOps.ts`: paste reading and mapping, yes/no text, unique names, moving, the range
+selection, the notices). The attribute grid's edits are pure functions in `inspector/attributeEdits.ts`; the column grid's in
+`workspaces/database/columnBulk.ts` and `columnDelete.ts`. Each user action is one call of the grid's own write path (the
+element's draft, or one write of the table's file), so one undo step. Decisions:
+
+1. **Selection** has one anchor; a click, Shift+click, Ctrl/Cmd+click (on any cell, the Type cell included; F12 goes to the
+   type), Shift+Up/Down and Escape. Moving sideways keeps it. The active row alone shows no highlight; two or more do. The
+   column grid keeps the selection and the active cell as column keys, so they stay on their columns when rows move; while a
+   bulk action's write is not yet read back, further bulk keys are ignored (they would act on rows no longer where the grid
+   shows them).
+2. **Header detection**: the first line is a header only when every filled cell is a visible column's label or field name (any
+   case), no two name the same column, there are at least two of them (one when the whole paste is one column wide), and at
+   least one more line follows. So a data row such as `description`, `string` is data. Otherwise cells go by position from the
+   focused column. Blank lines are skipped.
+3. **Commas**: text without tabs is read as comma-separated when its first line is a header or it has several lines with the
+   same number of cells (a column copied from a spreadsheet is several one-cell lines); else it is one cell, so a sentence with
+   commas pasted into a description stays whole.
+4. **Cells left out** are counted: an unknown type name, `maybe` in a yes/no column, a number that is not a whole number, a
+   description kept in a file, and a filled cell no column takes (past the last column). An empty yes/no cell is no; an empty name or type cell leaves the cell as it was.
+5. **Type names** are resolved by the type picker's own search (`typePicker.ts`), taking only an exact match of a label or
+   name (any case); `[]` after a name means many and `→` before one is allowed, so a copy pastes back. No shorthand.
+6. **The column grid never renames by paste**: a name over an existing column is left out, because a rename also rewrites views,
+   queries and bindings that use it (`columnRename.ts`). Names of new columns are taken.
+7. **Read-only rows**: a column the table's file has no entry for stays as it is under paste, move, duplicate, delete and
+   toggle, and the notice says how many. The attribute grid shows only the entity's own attributes, so none is read-only there
+   (a description kept in a file is the one read-only cell).
+8. **Deleting columns**: one column goes through the existing delete plan dialog. Several are planned one after the other on
+   the table as the earlier ones leave it and written in one batch. What else goes from the table (keys, indexes, checks,
+   foreign keys) and what to check by hand is listed in a confirm first; a delete that takes nothing else goes at once. If any
+   plan reaches beyond the table (another table's foreign key, a query, a view, a routine, a binding) or is blocked, nothing
+   is deleted and the notice says why and to delete them one at a time.
+9. **Duplicate** puts the copies after the last selected row; a copy loses what belongs to the original alone: a column's
+   default constraint name, a description kept in a file, and the import's source.
+10. **Copy and paste onto itself changes nothing**: a pasted cell equal to what the row shows writes nothing, and Ctrl+C copies
+    Native and Comment only as the file holds them (the grid shows the type map's native type and the description fallback). A
+    new column from a paste is a nullable string, as Add column makes it.
+11. **Drag**: the handle drags the selected rows (or the dragged row alone when it is not selected) to where the target row is.
+12. **Add column** is added at the end and opens its name for typing, as Add attribute does.
+
 ## 10. Later
 
 - Adding and deleting rows in the table view.

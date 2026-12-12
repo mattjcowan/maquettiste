@@ -36,6 +36,11 @@ export function ServicesProvider({ services, children }: { services: AppServices
   return <Context.Provider value={services}>{children}</Context.Provider>;
 }
 
+/** The services, or null outside a provider (a grid rendered alone in a test). */
+export function useOptionalServices(): AppServices | null {
+  return useContext(Context);
+}
+
 export function useServices(): AppServices {
   const services = useContext(Context);
   if (!services) throw new Error("useServices outside ServicesProvider");

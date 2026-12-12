@@ -33,6 +33,11 @@ one.
   - **API and agents:** the JSON rows export reads in pages (`limit`, `cursor`, `next`; MCP `export_rows` too), one rows import
     carries several row sets (`sets`; MCP `import_rows` too), and `POST /api/model/batch?dryRun=true` previews a batch: 200
     when it would save, else 409, 404 or 422 with the same preview, as the rows import's dry run answers.
+- **Faster attribute and column grids.** The attribute grid and the column grid now work on many rows at once, like the
+  reference data grid: select a range (Shift+click, Shift+arrows, Ctrl or Cmd+click), copy it, paste from a spreadsheet (by
+  column names in the first line, or by position), move rows (Alt+Up, Alt+Down, a handle), copy rows below (Ctrl+D), delete
+  them (Ctrl+Delete), and flip a yes/no column on all of them with Space. The column grid gains **Add column**
+  (Ctrl+Enter). Cells that do not fit are left out and counted. Each action is one change that Undo takes back.
 
 Smaller editor fixes:
 
