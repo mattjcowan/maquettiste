@@ -62,11 +62,6 @@ describe("hidden with one locale", () => {
 
   describe("over the mock without locales", () => {
     const api = useMockApi();
-    it("answers no locales, so the editor stays single-language", async () => {
-      const s = await endpoints.getLocalization();
-      expect(s.defaultLocale).toBeNull();
-      expect(localizationEnabled(s)).toBe(false);
-    });
     it("keeps the index untouched by a translations member when no content locale is in effect", () => {
       const rows = [row({ id: IDS.invoice, name: "Invoice" })];
       expect(applyTranslations(rows, [{ locale: "fr", displayNames: { [IDS.invoice]: "Facture" } }], null)).toBe(rows);

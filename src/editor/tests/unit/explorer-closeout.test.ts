@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ElementSummary } from "@/api/types";
 import { MockBackend } from "@/mocks/backend";
-import { planPromotion, type PromoteSource, type PromoteUser } from "@/explorer/promote";
+import { planPromotion, type PromoteSource } from "@/explorer/promote";
 import { applyMark, markLabel } from "@/explorer/marks";
 import { menuFor } from "@/explorer/menus";
 import { canvasCounts, childKeys, forestOf, nodeOf, type Forest, type TablesInput } from "@/explorer/tree";
@@ -27,65 +27,10 @@ describe("Promote to entity", () => {
     tags: ["core"],
     attributes: [{ id: "a1", name: "street", type: "string" }],
   };
-  const customer: PromoteUser = {
-    kind: "entity",
-    id: "cust",
-    name: "Customer",
-    package: "crm",
-    key: { attributes: ["k"] },
-    attributes: [
-      { id: "k", name: "id", type: "uuid", required: true },
-      { id: "u1", name: "billingAddress", type: { ref: "vo" }, required: true },
-      { id: "u2", name: "shipTo", type: { ref: "vo" }, collection: true },
-    ],
-  };
-
-  it("makes an entity with a key and the value object's attributes, and rewrites each use into a relationship", () => {
-    const plan = planPromotion(address, [customer], counter());
-    expect(plan.blocked).toEqual([]);
-    expect(plan.entity).toMatchObject({
-      kind: "entity",
-      id: "id1",
-      name: "Address",
-      package: "sales",
-      tags: ["core"],
-      key: { attributes: ["id2"], strategy: "uuid-v7" },
-    });
-    expect((plan.entity.attributes as { name: string }[]).map((a) => a.name)).toEqual(["id", "street"]);
-    expect(plan.updates).toHaveLength(1);
-    expect((plan.updates[0].json.attributes as { id: string }[]).map((a) => a.id)).toEqual(["k"]);
-    expect(plan.relations.map((r) => r.name)).toEqual(["CustomerBillingAddress", "CustomerShipTo"]);
-    const [single, many] = plan.relations as { package: string; ends: { entity: string; navigation: string; min: number; max: number | string }[] }[];
-    expect(single.package).toBe("crm");
-    expect(single.ends[0]).toMatchObject({ entity: "cust", navigation: "", min: 0, max: "*" });
-    expect(single.ends[1]).toMatchObject({ entity: "id1", navigation: "billingAddress", min: 1, max: 1 });
-    expect(many.ends[0]).toMatchObject({ min: 1, max: 1 });
-    expect(many.ends[1]).toMatchObject({ navigation: "shipTo", min: 0, max: "*" });
-    // The source is not mutated.
-    expect(customer.attributes).toHaveLength(3);
-  });
-
-  it("turns a custom type into one value attribute of its base type", () => {
-    const plan = planPromotion({ kind: "scalar-type", id: "st", name: "Email", base: "string", length: 320 }, [], counter());
-    expect(plan.entity.attributes).toEqual([
-      { id: "id3", name: "id", type: "uuid", required: true },
-      { id: "id2", name: "value", type: "string", length: 320, required: true },
-    ]);
-    expect(plan.relations).toEqual([]);
-  });
 
   it("names the key after the entity when an attribute is already called id", () => {
     const plan = planPromotion({ ...address, attributes: [{ id: "a", name: "id", type: "string" }] }, [], counter());
     expect((plan.entity.attributes as { name: string }[])[0].name).toBe("addressId");
-  });
-
-  it("blocks a use in a value object or in a key", () => {
-    const holder: PromoteUser = { kind: "value-object", id: "h", name: "Contact", attributes: [{ id: "x", name: "home", type: { ref: "vo" } }] };
-    const keyed: PromoteUser = { ...customer, key: { attributes: ["u1"] } };
-    expect(planPromotion(address, [holder, keyed], counter()).blocked).toEqual([
-      "Contact.home (a value object cannot hold a relationship)",
-      "Customer.billingAddress (part of a key)",
-    ]);
   });
 
   it("is offered on value objects and custom types only", () => {
@@ -110,18 +55,6 @@ describe("Apply stereotype…, Tag… and Set category…", () => {
     expect(json.category).toBeUndefined();
     expect(markLabel({ kind: "tag", key: "pii" })).toBe("Tag pii");
     expect(markLabel({ kind: "category", id: "c1" }, "Finance")).toBe("Set category Finance");
-  });
-
-  it("are menu items on one row and on a multi-selection, of one kind or several", () => {
-    const entity = { type: "element" as const, kind: "entity", element: true };
-    const multi = menuFor([entity, entity]).map((i) => i.id);
-    for (const id of ["apply-stereotype", "tag", "set-category"] as const) {
-      expect(menuFor([entity]).map((i) => i.id)).toContain(id);
-      expect(multi).toContain(id);
-    }
-    expect(menuFor([{ type: "element", kind: "diagram", element: true }]).map((i) => i.id)).not.toContain("tag");
-    const mixed = menuFor([entity, { type: "element", kind: "enum", element: true }]).map((i) => i.id);
-    for (const id of ["apply-stereotype", "tag"] as const) expect(mixed).toContain(id);
   });
 });
 

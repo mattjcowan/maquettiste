@@ -11,6 +11,16 @@ test("vocabularies and conventions", async ({ page }, testInfo) => {
   await settings.getByRole("tab", { name: "Tags" }).click();
   await expect(settings.getByRole("textbox", { name: "Key of tag 1" })).toHaveValue("billing");
 
+  // A tag's color is picked with a color picker, and the field beside it shows the hex.
+  const picker = settings.getByLabel("Pick the color of billing");
+  await expect(picker).toHaveAttribute("type", "color");
+  await picker.fill(hex("7a1fa2"));
+  await picker.blur();
+  await expect(settings.getByRole("textbox", { name: "Color of billing", exact: true })).toHaveValue(hex("7a1fa2"));
+  // A color typed by name stays as typed (the picker, which shows hex colors only, starts from the accent then).
+  await settings.getByRole("textbox", { name: "Color of billing", exact: true }).fill("teal");
+  await expect(settings.getByRole("textbox", { name: "Color of billing", exact: true })).toHaveValue("teal");
+
   await settings.getByRole("tab", { name: "Categories" }).click();
   await expect(settings.getByRole("tree", { name: "Categories" }).getByRole("treeitem")).toHaveCount(2);
 
@@ -108,10 +118,8 @@ test("the stereotype list filters by the kinds a stereotype applies to, any of t
   await page.getByRole("menuitem", { name: "Clear the filter" }).click();
   await expect(list.locator("li")).toHaveCount(4);
   await expect(page.getByTestId("stereotype-filter-count")).toHaveCount(0);
-});
 
-test("the stereotype form offers every kind a stereotype can apply to, grouped", async ({ page }) => {
-  await page.goto("/settings/stereotypes");
+  // The stereotype form offers every kind a stereotype can apply to, grouped.
   await page
     .getByRole("list", { name: "Stereotype list" })
     .getByRole("button", { name: /audited/ })
@@ -132,18 +140,4 @@ test("the stereotype form offers every kind a stereotype can apply to, grouped",
     .click();
   await expect(page.getByRole("group", { name: "Processes" }).getByRole("checkbox", { name: "transition" })).toBeChecked();
   await expect(databases.getByRole("checkbox", { name: "column" })).toBeChecked();
-});
-
-test("a tag's color is picked with a color picker, and the field beside it shows the hex", async ({ page }) => {
-  await page.goto("/settings/tags");
-  const settings = page.getByTestId("settings-workspace");
-  const key = await settings.getByRole("textbox", { name: "Key of tag 1" }).inputValue();
-  const picker = settings.getByLabel(`Pick the color of ${key}`);
-  await expect(picker).toHaveAttribute("type", "color");
-  await picker.fill(hex("7a1fa2"));
-  await picker.blur();
-  await expect(settings.getByRole("textbox", { name: `Color of ${key}`, exact: true })).toHaveValue(hex("7a1fa2"));
-  // A color typed by name stays as typed (the picker, which shows hex colors only, starts from the accent then).
-  await settings.getByRole("textbox", { name: `Color of ${key}`, exact: true }).fill("teal");
-  await expect(settings.getByRole("textbox", { name: `Color of ${key}`, exact: true })).toHaveValue("teal");
 });

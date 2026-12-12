@@ -22,6 +22,16 @@ async function palette(page: Page, command: string) {
 test("the Templates tab's pack files and preview, and the Units tab's help, hide, come back, resize and reset", async ({ page }) => {
   await openPack(page, "sql-ddl");
 
+  // A table unit's Example element names each table with its database, never by its key.
+  const picker = page.getByTestId("example-element");
+  await expect(picker).toBeEnabled();
+  const tableLabels = await picker.locator("option").allTextContents();
+  expect(tableLabels.length).toBeGreaterThan(1);
+  for (const label of tableLabels) {
+    expect(label).toMatch(/^\S.* \(\S+\) \(table\)$/);
+    expect(label).not.toMatch(/[0-9A-Z]{26}/);
+  }
+
   // Units: the help pane has a header with its hide button.
   const help = page.getByTestId("unit-help");
   await expect(help).toBeVisible();
@@ -80,16 +90,4 @@ test("the Example element picker names the unit's elements with their kind", asy
   await expect(invoice).toHaveAttribute("title", id!);
   await picker.selectOption(id!);
   await expect(picker).toHaveAttribute("title", id!);
-});
-
-test("a table unit's Example element names each table with its database, never by its key", async ({ page }) => {
-  await openPack(page, "sql-ddl");
-  const picker = page.getByTestId("example-element");
-  await expect(picker).toBeEnabled();
-  const labels = await picker.locator("option").allTextContents();
-  expect(labels.length).toBeGreaterThan(1);
-  for (const label of labels) {
-    expect(label).toMatch(/^\S.* \(\S+\) \(table\)$/);
-    expect(label).not.toMatch(/[0-9A-Z]{26}/);
-  }
 });

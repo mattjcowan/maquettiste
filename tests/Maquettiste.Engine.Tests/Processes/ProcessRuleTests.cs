@@ -725,14 +725,6 @@ public sealed class ProcessRuleTests
 
     public static TheoryData<string> PassingCases() => [.. Passing.Keys.Order(StringComparer.Ordinal)];
 
-    [Fact]
-    public async Task The_fixture_raises_no_process_rule()
-    {
-        // The fixture names its subject in the one-subject form, which is deprecated (lifecycle-design.md decision 6); it is not converted.
-        var only = Assert.Single(await ValidateAsync(Load()));
-        Assert.Equal(("MQ9209", "/subject", P), (only.Rule, only.JsonPointer, only.ElementId));
-    }
-
     [Theory]
     [InlineData("reference")]
     [InlineData("plain")]

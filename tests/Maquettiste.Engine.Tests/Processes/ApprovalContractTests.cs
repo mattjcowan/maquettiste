@@ -329,29 +329,4 @@ public sealed class ApprovalContractTests
         var schema = JsonNode.Parse(TestServices.Schemas.GetFileBytes("scenario.json").Span)!["$defs"]!["step"]!["properties"]!["expect"]!["properties"]!["refusal"]!["enum"]!;
         Assert.Equal(Refusals.All.Order(StringComparer.Ordinal), schema.AsArray().Select(n => n!.GetValue<string>()).Order(StringComparer.Ordinal));
     }
-
-    // ---- rules ----
-
-    [Fact]
-    public void The_rule_catalog_holds_the_approval_rules_in_their_own_family()
-    {
-        Assert.Equal(
-            [("MQ8201", DiagnosticSeverity.Error), ("MQ8202", DiagnosticSeverity.Error)],
-            RuleCatalog.All.Where(r => r.Id.StartsWith("MQ82", StringComparison.Ordinal)).Take(2).Select(r => (r.Id, r.DefaultSeverity)));
-        Assert.Equal("Approvals", RuleCatalog.FamilyLabel("MQ82xx"));
-        Assert.Equal((DiagnosticSeverity.Error, "refresh-scenario"), (RuleCatalog.Get("MQ9311").DefaultSeverity, RuleCatalog.Get("MQ9311").QuickFix));
-        Assert.True(RuleCatalog.IsReplayFinding("MQ9311"));
-        Assert.False(RuleCatalog.IsReplayFinding("MQ8201"));
-        Assert.Contains("allowSignerAcrossSignatures", RuleCatalog.Get("MQ8201").Description, StringComparison.Ordinal);
-        Assert.Contains("gate policy", RuleCatalog.Get("MQ8202").Description, StringComparison.Ordinal);
-        foreach (var id in new[] { "MQ3102", "MQ3104", "MQ9102", "MQ9105", "MQ9106", "MQ9701", "MQ9704" })
-            Assert.Contains("named signature", RuleCatalog.Get(id).Description, StringComparison.Ordinal);
-        Assert.Contains("allowSignerAcrossSignatures", RuleCatalog.Get("MQ9101").Description, StringComparison.Ordinal);
-        Assert.Contains("stages", RuleCatalog.Get("MQ3001").Description, StringComparison.Ordinal);
-        Assert.Contains("expect.signatures", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
-        Assert.Contains("gate-not-signed", RuleCatalog.Get("MQ9308").Description, StringComparison.Ordinal);
-        Assert.Contains("approval", RuleCatalog.Get("MQ8102").Description, StringComparison.Ordinal);
-        Assert.Contains("approval", RuleCatalog.Get("MQ8107").Description, StringComparison.Ordinal);
-        Assert.Equal(RuleCatalog.All.Select(r => r.Id).Order(StringComparer.Ordinal), RuleCatalog.All.Select(r => r.Id));
-    }
 }

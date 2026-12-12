@@ -10,7 +10,12 @@ test("a rule severity saved in Settings › Validation changes what Problems lis
   await expect(problems.getByTestId("problem-MQ7204").first()).toBeVisible();
   await expect(problems.getByTestId("problem-MQ7205")).toHaveCount(0);
 
-  await page.getByTestId("rail-settings").click();
+  // A translation finding opens Settings, Locales, on its queue.
+  await problems.getByTestId("problem-MQ7204").first().click();
+  await expect(page).toHaveURL(/\/settings\/locales/);
+  await expect(page.getByTestId("completeness-matrix")).toBeVisible();
+  await expect(page.getByTestId("translation-queue")).toBeVisible();
+
   await page.getByRole("tab", { name: "Validation" }).click();
   const tab = page.getByTestId("validation-settings");
   await expect(tab.getByTestId("validation-override-count")).toHaveText("0 overrides");

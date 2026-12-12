@@ -208,18 +208,16 @@ test("Replay scenario… steps through QuickApproval and stops at the failing st
   await expect(paths(panel)).toHaveText(["Review.Budget.BudgetRejected", "Review.Compliance.Cleared"]);
 });
 
-test("Simulate on the explorer's row menu opens the Chart tab with the panel", async ({ page }) => {
+test("Simulate on the explorer's row menu opens the Chart tab with the panel, and Record from simulation in New scenario… opens the panel recording under the name given", async ({
+  page,
+}) => {
   const side = await processes(page);
   await side.getByTestId("explorer-row-Purchase approval").click({ button: "right" });
   await menuItem(page, "Simulate").click();
-  const editor = page.getByTestId("process-editor");
-  await expect(editor).toHaveAttribute("data-id", "01JQPRC0000000000000000002");
-  await expect(editor.getByRole("tab", { name: "Chart", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(editor.getByTestId("enabled-row")).toHaveCount(1);
-});
+  await expect(page.getByTestId("process-editor")).toHaveAttribute("data-id", "01JQPRC0000000000000000002");
+  await expect(page.getByTestId("process-editor").getByRole("tab", { name: "Chart", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("process-editor").getByTestId("enabled-row")).toHaveCount(1);
 
-test("Record from simulation in New scenario… opens the panel recording under the name given", async ({ page }) => {
-  const side = await processes(page);
   await expand(page, side.getByTestId("explorer-row-Purchase approval"));
   await expand(page, side.getByTestId("explorer-folder-Scenarios").first());
   await side.getByTestId("explorer-folder-Scenarios").first().click({ button: "right" });

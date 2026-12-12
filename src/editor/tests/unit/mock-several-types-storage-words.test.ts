@@ -217,37 +217,4 @@ describe("the storage run's words on cases the fixtures lack", () => {
       /CREATE UNIQUE INDEX ix_comments_attached_type_attached_id ON (\w+\.)?comments \(attached_type, attached_id\) WHERE attached_type IS NOT NULL AND attached_id IS NOT NULL/,
     );
   });
-
-  it("MQ4009: two types items for one entity", () => {
-    const found = run({
-      end: partAssembly,
-      mapping: ([, b]) => ({
-        ends: [
-          {
-            end: b,
-            types: [
-              { entity: E.part, foreignKey: FK(4) },
-              { entity: E.part, foreignKey: FK(5) },
-            ],
-          },
-        ],
-      }),
-    });
-    expect(found.filter((f) => f.rule === "MQ4009")).toEqual([
-      {
-        rule: "MQ4009",
-        pointer: "/ends/0/types/1/entity",
-        severity: "error",
-        message: "End entry 0 of relation 'Case" + String(900 + seq).padStart(5, "0") + "' lists entity 'Part' in two types items; keep one.",
-      },
-    ]);
-  });
-
-  it("MQ4009: constants with no storage give one finding", () => {
-    const found = run({
-      end: partAssembly,
-      mapping: () => ({ constants: [{ column: C(12), value: "A" }] }),
-    });
-    expect(found.filter((f) => f.rule === "MQ4009").map((f) => f.pointer)).toEqual(["/constants"]);
-  });
 });

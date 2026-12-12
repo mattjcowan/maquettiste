@@ -72,24 +72,6 @@ test("every process grid row is ROW_H high, and the row actions have keys", asyn
   await expect(quick.getByTestId("scenario-status")).toHaveText("failed at step 2");
 });
 
-test("an invoke is added on the selected state, and F12 on a transition's source selects that state", async ({ page }) => {
-  const editor = await openProcess(page, "InvoiceLifecycle");
-  const states = editor.getByTestId("states-grid-row");
-  await states.first().locator('[data-column="name"]').click();
-  const invokes = editor.getByTestId("invokes-grid");
-  await expect(invokes).toContainText("Draft invokes nothing.");
-  await invokes.getByTestId("invokes-grid-add").click();
-  await expect(editor.getByTestId("invokes-grid-row")).toHaveCount(1);
-  await expect(states.first().locator('[data-column="invokes"]')).toHaveText("invoke");
-
-  await tab(editor, "Transitions").click();
-  const second = editor.getByTestId("transitions-grid-row").nth(1);
-  await second.locator('[data-column="source"]').click();
-  await page.keyboard.press("F12");
-  await expect(tab(editor, "States")).toHaveAttribute("aria-selected", "true");
-  await expect(states.nth(1).locator('[aria-selected="true"]')).toHaveCount(1);
-});
-
 test("Use turns a lifecycle into an orchestration with its entity, as one undo step", async ({ page }) => {
   const editor = await openProcess(page, "InvoiceLifecycle");
   const row = explorer(page).getByTestId("explorer-row-InvoiceLifecycle");

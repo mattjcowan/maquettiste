@@ -1,5 +1,6 @@
-// The mock's findings for the storage of relations with several types equal the engine's, on the two fixtures the engine's
-// SeveralTypesStorageParityTests pins: same rule, element id, pointer, message and severity, field by field.
+// The mock's findings for relations with several types, and for their storage, equal the engine's, on the fixture the engine's
+// SeveralTypesParityTests pins and the two the engine's SeveralTypesStorageParityTests pins: same rule, element id, pointer, message
+// and severity, field by field.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -32,13 +33,13 @@ export function loadFixture(fixture: string) {
   return { actual, expected: expected.diagnostics, backend };
 }
 
-describe("the mock and the engine on the storage fixtures", () => {
-  it("give the same file findings", () => {
-    const { actual, expected } = loadFixture("several-types-storage-files");
-    expect(actual).toEqual(expected);
-  });
-  it("give the same findings of the storage run", () => {
-    const { actual, expected } = loadFixture("several-types-storage-run");
+describe("the mock and the engine on the several-types fixtures", () => {
+  it.each([
+    ["several-types", "the several-types rules"],
+    ["several-types-storage-files", "the file findings"],
+    ["several-types-storage-run", "the findings of the storage run"],
+  ])("give the same findings on %s (%s)", (fixture) => {
+    const { actual, expected } = loadFixture(fixture);
     expect(actual).toEqual(expected);
   });
 });

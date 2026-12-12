@@ -84,5 +84,19 @@ for (const theme of ["light", "dark"] as const) {
         .map((v) => `${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`);
       expect(bad, `${theme} ${name}`).toEqual([]);
     }
+    // The entity editor's tabs.
+    await workspace(page, "Domain model");
+    const side = page.getByRole("complementary", { name: "Explorer" });
+    await side.getByLabel("Search the model").fill("Invoice");
+    await side.getByTestId("explorer-row-Invoice").dblclick();
+    const editor = page.getByRole("region", { name: "Editor: Invoice" });
+    await expect(editor).toBeVisible();
+    for (const tab of ["Attributes", "Code generation"]) {
+      await editor.getByRole("tab", { name: tab }).click();
+      await page.waitForLoadState("networkidle");
+      const scan = await new AxeBuilder({ page }).exclude(".react-flow__minimap").analyze();
+      const bad = scan.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target.join(" ")}`);
+      expect(bad, `${theme} ${tab}`).toEqual([]);
+    }
   });
 }

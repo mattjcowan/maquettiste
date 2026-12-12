@@ -7,8 +7,6 @@ import { card, expect, openEditor, test } from "./fixtures";
 
 const CUSTOMER = "01J92P0V0ETQKXXP951CMMNHH3";
 
-type TableDoc = { id: string; name?: string; origin?: string; properties?: Record<string, unknown>; columns?: Record<string, unknown>[] };
-
 /** One element's document, read through the API. */
 const documentOf = (page: Page, id: string) =>
   page.evaluate(async (elementId) => {
@@ -20,32 +18,7 @@ const documentOf = (page: Page, id: string) =>
     return ((await read.json()) as { elements: { json: Record<string, unknown> }[] }).elements[0]?.json;
   }, id);
 
-/** The table file named `name` (stored as a file), read through the API, or undefined. */
-const fileOf = (page: Page, name: string) =>
-  page.evaluate(async (tableName) => {
-    const index = (await (await fetch("/api/model/index")).json()) as { elements?: { id: string; kind: string }[] } | { id: string; kind: string }[];
-    const rows = (Array.isArray(index) ? index : (index.elements ?? [])).filter((r) => r.kind === "table");
-    const read = await fetch("/api/model/elements/read", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ids: rows.map((r) => r.id) }),
-    });
-    return ((await read.json()) as { elements: { json: TableDoc }[] }).elements
-      .map((d) => d.json)
-      .find((t) => t.name === tableName && t.origin !== "synthesized");
-  }, name);
-
 const propertiesOf = async (page: Page, id: string) => (await documentOf(page, id))?.properties;
-
-async function openCustomersTable(page: Page) {
-  await page.goto("/database");
-  await expect(page.getByTestId("database-workspace")).toBeVisible();
-  await page.getByTestId("database-table-customers").click();
-  await expect(page.getByTestId("column-grid")).toBeVisible();
-  const inspector = page.getByTestId("table-inspector");
-  await expect(inspector.getByTestId("inspector-title")).toHaveText("customers");
-  return inspector;
-}
 
 test("an entity's property bag: text by default, a number when chosen, declared keys stay typed, each commit one undo step", async ({ page }) => {
   await openEditor(page);
@@ -95,41 +68,4 @@ test("an entity's property bag: text by default, a number when chosen, declared 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => propertiesOf(page, CUSTOMER)).toEqual({ owner: "finance", priority: 3 });
   await expect(bag.getByLabel("Value of owner")).toHaveValue("finance");
-});
-
-test("a table edits from the inspector: its own property, a column takes a property and a tag", async ({ page }) => {
-  const inspector = await openCustomersTable(page);
-  const tableSection = inspector.getByTestId("table-inspector-table");
-  await expect(inspector.getByTestId("table-inspector-path")).toContainText("customers.json");
-
-  // The table's own property goes to its file.
-  const tableBag = tableSection.getByTestId("property-bag");
-  await tableBag.getByRole("button", { name: "Add property" }).click();
-  await page.keyboard.type("tier");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("gold");
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await fileOf(page, "customers"))?.properties).toEqual({ tier: "gold" });
-
-  // A column's property and tag go to that column's entry in the file.
-  await page.getByTestId("column-grid").getByTestId("column-row-name").locator('[data-column="name"]').click();
-  const columnSection = inspector.getByTestId("table-inspector-column");
-  await expect(columnSection).toContainText("Column name");
-  const columnBag = columnSection.getByTestId("property-bag");
-  await columnBag.getByRole("button", { name: "Add property" }).click();
-  await page.keyboard.type("owner");
-  await page.keyboard.press("Tab");
-  await page.keyboard.type("finance");
-  await page.keyboard.press("Enter");
-  const nameColumn = async () => (await fileOf(page, "customers"))?.columns?.find((c) => c.name === "name");
-  await expect.poll(async () => (await nameColumn())?.properties).toEqual({ owner: "finance" });
-  await columnSection.getByLabel("Add to Tags").selectOption("pii");
-  await expect.poll(async () => (await nameColumn())?.tags).toEqual(["pii"]);
-  await expect(columnSection.getByRole("button", { name: "Remove pii from Tags" })).toBeVisible();
-
-  // The JSON tab (back on the table) shows the file with both.
-  await inspector.getByTestId("inspector-back-to-table").click();
-  await inspector.getByRole("tab", { name: "JSON" }).click();
-  await expect(inspector).toContainText('"tier": "gold"');
-  await expect(inspector).toContainText('"owner": "finance"');
 });

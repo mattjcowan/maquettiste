@@ -52,6 +52,14 @@ test("the assistant proposes an entity; Apply creates it in one undo step and Un
 
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(() => mockHas(page, "Foo")).toBe(false);
+
+  // With a provider, Settings › Assistant names the API it speaks and the model.
+  await page.getByTestId("rail-settings").click();
+  await page.getByRole("tab", { name: "Assistant" }).click();
+  const settings = page.getByTestId("assistant-settings");
+  await expect(settings.getByTestId("assistant-configured")).toHaveText("Configured");
+  await expect(settings.getByTestId("assistant-provider-kind")).toHaveText(" · OpenAI-compatible API");
+  await expect(settings.getByTestId("assistant-status")).toContainText("model mock-model");
 });
 
 test("Discard leaves the model as it was; Ctrl+I opens and closes the drawer; Clear removes the conversation", async ({ page }) => {
@@ -81,15 +89,6 @@ test("Discard leaves the model as it was; Ctrl+I opens and closes the drawer; Cl
   await expect(panel).toHaveCount(0);
   await page.locator("body").press("Control+i");
   await expect(page.getByTestId("assistant-panel")).toBeVisible();
-});
-
-test("with a provider Settings › Assistant names the API it speaks and the model", async ({ page }) => {
-  await openEditor(page);
-  await page.goto("/settings/assistant");
-  const settings = page.getByTestId("assistant-settings");
-  await expect(settings.getByTestId("assistant-configured")).toHaveText("Configured");
-  await expect(settings.getByTestId("assistant-provider-kind")).toHaveText(" · OpenAI-compatible API");
-  await expect(settings.getByTestId("assistant-status")).toContainText("model mock-model");
 });
 
 test("without a provider the drawer says so and leads to Settings › Assistant", async ({ page }) => {

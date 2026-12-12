@@ -84,6 +84,20 @@ test("a lifecycle opens on its chart and every tab shows its part of the process
   await expect(rowsOf(editor, "scenarios-grid")).toHaveCount(1);
   await expect(rowsOf(editor, "scenarios-grid").first().getByTestId("scenario-status")).toHaveAttribute("data-status", "not-run");
 
+  // An invoke is added on the selected state, and F12 on a transition's source selects that state.
+  await tab(editor, "States").click();
+  await cell(states.first(), "name").click();
+  const invokes = editor.getByTestId("invokes-grid");
+  await expect(invokes).toContainText("Draft invokes nothing.");
+  await invokes.getByTestId("invokes-grid-add").click();
+  await expect(editor.getByTestId("invokes-grid-row")).toHaveCount(1);
+  await expect(cell(states.first(), "invokes")).toHaveText("invoke");
+  await tab(editor, "Transitions").click();
+  await cell(rowsOf(editor, "transitions-grid").nth(1), "source").click();
+  await page.keyboard.press("F12");
+  await expect(tab(editor, "States")).toHaveAttribute("aria-selected", "true");
+  await expect(states.nth(1).locator('[aria-selected="true"]')).toHaveCount(1);
+
   // A gated orchestration shows one form per gate, N of M computed from the signers.
   await workspace(page, "Processes");
   await explorer(page).getByTestId("explorer-row-Purchase approval").dblclick();
@@ -134,11 +148,8 @@ test("a state and a transition are added by keyboard, each one undo step, and th
   await expect(page.getByTestId("transition-actors")).toHaveText("BudgetHolder");
   await expect(transitions.filter({ has: page.getByTestId("gate-badge") })).toHaveCount(1);
   expect((await new AxeBuilder({ page }).include('[data-testid="process-editor"]').analyze()).violations).toEqual([]);
-});
 
-test("a guard expression that does not parse carries the MQ9501 marker until it is fixed", async ({ page }) => {
-  const editor = await openProcess(page, "Purchase approval");
-  await tab(editor, "Transitions").click();
+  // A guard expression that does not parse carries the MQ9501 marker until it is fixed.
   await editor.getByTestId("guards-grid-add").click();
   const guard = rowsOf(editor, "guards-grid").first();
   await expect(cell(guard, "name")).toHaveText("guard");
@@ -156,24 +167,8 @@ test("a guard expression that does not parse carries the MQ9501 marker until it 
   await expect(cell(guard, "expression")).toHaveText("context.amount > 1000");
   await expect(guard.getByTestId("cell-marker")).toHaveCount(0);
   await expect(editor.getByTestId("editor-save-status")).toHaveText("Saved");
-});
 
-test("the drifted enum is synced from the lifecycle after its dry run", async ({ page }) => {
-  const editor = await openProcess(page, "PaymentLifecycle", "/?mock=drift");
-  await editor.getByTestId("editor-details-toggle").click();
-  await expect(editor.getByTestId("enum-drift")).toBeVisible();
-  await expect(rowsOf(editor, "states-grid").locator('[data-testid="cell-marker"][data-rule="MQ9203"]')).not.toHaveCount(0);
-  await editor.getByTestId("sync-enum").click();
-  const plan = page.getByTestId("sync-enum-plan");
-  await expect(plan).toContainText("Adds Disputed");
-  await page.getByTestId("sync-enum-apply").click();
-  await expect(plan).toHaveCount(0);
-  await expect(editor.getByTestId("enum-drift")).toHaveCount(0);
-  await expect(rowsOf(editor, "states-grid").locator('[data-testid="cell-marker"]')).toHaveCount(0);
-});
-
-test("a scenario opens from the Scenarios tab and replays with each step's status", async ({ page }) => {
-  const editor = await openProcess(page, "Purchase approval");
+  // A scenario opens from the Scenarios tab and replays with each step's status.
   await tab(editor, "Scenarios").click();
   const scenarios = rowsOf(editor, "scenarios-grid");
   await expect(scenarios).toHaveCount(2);
@@ -192,6 +187,20 @@ test("a scenario opens from the Scenarios tab and replays with each step's statu
   await scenario.getByTestId("scenario-editor-replay").click();
   await expect(scenario.getByTestId("replay-failure")).toContainText("Step 2 (MQ9302)");
   await expect(page.getByTestId("inspector-scenario")).toContainText("PurchaseApproval");
+});
+
+test("the drifted enum is synced from the lifecycle after its dry run", async ({ page }) => {
+  const editor = await openProcess(page, "PaymentLifecycle", "/?mock=drift");
+  await editor.getByTestId("editor-details-toggle").click();
+  await expect(editor.getByTestId("enum-drift")).toBeVisible();
+  await expect(rowsOf(editor, "states-grid").locator('[data-testid="cell-marker"][data-rule="MQ9203"]')).not.toHaveCount(0);
+  await editor.getByTestId("sync-enum").click();
+  const plan = page.getByTestId("sync-enum-plan");
+  await expect(plan).toContainText("Adds Disputed");
+  await page.getByTestId("sync-enum-apply").click();
+  await expect(plan).toHaveCount(0);
+  await expect(editor.getByTestId("enum-drift")).toHaveCount(0);
+  await expect(rowsOf(editor, "states-grid").locator('[data-testid="cell-marker"]')).toHaveCount(0);
 });
 
 test("at 1440 px the signatures grid shows Needed when and Why, and a scenario's grid shows Response, Signature and Replay", async ({ page }) => {

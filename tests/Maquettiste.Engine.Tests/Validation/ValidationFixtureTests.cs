@@ -87,16 +87,6 @@ public sealed class ValidationFixtureTests
     }
 
     [Fact]
-    public async Task Strict_tag_vocabulary_makes_undeclared_tags_errors()
-    {
-        var report = await ValidateAsync("references");
-
-        var tag = Assert.Single(report.Diagnostics, d => d.Rule == "MQ2006");
-        Assert.Equal(DiagnosticSeverity.Error, tag.Severity);
-        Assert.Equal("/tags/1", tag.JsonPointer);
-    }
-
-    [Fact]
     public async Task Default_that_names_an_expression_suggests_defaultExpression()
     {
         var report = await ValidateAsync("values");

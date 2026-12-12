@@ -58,10 +58,29 @@ const docs =
     list.find((d) => d.id === id);
 
 describe("quick fix derivation", () => {
-  it("offers a fix for the catalog rules and the rules the editor builds", () => {
-    expect(hasQuickFix("MQ9001", "set-initial")).toBe(true);
-    expect(hasQuickFix("MQ9205", undefined)).toBe(true);
-    expect(hasQuickFix("MQ9002", undefined)).toBe(false);
+  it.each([
+    ["MQ9001", "set-initial", true],
+    ["MQ9205", undefined, true],
+    ["MQ9002", undefined, false],
+    // The rules of trigger points, of the storage run, of an end with several types, and of actor membership.
+    ["MQ8101", null, true],
+    ["MQ8102", null, true],
+    ["MQ8103", null, true],
+    ["MQ8105", null, true],
+    ["MQ8106", null, true],
+    ["MQ8107", null, true],
+    ["MQ4009", null, true],
+    ["MQ4115", null, true],
+    ["MQ4118", null, true],
+    ["MQ4119", null, true],
+    ["MQ4120", null, true],
+    ["MQ3042", null, true],
+    ["MQ3043", null, true],
+    ["MQ9601", null, true],
+    ["MQ9605", null, true],
+    ["MQ9602", null, false],
+  ] as [string, string | null | undefined, boolean][])("%s: the catalog and the editor's own rules offer a fix, or none (%s)", (rule, kind, offered) => {
+    expect(hasQuickFix(rule, kind)).toBe(offered);
   });
 
   it("MQ9001 sets the initial to the first child with the others to choose from, or removes a misplaced initial", () => {

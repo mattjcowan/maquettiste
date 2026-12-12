@@ -38,6 +38,19 @@ test("the Processes explorer walks domains, processes, states and actors by keyb
     "Diagrams",
     "Generate",
   ]);
+  // Searching finds a process and an actor, and the explorer stays on Processes.
+  const search = side.getByLabel("Search the model");
+  await search.fill("Purchase");
+  await expect(side.getByTestId("explorer-row-Purchase approval")).toBeVisible();
+  // Its ancestors are open, in the Processes explorer's own grouping.
+  await expect(side.locator('[data-key$="/use:orchestration"]')).toHaveAttribute("aria-expanded", "true");
+  await search.fill("Approver");
+  await expect(side.getByTestId("explorer-row-Approver")).toBeVisible();
+  await expect(side.getByTestId("explorer-folder-Roles")).toHaveAttribute("aria-expanded", "true");
+  await expect(side.getByTestId("explorer-row-Approver")).toContainText("acts in");
+  await search.fill("");
+  await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 3 scenarios");
+
   const tree = side.getByRole("tree", { name: "Processes" });
   await expect(side.getByTestId("explorer-folder-Catalog")).toHaveCount(0);
   const billing = side.getByTestId("explorer-folder-Billing");
@@ -209,22 +222,6 @@ test("Verify scenarios, Export XState, Import XState and Delete from the row men
   await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 2 scenarios");
 });
 
-test("searching the Processes explorer finds a process and an actor, and the explorer stays on Processes", async ({ page }) => {
-  const side = await openProcesses(page);
-  const search = side.getByLabel("Search the model");
-  await search.fill("Purchase");
-  await expect(side.getByTestId("explorer-row-Purchase approval")).toBeVisible();
-  // Its ancestors are open, in the Processes explorer's own grouping.
-  await expect(side.locator('[data-key$="/use:orchestration"]')).toHaveAttribute("aria-expanded", "true");
-  await search.fill("Approver");
-  await expect(side.getByTestId("explorer-row-Approver")).toBeVisible();
-  await expect(side.getByTestId("explorer-folder-Roles")).toHaveAttribute("aria-expanded", "true");
-  await expect(side.getByTestId("explorer-row-Approver")).toContainText("acts in");
-  await search.fill("");
-  // Selecting an actor leaves the Processes explorer shown.
-  await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 3 scenarios");
-});
-
 test("a process is revealed in its new use folder after its use changes", async ({ page }) => {
   const side = await openProcesses(page);
   await expand(page, side.getByTestId("explorer-folder-Billing"));
@@ -249,24 +246,15 @@ test("a process is revealed in its new use folder after its use changes", async 
       .click();
   await editor.getByRole("tab", { name: "States", exact: true }).click();
   await editor.getByTestId("editor-details-toggle").click();
+  // Picking a stereotype as the subject updates the lifecycle's explorer row.
+  await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).not.toContainText("every Audited");
+  await editor.getByLabel("Subject", { exact: true }).selectOption({ label: "«audited»" });
+  await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).toContainText("every Audited");
+  await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).not.toContainText("Invoice ·");
   // The orchestrations folder is not open: changing the use moves the row there, and the selection opens the folder.
   await editor.getByLabel("Use").selectOption("orchestration");
   await expect(side.locator('[data-key$="/use:orchestration"]')).toHaveAttribute("aria-expanded", "true");
   await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).toContainText("orchestration");
-});
-
-test("picking a stereotype as the subject updates the lifecycle's explorer row", async ({ page }) => {
-  const side = await openProcesses(page);
-  await expand(page, side.getByTestId("explorer-folder-Billing"));
-  await ensureOpen(page, side.locator('[data-key$="/use:lifecycle"]'));
-  const row = side.getByTestId("explorer-row-InvoiceLifecycle");
-  await expect(row).not.toContainText("every Audited");
-  await row.dblclick();
-  const editor = page.getByTestId("process-editor");
-  await editor.getByTestId("editor-details-toggle").click();
-  await editor.getByLabel("Subject", { exact: true }).selectOption({ label: "«audited»" });
-  await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).toContainText("every Audited");
-  await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).not.toContainText("Invoice ·");
 });
 
 test("a named trigger point has a folder after Rights, its own editor, and is made from New trigger point", async ({ page }) => {

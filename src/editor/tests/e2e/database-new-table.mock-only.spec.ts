@@ -15,6 +15,11 @@ test("New table… creates a designed table, its editor edits columns and keys, 
   await openEditor(page);
   await workspace(page, "Databases");
   const main = explorer(page).getByTestId("explorer-tree").getByTestId("explorer-folder-main");
+  // The explorer's New menu offers the database's New actions.
+  await main.click();
+  await explorer(page).getByTestId("explorer-new").click();
+  for (const kind of ["schema", "table", "view", "sequence"]) await expect(page.getByTestId(`explorer-new-${kind}`)).toBeVisible();
+  await page.keyboard.press("Escape");
   await main.click({ button: "right" });
   const menu = page.getByTestId("row-menu");
   await expect(menu.getByRole("menuitem", { name: "New schema…" })).toBeVisible();
@@ -25,7 +30,9 @@ test("New table… creates a designed table, its editor edits columns and keys, 
   await expect(dialog.getByLabel("Schema")).toHaveValue("");
   await expect(dialog.getByRole("option", { name: "billing (default)" })).toHaveCount(1);
   // The database side makes tables of their own: nothing names what else might lay a table out.
-  await expect(dialog).not.toContainText(/entity|projected|mapping/i);
+  await expect(dialog).not.toContainText(/entit|projected|mapping/i);
+  await expect(page.getByTestId("new-db-table-hint")).toHaveCount(0);
+  await expect(page.getByTestId("new-db-open-mappings")).toHaveCount(0);
   // The identifier rule is checked as typed.
   await dialog.getByLabel("Name").fill("audit log");
   await expect(page.getByTestId("new-db-name-problem")).toHaveText("Use letters, digits and underscores, not starting with a digit.");
@@ -98,19 +105,4 @@ test("New table… creates a designed table, its editor edits columns and keys, 
   await expect(page.getByTestId("ddl-preview")).not.toContainText("column_1");
   await undo.click();
   await expect(page.getByTestId("database-table-audit_log")).toHaveCount(0);
-});
-
-test("the explorer's New menu offers the database's New actions", async ({ page }) => {
-  await openEditor(page);
-  await workspace(page, "Databases");
-  const tree = explorer(page).getByTestId("explorer-tree");
-  await tree.getByTestId("explorer-folder-main").click();
-  await explorer(page).getByTestId("explorer-new").click();
-  for (const kind of ["schema", "table", "view", "sequence"]) await expect(page.getByTestId(`explorer-new-${kind}`)).toBeVisible();
-  await page.getByTestId("explorer-new-table").click();
-  await expect(page.getByTestId("new-database-object-dialog")).toHaveAttribute("data-kind", "table");
-  // The database side knows no entities: no hint, no link to a mapping screen.
-  await expect(page.getByTestId("new-db-table-hint")).toHaveCount(0);
-  await expect(page.getByTestId("new-db-open-mappings")).toHaveCount(0);
-  await expect(page.getByTestId("new-database-object-dialog")).not.toContainText(/entit/i);
 });

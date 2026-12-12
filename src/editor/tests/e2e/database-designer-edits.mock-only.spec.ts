@@ -250,4 +250,15 @@ test("a view's DDL options, its dependencies and the views its body names edit i
   await side.getByRole("tab", { name: "JSON" }).click();
   for (const text of ['"columnList": true', '"withCheckOption": true', '"materialized": true', '"dependsOn"', '"01K6BND0000000000000000001"'])
     await expect(side.getByTestId("code-text-json")).toContainText(text);
+
+  // A view's and a sequence's explorer rows open their editors.
+  await tree.getByTestId("explorer-row-outstanding_invoices").dblclick();
+  await editor(page).getByRole("tab", { name: "Columns" }).click();
+  await expect(page.getByTestId("view-column-issued_on")).toBeVisible();
+  const sequences = tree.getByTestId("explorer-folder-Sequences");
+  if ((await sequences.getAttribute("aria-expanded")) !== "true") await sequences.locator("span[aria-hidden]").first().click();
+  await tree.getByTestId("explorer-row-invoice_number_seq").dblclick();
+  await expect(editor(page)).toHaveAttribute("data-kind", "sequence");
+  await editor(page).getByRole("tab", { name: "Definition" }).click();
+  await expect(editor(page).getByLabel("Start", { exact: true })).toHaveValue("1000");
 });

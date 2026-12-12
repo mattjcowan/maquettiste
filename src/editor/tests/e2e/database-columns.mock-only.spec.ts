@@ -16,6 +16,7 @@ const NAME = "01J92P0V0MS09YFZHX07JQ3KMN";
 type TableDoc = {
   id: string;
   name?: string;
+  properties?: Record<string, unknown>;
   columns?: { id: string; name?: string; [k: string]: unknown }[];
 };
 
@@ -83,6 +84,15 @@ test("a description typed in the grid lands in the table's file, becomes its com
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(cell(page, "name", "description")).toHaveText("");
   await expect(cell(page, "name", "comment")).toHaveText("");
+
+  // One click flips Null in the column grid, and Space flips it back.
+  const nullable = cell(page, "name", "nullable");
+  const before = await nullable.locator("span").getAttribute("aria-label");
+  await nullable.click();
+  await expect(nullable.locator("span")).not.toHaveAttribute("aria-label", before!);
+  await expect(nullable).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(nullable.locator("span")).toHaveAttribute("aria-label", before!);
 });
 
 test("edits made in quick succession on one table land in its file once each", async ({ page }) => {
@@ -175,8 +185,38 @@ test("the Databases side inspects the table, its columns are ordinary columns, a
   await back.click();
   await expect(inspector.getByTestId("inspector-breadcrumb")).toHaveCount(0);
   await expect(inspector.getByTestId("table-inspector-table")).toBeVisible();
+
+  // The table's own property goes to its file.
+  const tableBag = inspector.getByTestId("table-inspector-table").getByTestId("property-bag");
+  await tableBag.getByRole("button", { name: "Add property" }).click();
+  await page.keyboard.type("tier");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("gold");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await fileOf(page, "customers"))?.properties).toEqual({ tier: "gold" });
+
+  // A column's property and tag go to that column's entry in the file.
+  await cell(page, "name", "name").click();
+  const columnSection = inspector.getByTestId("table-inspector-column");
+  await expect(columnSection).toContainText("Column name");
+  const columnBag = columnSection.getByTestId("property-bag");
+  await columnBag.getByRole("button", { name: "Add property" }).click();
+  await page.keyboard.type("owner");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("finance");
+  await page.keyboard.press("Enter");
+  const nameColumn = async () => (await fileOf(page, "customers"))?.columns?.find((c) => c.name === "name");
+  await expect.poll(async () => (await nameColumn())?.properties).toEqual({ owner: "finance" });
+  await columnSection.getByLabel("Add to Tags").selectOption("pii");
+  await expect.poll(async () => (await nameColumn())?.tags).toEqual(["pii"]);
+  await expect(columnSection.getByRole("button", { name: "Remove pii from Tags" })).toBeVisible();
+
+  // The JSON tab (back on the table) shows the file with all of it.
+  await inspector.getByTestId("inspector-back-to-table").click();
   await inspector.getByRole("tab", { name: "JSON" }).click();
   await expect(inspector).toContainText('"name": "email"');
+  await expect(inspector).toContainText('"tier": "gold"');
+  await expect(inspector).toContainText('"owner": "finance"');
 });
 
 test("a click and an open on a table row in the explorer show the same table, and an open shows its editor", async ({ page }) => {

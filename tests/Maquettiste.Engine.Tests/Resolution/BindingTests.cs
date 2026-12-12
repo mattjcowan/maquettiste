@@ -731,18 +731,16 @@ public sealed class BindingTests
         Assert.DoesNotContain(cased.Diagnostics, d => d.Rule == "MQ4087");
     }
 
-    [Fact]
-    public void MQ4087_takes_the_project_severity()
+    [Theory]
+    [InlineData("error")]
+    [InlineData("off")]
+    public void MQ4087_takes_the_project_severity_and_off_reports_nothing(string severity)
     {
-        var model = Drifted(RenameBodyAndRetypeCreated, severity: "error").Resolve();
-        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(model.Diagnostics, d => d.Rule == "MQ4087").Severity);
-    }
-
-    [Fact]
-    public void MQ4087_off_reports_nothing()
-    {
-        var model = Drifted(RenameBodyAndRetypeCreated, severity: "off").Resolve();
-        Assert.DoesNotContain(model.Diagnostics, d => d.Rule is "MQ4087" or "MQ4088");
+        var model = Drifted(RenameBodyAndRetypeCreated, severity: severity).Resolve();
+        if (severity == "off")
+            Assert.DoesNotContain(model.Diagnostics, d => d.Rule is "MQ4087" or "MQ4088");
+        else
+            Assert.Equal(DiagnosticSeverity.Error, Assert.Single(model.Diagnostics, d => d.Rule == "MQ4087").Severity);
     }
 
     [Fact]

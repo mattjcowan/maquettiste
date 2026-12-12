@@ -107,25 +107,3 @@ test("New view… creates a view, its Body tab edits and adds dialect bodies, th
   await expect.poll(() => viewDoc(page, "unpaid_invoices")).toBeNull();
   await expect(page.getByTestId("database-view-unpaid_invoices")).toHaveCount(0);
 });
-
-test("a view's and a sequence's explorer rows open their editors", async ({ page }) => {
-  await openEditor(page);
-  await workspace(page, "Databases");
-  const tree = page.getByRole("complementary", { name: "Explorer" }).getByTestId("explorer-tree");
-  const chevron = (row: import("@playwright/test").Locator) => row.locator("span[aria-hidden]").first();
-  const main = tree.getByTestId("explorer-folder-main");
-  if ((await main.getAttribute("aria-expanded")) !== "true") await chevron(main).click();
-  const billing = tree.getByTestId("explorer-folder-billing");
-  if ((await billing.getAttribute("aria-expanded")) !== "true") await chevron(billing).click();
-  await chevron(tree.getByTestId("explorer-folder-Views")).click();
-  await tree.getByTestId("explorer-row-outstanding_invoices").dblclick();
-  await expect(editor(page)).toHaveAttribute("data-kind", "view");
-  await editor(page).getByRole("tab", { name: "Columns" }).click();
-  await expect(page.getByTestId("view-column-issued_on")).toBeVisible();
-
-  await chevron(tree.getByTestId("explorer-folder-Sequences")).click();
-  await tree.getByTestId("explorer-row-invoice_number_seq").dblclick();
-  await expect(editor(page)).toHaveAttribute("data-kind", "sequence");
-  await editor(page).getByRole("tab", { name: "Definition" }).click();
-  await expect(editor(page).getByLabel("Start", { exact: true })).toHaveValue("1000");
-});

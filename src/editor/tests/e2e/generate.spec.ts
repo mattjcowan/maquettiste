@@ -168,12 +168,8 @@ test("plan options: re-render every file and the hand-edit choice go with the pl
   const body = (await plain).postDataJSON() as Record<string, unknown>;
   expect(body.force).toBeUndefined();
   expect(body.handEdits).toBeUndefined();
-});
 
-test("clear the run history after a plan", async ({ page }) => {
-  await page.goto("/generate");
-  await expect(page.getByTestId("generate-workspace")).toBeVisible();
-  await page.getByTestId("plan").click();
+  // Clear the run history after a plan.
   await expect(page.getByTestId("plan-summary")).toContainText("sql-ddl:");
   await expect(page.getByTestId("apply")).toBeEnabled();
   const clear = page.getByTestId("clear-run-history");

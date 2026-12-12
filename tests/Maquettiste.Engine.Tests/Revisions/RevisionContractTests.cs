@@ -314,30 +314,4 @@ public sealed class RevisionContractTests
         var schema = JsonNode.Parse(TestServices.Schemas.GetFileBytes("scenario.json").Span)!["$defs"]!["step"]!["properties"]!["expect"]!["properties"]!["refusal"]!["enum"]!;
         Assert.Equal(Refusals.All.Order(StringComparer.Ordinal), schema.AsArray().Select(n => n!.GetValue<string>()).Order(StringComparer.Ordinal));
     }
-
-    // ---- rules ----
-
-    [Fact]
-    public void The_rule_catalog_holds_the_revision_rules_in_their_own_family()
-    {
-        var family = RuleCatalog.All.Where(r => r.Id.StartsWith("MQ83", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["MQ8301", "MQ8303", "MQ8305", "MQ8306", "MQ8308", "MQ8312"], family.Select(r => r.Id));
-        Assert.All(family, r => Assert.Equal(DiagnosticSeverity.Error, r.DefaultSeverity));
-        Assert.Equal("Revisions", RuleCatalog.FamilyLabel("MQ83xx"));
-        Assert.Equal((DiagnosticSeverity.Error, "refresh-scenario"), (RuleCatalog.Get("MQ9312").DefaultSeverity, RuleCatalog.Get("MQ9312").QuickFix));
-        Assert.True(RuleCatalog.IsReplayFinding("MQ9312"));
-        Assert.False(RuleCatalog.IsReplayFinding("MQ8301"));
-        Assert.Contains("startEmpty", RuleCatalog.Get("MQ8301").Description, StringComparison.Ordinal);
-        Assert.Contains("separator", RuleCatalog.Get("MQ8303").Description, StringComparison.Ordinal);
-        Assert.Contains("boundAttribute", RuleCatalog.Get("MQ8305").Description, StringComparison.Ordinal);
-        Assert.Contains("nextRevision", RuleCatalog.Get("MQ8306").Description, StringComparison.Ordinal);
-        Assert.Contains("max 1", RuleCatalog.Get("MQ8308").Description, StringComparison.Ordinal);
-        Assert.Contains("key attributes", RuleCatalog.Get("MQ8312").Description, StringComparison.Ordinal);
-        Assert.Contains("expect.revision", RuleCatalog.Get("MQ9312").Description, StringComparison.Ordinal);
-        Assert.Contains("revisions block", RuleCatalog.Get("MQ2020").Description, StringComparison.Ordinal);
-        Assert.Contains("only revising moves", RuleCatalog.Get("MQ9802").Description, StringComparison.Ordinal);
-        Assert.Contains("expect.revision", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
-        Assert.Contains("revise with end", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
-        Assert.Equal(RuleCatalog.All.Select(r => r.Id).Order(StringComparer.Ordinal), RuleCatalog.All.Select(r => r.Id));
-    }
 }

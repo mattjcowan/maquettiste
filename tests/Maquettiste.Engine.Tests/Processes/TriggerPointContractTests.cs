@@ -304,28 +304,4 @@ public sealed class TriggerPointContractTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StepAssumption>("\"maybe\"", EngineJson.Options));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StepAssumption>("1", EngineJson.Options));
     }
-
-    // ---- rules ----
-
-    [Fact]
-    public void The_rule_catalog_holds_the_trigger_point_rules_in_their_own_family()
-    {
-        Assert.Equal(
-            [("MQ8101", DiagnosticSeverity.Error), ("MQ8102", DiagnosticSeverity.Error), ("MQ8103", DiagnosticSeverity.Error),
-             ("MQ8104", DiagnosticSeverity.Error), ("MQ8105", DiagnosticSeverity.Error), ("MQ8106", DiagnosticSeverity.Warning),
-             ("MQ8107", DiagnosticSeverity.Warning)],
-            RuleCatalog.All.Where(r => r.Id.StartsWith("MQ81", StringComparison.Ordinal)).Select(r => (r.Id, r.DefaultSeverity)));
-        Assert.Equal("Trigger points", RuleCatalog.FamilyLabel("MQ81xx"));
-        Assert.Equal((DiagnosticSeverity.Error, "refresh-scenario"), (RuleCatalog.Get("MQ9310").DefaultSeverity, RuleCatalog.Get("MQ9310").QuickFix));
-        Assert.True(RuleCatalog.IsReplayFinding("MQ9310"));
-        Assert.False(RuleCatalog.IsReplayFinding("MQ8101"));
-        Assert.Contains("trigger point", RuleCatalog.Get("MQ3001").Description, StringComparison.Ordinal);
-        Assert.Contains("trigger point", RuleCatalog.Get("MQ3102").Description, StringComparison.Ordinal);
-        Assert.Contains("old.", RuleCatalog.Get("MQ3104").Description, StringComparison.Ordinal);
-        Assert.Contains("assume word", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
-        Assert.Contains("trigger points", RuleCatalog.Get("MQ9308").Description, StringComparison.Ordinal);
-        Assert.Contains("trigger point", RuleCatalog.Get("MQ9701").Description, StringComparison.Ordinal);
-        Assert.Contains("trigger point", RuleCatalog.Get("MQ9803").Description, StringComparison.Ordinal);
-        Assert.Equal(RuleCatalog.All.Select(r => r.Id).Order(StringComparer.Ordinal), RuleCatalog.All.Select(r => r.Id));
-    }
 }

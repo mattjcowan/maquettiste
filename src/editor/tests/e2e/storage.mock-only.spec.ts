@@ -205,67 +205,67 @@ test("a bound entity takes attributes for its table's unmapped columns, all at o
       .or(page.getByRole("button", { name: "Undo" }))
       .first(),
   ).toBeEnabled();
-});
 
-test("the field map adds table columns for unmapped attributes, all at once or one from its Column, each one undo step", async ({ page }) => {
-  await openEditor(page, "/");
+  // The other way round: the field map adds table columns for unmapped attributes, all at once or one from its Column.
   // Bound to the notes table with its key mapped: entityId and body have columns of those names already, priority and summary none.
-  const saved = await page.evaluate(async (pkg) => {
-    const res = await fetch("/api/model/elements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "entity",
-        id: "01K7CNM0000000000000000001",
-        name: "TaskNote",
-        package: pkg,
-        key: { attributes: ["01K7CNM0000000000000000002"], strategy: "uuid-v7" },
-        attributes: [
-          { id: "01K7CNM0000000000000000002", name: "id", type: "uuid", required: true },
-          { id: "01K7CNM0000000000000000003", name: "entityId", type: "uuid", required: true },
-          { id: "01K7CNM0000000000000000004", name: "body", type: "text", required: true },
-          { id: "01K7CNM0000000000000000005", name: "priority", type: "int32", required: true },
-          { id: "01K7CNM0000000000000000006", name: "summary", type: "string", length: 200 },
-        ],
-        bindings: [
-          {
-            id: "01K7CNM0000000000000000007",
-            database: "01J92P0V1QRN2181XM2ZWE02W4",
-            source: "01K6BND0000000000000000001",
-            fields: [{ attribute: "01K7CNM0000000000000000002", column: "01K6BND0000000000000000002" }],
-          },
-        ],
-      }),
-    });
-    return ((await res.json()) as { outcome: string }).outcome;
-  }, BILLING);
-  expect(saved).toBe("saved");
-  const tab = await storage(page, "TaskNote");
-  const card = tab.getByTestId("binding-card");
-  // "Not mapped" is said once, in the status; the column picker offers a new column.
-  const priority = card.getByTestId("field-row-priority");
-  await expect(priority).toHaveAttribute("data-status", "unmapped");
-  await expect(priority.getByLabel("Column of priority").locator("option").first()).toHaveText("—");
-  await expect(priority.getByLabel("Column of priority").locator("option", { hasText: "New column in notes" })).toHaveCount(1);
+  {
+    const saved = await page.evaluate(async (pkg) => {
+      const res = await fetch("/api/model/elements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "entity",
+          id: "01K7CNM0000000000000000001",
+          name: "TaskNote",
+          package: pkg,
+          key: { attributes: ["01K7CNM0000000000000000002"], strategy: "uuid-v7" },
+          attributes: [
+            { id: "01K7CNM0000000000000000002", name: "id", type: "uuid", required: true },
+            { id: "01K7CNM0000000000000000003", name: "entityId", type: "uuid", required: true },
+            { id: "01K7CNM0000000000000000004", name: "body", type: "text", required: true },
+            { id: "01K7CNM0000000000000000005", name: "priority", type: "int32", required: true },
+            { id: "01K7CNM0000000000000000006", name: "summary", type: "string", length: 200 },
+          ],
+          bindings: [
+            {
+              id: "01K7CNM0000000000000000007",
+              database: "01J92P0V1QRN2181XM2ZWE02W4",
+              source: "01K6BND0000000000000000001",
+              fields: [{ attribute: "01K7CNM0000000000000000002", column: "01K6BND0000000000000000002" }],
+            },
+          ],
+        }),
+      });
+      return ((await res.json()) as { outcome: string }).outcome;
+    }, BILLING);
+    expect(saved).toBe("saved");
+    const tab = await storage(page, "TaskNote");
+    const card = tab.getByTestId("binding-card");
+    // "Not mapped" is said once, in the status; the column picker offers a new column.
+    const priority = card.getByTestId("field-row-priority");
+    await expect(priority).toHaveAttribute("data-status", "unmapped");
+    await expect(priority.getByLabel("Column of priority").locator("option").first()).toHaveText("—");
+    await expect(priority.getByLabel("Column of priority").locator("option", { hasText: "New column in notes" })).toHaveCount(1);
 
-  // All at once: priority and summary get columns; entityId and body are left (notes has columns of those names).
-  await card.getByTestId("binding-add-columns").click();
-  await expect(priority).toHaveAttribute("data-status", "mapped");
-  await expect(card.getByTestId("field-row-summary")).toHaveAttribute("data-status", "mapped");
-  await expect(card.getByTestId("column-row-priority")).toHaveAttribute("data-status", "field");
-  await expect(card.getByTestId("column-row-summary")).toHaveAttribute("data-status", "field");
-  await expect(card.getByTestId("field-row-body")).not.toHaveAttribute("data-status", "mapped");
+    // All at once: priority and summary get columns; entityId and body are left (notes has columns of those names).
+    await card.getByTestId("binding-add-columns").click();
+    await expect(priority).toHaveAttribute("data-status", "mapped");
+    await expect(card.getByTestId("field-row-summary")).toHaveAttribute("data-status", "mapped");
+    await expect(card.getByTestId("column-row-priority")).toHaveAttribute("data-status", "field");
+    await expect(card.getByTestId("column-row-summary")).toHaveAttribute("data-status", "field");
+    await expect(card.getByTestId("field-row-body")).not.toHaveAttribute("data-status", "mapped");
 
-  // One undo step takes both columns and both fields back.
-  await undo(page);
-  await expect(card.getByTestId("column-row-priority")).toHaveCount(0);
-  await expect(priority).toHaveAttribute("data-status", "unmapped");
+    // One undo step takes both columns and both fields back.
+    await undo(page);
+    await expect(card.getByTestId("column-row-priority")).toHaveCount(0);
+    await expect(priority).toHaveAttribute("data-status", "unmapped");
 
-  // One from its Column picker.
-  await priority.getByLabel("Column of priority").selectOption({ label: "New column in notes" });
-  await expect(priority).toHaveAttribute("data-status", "mapped");
-  await expect(card.getByTestId("column-row-priority")).toHaveAttribute("data-status", "field");
-  await expect(card.getByTestId("column-row-summary")).toHaveCount(0);
+    // One from its Column picker.
+    await priority.getByLabel("Column of priority").selectOption({ label: "New column in notes" });
+    await expect(priority).toHaveAttribute("data-status", "mapped");
+    await expect(card.getByTestId("column-row-priority")).toHaveAttribute("data-status", "field");
+    await expect(card.getByTestId("column-row-summary")).toHaveCount(0);
+  }
 });
 
 test("Create a table for this entity binds it to a new table, and undo takes it back", async ({ page }) => {
@@ -305,23 +305,20 @@ test("New entities from tables makes an entity of a view, in one undo step", asy
   await expect(side.getByTestId("explorer-row-OutstandingInvoice")).toHaveCount(0);
 });
 
-test("a relationship whose ends are not both bound asks for that", async ({ page }) => {
+test("a relationship names the foreign key that realizes it, once both its ends are bound", async ({ page }) => {
   await openEditor(page, "/");
   await createTickets(page);
-  const side = explorer(page);
-  await side.getByLabel("Search the model").fill("ticket has notes");
-  await side.getByTestId("explorer-row-ticket has notes").dblclick();
-  const editor = page.getByRole("region", { name: "Editor: ticket has notes" });
-  await editor.getByRole("tab", { name: "Storage" }).click();
-  const main = editor.getByTestId("relation-storage-database").filter({ hasText: "main" });
-  await expect(main.getByTestId("relation-storage-unbound")).toHaveText(/^Bind both ends to a table to name the foreign key\./);
+  // Until both ends are bound, the relationship asks for that.
+  const unboundSide = explorer(page);
+  await unboundSide.getByLabel("Search the model").fill("ticket has notes");
+  await unboundSide.getByTestId("explorer-row-ticket has notes").dblclick();
+  const unboundEditor = page.getByRole("region", { name: "Editor: ticket has notes" });
+  await unboundEditor.getByRole("tab", { name: "Storage" }).click();
+  const unbound = unboundEditor.getByTestId("relation-storage-database").filter({ hasText: "main" });
+  await expect(unbound.getByTestId("relation-storage-unbound")).toHaveText(/^Bind both ends to a table to name the foreign key\./);
   // Nothing to pick until both ends are bound.
-  await expect(main.getByRole("combobox")).toHaveCount(0);
-});
+  await expect(unbound.getByRole("combobox")).toHaveCount(0);
 
-test("a relationship between two bound entities names the foreign key that realizes it", async ({ page }) => {
-  await openEditor(page, "/");
-  await createTickets(page);
   for (const name of ["Ticket", "TicketNote"]) {
     const tab = await storage(page, name);
     await tab.getByTestId("storage-create-table").click();

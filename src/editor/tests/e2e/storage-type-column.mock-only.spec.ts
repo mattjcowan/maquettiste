@@ -94,10 +94,8 @@ test("a base names the type column and its code; a derived entity reads the colu
   // Back on the base: its reads keep its own code and the derived entity's.
   const again = await storage(page, "Note");
   await expect(again.getByTestId("binding-type-codes")).toHaveText("Reads keep: note, urgent");
-});
 
-test("an entity outside a hierarchy has no type column controls", async ({ page }) => {
-  await openEditor(page);
+  // An entity outside a hierarchy has no type column controls.
   const tab = await storage(page, "InvoiceNote");
   await expect(tab.getByTestId("binding-card")).toBeVisible();
   await expect(tab.getByTestId("binding-type-column")).toHaveCount(0);

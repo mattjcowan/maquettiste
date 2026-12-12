@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MockBackend } from "@/mocks/backend";
 import { parentIndex, treeKeyAction, typeAhead, type KeyRow } from "@/explorer/useTreeKeyboard";
 import { isMovable, menuFor, type MenuTarget } from "@/explorer/menus";
-import { buildForest, childKeys, filteredRows, isExpandable, nodeOf, positionOf, visibleRows, expandAt, collapseAt } from "@/explorer/tree";
+import { buildForest, filteredRows, isExpandable, nodeOf } from "@/explorer/tree";
 import { emptyFilter, matchingIds } from "@/explorer/filter";
 
 const rows: KeyRow[] = [
@@ -150,6 +150,8 @@ describe("context menus (1.8)", () => {
     expect(mixed).toEqual(expect.arrayContaining(["apply-stereotype", "tag", "move", "find-replace", "delete"]));
     expect(mixed).not.toContain("storage:auto-map");
     expect(mixed.at(-1)).toBe("delete");
+    // A diagram is not marked: it has no Tag.
+    expect(ids([{ type: "element", kind: "diagram", element: true }])).not.toContain("tag");
     // A selection with a row that has no rows (a seed) offers no Find and replace.
     expect(ids([entity, { type: "element", kind: "seed", element: true }])).not.toContain("find-replace");
     expect(ids([])).toEqual([]);
@@ -168,23 +170,6 @@ describe("tree helpers the rendering uses (4.3)", () => {
   const backend = new MockBackend();
   const index = backend.model.index();
   const forest = buildForest({ rows: index });
-
-  it("starts collapsed, splices on expand and collapse, and gives every row its position", () => {
-    const expanded = new Set<string>();
-    const list = visibleRows(forest, "domain-model", expanded);
-    expect(list.length).toBeGreaterThan(0);
-    expect(list.every((r) => r.depth === 0)).toBe(true);
-    const i = list.findIndex((r) => isExpandable(forest, r.key));
-    const before = list.length;
-    expanded.add(list[i].key);
-    expandAt(forest, list, i, expanded);
-    expect(list.length).toBe(before + childKeys(forest, list[i].key).length);
-    const { pos, size } = positionOf(forest, list[i + 1].key);
-    expect(pos).toBe(1);
-    expect(size).toBe(childKeys(forest, list[i].key).length);
-    collapseAt(list, i);
-    expect(list.length).toBe(before);
-  });
 
   it("filters to the matches and their ancestors, ancestors open", () => {
     const invoice = index.find((r) => r.name === "Invoice" && r.kind === "entity")!;

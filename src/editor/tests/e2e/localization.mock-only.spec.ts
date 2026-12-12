@@ -120,10 +120,8 @@ test("Settings › Locales: the completeness matrix and the translation queue wa
     .first()
     .click();
   await expect(page.getByTestId("inspector")).toBeVisible();
-});
 
-test("Settings › Locales: adding a locale saves maquettiste.json and shows it in the switcher", async ({ page }) => {
-  await openEditor(page, "/?mock=locales");
+  // Adding a locale saves maquettiste.json and shows it in the switcher.
   await page.getByTestId("rail-settings").click();
   await page.getByRole("tab", { name: "Locales" }).click();
   // An underscore and any case normalize as typed (zh_cn → zh-CN); the button stays, and a bad tag says why inline.

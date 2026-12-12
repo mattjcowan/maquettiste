@@ -200,6 +200,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a derived binding names the foreign key to its base's table; the base's attributes leave its field map", async ({ page }) => {
+  // A base binding's entity shows no base table section.
+  const baseEditor = await open(page, "Remittance", "Storage");
+  await expect(baseEditor.getByTestId("binding-card")).toBeVisible();
+  await expect(baseEditor.getByTestId("binding-base-table")).toHaveCount(0);
+
   const editor = await open(page, "CardRemittance", "Storage");
   const card = editor.getByTestId("binding-card");
   // Before the key: the inherited attributes are the derived binding's to map (or the engine warns about them).
@@ -231,12 +236,6 @@ test("a derived binding names the foreign key to its base's table; the base's at
   await picker.selectOption({ label: "None: this entity's own rows only" });
   await expect.poll(async () => ((await saved(page, ID.card)).bindings as { baseForeignKey?: string }[])[0].baseForeignKey).toBeUndefined();
   await expect(card.getByTestId("field-row-amount")).toHaveCount(1);
-});
-
-test("a base binding's entity shows no base table section", async ({ page }) => {
-  const editor = await open(page, "Remittance", "Storage");
-  await expect(editor.getByTestId("binding-card")).toBeVisible();
-  await expect(editor.getByTestId("binding-base-table")).toHaveCount(0);
 });
 
 test("a list is stored in a child table of its own: owner key, order column and members", async ({ page }) => {
@@ -297,6 +296,21 @@ test("a list is stored in a child table of its own: owner key, order column and 
   // Removing an entry leaves the table.
   await labels.getByTestId("child-table-remove").click();
   await expect(section.getByTestId("child-table-entry")).toHaveCount(1);
+
+  // A value object is stored whole in a JSON column from an action, not a row of the field map.
+  // The JSON rows are left out until a field maps one.
+  await expect(card.getByTestId("field-row-shipTo")).toHaveCount(0);
+  await expect(card.getByTestId("field-row-shipToGeoLatitude")).toBeVisible();
+  const action = card.getByTestId("store-whole-json");
+  await action.getByTestId("store-whole-json-attribute").selectOption({ label: "shipTo" });
+  // Only JSON columns are offered.
+  await expect(action.getByTestId("store-whole-json-column").locator("option")).toHaveText(["Pick a JSON column", "ship_json"]);
+  await action.getByTestId("store-whole-json-column").selectOption({ label: "ship_json" });
+  await expect(card.getByTestId("field-row-shipTo")).toHaveAttribute("data-status", "mapped");
+  await expect(card.getByTestId("field-row-shipToGeoLatitude")).toHaveAttribute("data-status", "whole");
+  await expect
+    .poll(async () => ((await saved(page, ID.quote)).bindings as { fields: { attribute: string; column: string }[] }[])[0].fields)
+    .toContainEqual({ attribute: ID.att(10), column: ID.col(16) });
 });
 
 test("a relationship's attribute takes a column of the table that holds its foreign key", async ({ page }) => {
@@ -315,22 +329,4 @@ test("a relationship's attribute takes a column of the table that holds its fore
   const row = statement.getByTestId("column-row-terms_note");
   await expect(row).toHaveAttribute("data-status", "relation");
   await expect(statement.getByTestId("binding-problems")).not.toContainText("terms_note");
-});
-
-test("a value object is stored whole in a JSON column from an action, not a row of the field map", async ({ page }) => {
-  const editor = await open(page, "Quote", "Storage");
-  const card = editor.getByTestId("binding-card");
-  // The JSON rows are left out until a field maps one.
-  await expect(card.getByTestId("field-row-shipTo")).toHaveCount(0);
-  await expect(card.getByTestId("field-row-shipToGeoLatitude")).toBeVisible();
-  const action = card.getByTestId("store-whole-json");
-  await action.getByTestId("store-whole-json-attribute").selectOption({ label: "shipTo" });
-  // Only JSON columns are offered.
-  await expect(action.getByTestId("store-whole-json-column").locator("option")).toHaveText(["Pick a JSON column", "ship_json"]);
-  await action.getByTestId("store-whole-json-column").selectOption({ label: "ship_json" });
-  await expect(card.getByTestId("field-row-shipTo")).toHaveAttribute("data-status", "mapped");
-  await expect(card.getByTestId("field-row-shipToGeoLatitude")).toHaveAttribute("data-status", "whole");
-  await expect
-    .poll(async () => ((await saved(page, ID.quote)).bindings as { fields: { attribute: string; column: string }[] }[])[0].fields)
-    .toContainEqual({ attribute: ID.att(10), column: ID.col(16) });
 });
