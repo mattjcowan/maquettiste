@@ -47,12 +47,28 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   const picker = page.getByTestId("type-picker");
   const list = picker.getByRole("listbox", { name: "Types" });
   await expect(input).toBeFocused();
+  // The new attribute's check ends a moment later and can add a badge to the editor's header, moving the row down:
+  // wait until the search box stays put.
+  let seen = -1;
+  await expect
+    .poll(
+      async () => {
+        const y = (await input.boundingBox())!.y;
+        const still = y === seen;
+        seen = y;
+        return still;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
   const anchor = (await input.boundingBox())!;
   expect(anchor.y).toBeGreaterThan(300);
   await expect(picker).toHaveAttribute("data-side", "above");
   await inViewport(page, picker);
-  // Pinned to its anchor: the panel's bottom edge sits just above the search box.
-  expect(Math.abs((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - anchor.y)).toBeLessThanOrEqual(4);
+  // Pinned to its anchor, also after that move: the panel's bottom edge sits just above the search box.
+  await expect
+    .poll(async () => Math.abs(Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - (await input.boundingBox())!.y)))
+    .toBeLessThanOrEqual(4);
 
   // Scrolling the editor moves the anchor; the panel follows it (the capture-phase scroll listener).
   await input.evaluate((el) => {

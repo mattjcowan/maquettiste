@@ -2,8 +2,9 @@
 // when the panel fits there, above when it fits there instead, otherwise on the larger side; the height is clamped to
 // the space on that side less an 8 px margin, and the panel is kept inside the viewport horizontally. Placed above,
 // the panel is pinned by its bottom edge so a shorter list (a filtered one) stays against its anchor. The placement is
-// measured again on a window resize, on a scroll of any ancestor (a capture-phase listener) and when the anchor, the
-// panel or its content changes size. The menus and popovers built on the dialog library use its own collision
+// measured again on a window resize, on a scroll of any ancestor (a capture-phase listener), when the anchor, the
+// panel or its content changes size, and when the anchor moves for any other reason (content above it grew, such as a
+// warning badge appearing in the editor's header): while open, the anchor's position is read once per frame. The menus and popovers built on the dialog library use its own collision
 // handling with the same margin (POPOVER_MARGIN).
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
@@ -131,7 +132,18 @@ export function usePopoverPlacement<A extends HTMLElement = HTMLElement, P exten
       for (const el of [anchorRef.current, panelRef.current, panelRef.current?.querySelector(`[${POPOVER_SCROLL_ATTR}]`)?.firstElementChild])
         if (el) observer.observe(el);
     }
+    // A layout shift moves the anchor without a scroll or resize event: follow it, reading one rectangle per frame.
+    let frame = 0;
+    let last: DOMRect | undefined;
+    const follow = () => {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (rect && last && (rect.top !== last.top || rect.left !== last.left || rect.bottom !== last.bottom || rect.right !== last.right)) update();
+      last = rect;
+      frame = requestAnimationFrame(follow);
+    };
+    if (typeof requestAnimationFrame === "function") frame = requestAnimationFrame(follow);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
       observer?.disconnect();
