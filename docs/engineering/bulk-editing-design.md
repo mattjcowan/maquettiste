@@ -1,6 +1,6 @@
 # Bulk editing in the editor
 
-Status: built (2026-12-11). Step 3 of the "Bulk changes and editor speed" track; the owner approved it ("go ahead with step
+Status: built (2026-12-11), released in 0.31.0. Step 3 of the "Bulk changes and editor speed" track; the owner approved it ("go ahead with step
 3"). It builds on the rows of [rows-design.md](rows-design.md). Section 9 records what the build decided.
 
 ## 1. Why
