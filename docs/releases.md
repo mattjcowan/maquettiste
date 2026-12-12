@@ -55,6 +55,8 @@ Smaller editor fixes:
   project's packs and "every pack".
 - **Ctrl+S (Cmd+S)** saves any pending edit at once and says "All changes saved" (the browser's save dialog no longer
   opens).
+- **The type picker and other pop-up lists stay against their field** when something above it on the page changes size,
+  such as a warning badge appearing in the editor's header. Before, the list could be left 24 pixels away.
 
 ## 0.30.0 (2026-11-28)
 
