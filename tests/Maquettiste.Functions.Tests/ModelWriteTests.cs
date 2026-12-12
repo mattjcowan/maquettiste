@@ -371,6 +371,27 @@ public sealed class ModelWriteTests
     }
 
     [Fact]
+    public async Task A_restore_batch_puts_back_a_duplicate_name_that_a_plain_batch_refuses()
+    {
+        await using var host = EditorHost.Create();
+        var document = (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(EditorHost.CustomerId)!;
+        var element = JsonNode.Parse(document.Json.GetRawText())!.AsObject();
+        element["name"] = "Invoice";
+        var body = new JsonObject
+        {
+            ["operations"] = new JsonArray(new JsonObject { ["op"] = "update", ["id"] = EditorHost.CustomerId, ["expectedHash"] = document.Hash, ["element"] = element }),
+        };
+
+        Assert.Equal(400, (await host.SendJsonAsync("POST", "/api/model/batch?restore=maybe", body)).Status);
+        Assert.Equal(422, (await host.SendJsonAsync("POST", "/api/model/batch?restore=false", body)).Status);
+        var restored = await host.SendJsonAsync("POST", "/api/model/batch?restore=true", body);
+
+        Assert.Equal(200, restored.Status);
+        Contract.AssertResponse(restored, "/api/model/batch");
+        Assert.Contains("MQ3001", restored.Json.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Validate_takes_no_body_a_scope_or_answers_400()
     {
         await using var host = EditorHost.Create();

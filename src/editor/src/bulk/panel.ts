@@ -35,6 +35,14 @@ export function markChips(rows: readonly Row[], field: MarkField): MarkChip[] {
 /** How many selected elements cannot carry the mark (their kind lacks it): a change leaves them out. */
 export const leftOut = (rows: readonly Pick<ElementSummary, "kind">[], field: MarkField): number => rows.filter((r) => !supports(r.kind, field)).length;
 
+/** Why a stereotype cannot be added to all of them: the selected kinds it does not apply to; null when it applies to every one. */
+export function stereotypeBlock(key: string, appliesTo: readonly string[] | null | undefined, kinds: readonly string[]): string | null {
+  if (!appliesTo?.length) return null;
+  const out = kinds.filter((k) => !appliesTo.includes(k));
+  if (!out.length) return null;
+  return `«${key}» does not apply to ${out.map((k) => KIND_LABELS[k as keyof typeof KIND_LABELS] ?? k).join(", ")}.`;
+}
+
 /** "Entities 8", "Enums 4": the count of each kind in the selection, most first. */
 export function kindCounts(rows: readonly Pick<ElementSummary, "kind">[]): { kind: string; label: string; count: number }[] {
   const counts = new Map<string, number>();

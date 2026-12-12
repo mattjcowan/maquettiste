@@ -177,7 +177,7 @@ internal sealed class BatchNames
         if (!_named)
             NameMinted(targets.Targets, roots);
         var ids = new BatchIds(_names.ToImmutableSortedDictionary(StringComparer.Ordinal), [.. _minted]);
-        return new ResolvedBatch(new ModelBatch(operations), minted, ids, _diagnostics);
+        return new ResolvedBatch(_batch with { Operations = operations }, minted, ids, _diagnostics);
     }
 
     // ---- Pass 1 -----------------------------------------------------------------------------------------------------------------

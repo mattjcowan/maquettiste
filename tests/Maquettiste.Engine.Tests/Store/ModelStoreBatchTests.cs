@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Maquettiste.Engine.Diagnostics;
 using Maquettiste.Engine.Model;
 using Maquettiste.Engine.Tests.Loading;
 
@@ -179,6 +180,84 @@ public sealed class ModelStoreBatchTests
             Ct);
         Assert.Equal(SaveOutcome.Saved, complete.Outcome);
         Assert.Null(s.Store.Current!.GetStereotype("aggregate-root"));
+    }
+
+    [Fact]
+    public async Task A_restore_batch_puts_back_a_document_with_an_error()
+    {
+        await using var s = await BillingStore.OpenAsync();
+        var customer = s.Doc("entity", "Customer");
+        var id = customer.Element.Id;
+        s.Harness.Validator.Rule = (model, _) => model.Get<Entity>(id)!.DisplayName == "Bad"
+            ? [RuleCatalog.Create("MQ3018", "Bad name.", id, model.GetDocument(id)!.Path, "/displayName")]
+            : [];
+        ModelBatch Batch(bool restore) =>
+            new([new BatchOperation(BatchOp.Update, id, customer.Hash, Element(BillingStore.Edit(customer, n => n["displayName"] = "Bad")))], restore);
+
+        var plain = await s.Store.ApplyBatchAsync(Batch(restore: false), ChangeSource.Editor, Ct);
+        var restored = await s.Store.ApplyBatchAsync(Batch(restore: true), ChangeSource.Editor, Ct);
+
+        Assert.Equal(SaveOutcome.Invalid, plain.Outcome);
+        Assert.Equal(SaveOutcome.Saved, restored.Outcome);
+        Assert.Equal("MQ3018", Assert.Single(restored.Items[0].Diagnostics).Rule);
+    }
+
+    [Fact]
+    public async Task A_restore_batch_still_refuses_an_error_it_adds_to_another_document()
+    {
+        await using var s = await BillingStore.OpenAsync();
+        var customer = s.Doc("entity", "Customer");
+        var invoice = s.Id("entity", "Invoice");
+        var before = s.Files();
+        s.Harness.Validator.Rule = (model, _) => model.Get<Entity>(customer.Element.Id)!.DisplayName == "Bad"
+            ? [RuleCatalog.Create("MQ2001", "Invoice lost its customer.", invoice, model.GetDocument(invoice)!.Path, "/attributes/0")]
+            : [];
+
+        var result = await s.Store.ApplyBatchAsync(
+            new ModelBatch([new BatchOperation(BatchOp.Update, customer.Element.Id, customer.Hash, Element(BillingStore.Edit(customer, n => n["displayName"] = "Bad")))],
+                Restore: true),
+            ChangeSource.Editor,
+            Ct);
+
+        Assert.Equal(SaveOutcome.Invalid, result.Outcome);
+        Assert.Equal(before, s.Files());
+    }
+
+    [Fact]
+    public async Task A_restore_batch_puts_back_a_name_that_another_element_also_has()
+    {
+        // Undoing a rename that cleared a duplicate: the duplicate is reported on the other element's file, which the batch does not name.
+        await using var s = await BillingStore.OpenAsync(validate: true);
+        var customer = s.Doc("entity", "Customer");
+        var invoice = s.Id("entity", "Invoice");
+        ModelBatch Batch(bool restore) =>
+            new([new BatchOperation(BatchOp.Update, customer.Element.Id, customer.Hash, Element(BillingStore.Edit(customer, n => n["name"] = "Invoice")))], restore);
+
+        var plain = await s.Store.ApplyBatchAsync(Batch(restore: false), ChangeSource.Editor, Ct);
+        var restored = await s.Store.ApplyBatchAsync(Batch(restore: true), ChangeSource.Editor, Ct);
+
+        Assert.Equal(SaveOutcome.Invalid, plain.Outcome);
+        Assert.Equal(SaveOutcome.Saved, restored.Outcome);
+        Assert.Contains(restored.Items[0].Diagnostics, d => d.Rule == "MQ3001" && d.ElementId == invoice);
+    }
+
+    [Fact]
+    public async Task A_restore_batch_still_refuses_an_error_on_a_referrer_its_delete_rewrote()
+    {
+        await using var s = await BillingStore.OpenAsync();
+        var softDelete = s.Doc("stereotype", "Soft delete");
+        var invoice = s.Id("entity", "Invoice");
+        s.Harness.Validator.Rule = (model, _) => model.GetDocument(softDelete.Element.Id) is null
+            ? [RuleCatalog.Create("MQ3018", "Lost its stereotype.", invoice, model.GetDocument(invoice)!.Path, "/stereotypes")]
+            : [];
+
+        var result = await s.Store.ApplyBatchAsync(
+            new ModelBatch([new BatchOperation(BatchOp.Delete, softDelete.Element.Id, softDelete.Hash, null, Resolution: DeleteResolution.RemoveReferences)],
+                Restore: true),
+            ChangeSource.Editor,
+            Ct);
+
+        Assert.Equal(SaveOutcome.Invalid, result.Outcome);
     }
 
     [Fact]

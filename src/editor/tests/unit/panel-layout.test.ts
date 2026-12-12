@@ -216,6 +216,18 @@ describe("page state", () => {
     expect(s.workspace).toBe("entities");
   });
 
+  it("opens the address's screen with its own sidebar when the saved one belongs to another screen", () => {
+    const store = createEditorStore();
+    store.getState().setSidebar("generate");
+    writePage("billing", capturePage(store.getState()));
+    const fresh = createEditorStore();
+    restorePage(fresh, readPage("billing")!, "entities");
+    expect(fresh.getState().explorer.active).toBe("domain-model");
+    const generate = createEditorStore();
+    restorePage(generate, readPage("billing")!, "generate");
+    expect(generate.getState().explorer.active).toBe("generate");
+  });
+
   it("drops what it cannot trust", () => {
     localStorage.setItem(
       pageKey("billing"),

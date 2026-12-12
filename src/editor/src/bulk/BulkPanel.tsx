@@ -17,6 +17,7 @@ import { commonDomain } from "@/model/vocabularies";
 import { requestDelete } from "@/explorer/deleteRequest";
 import { downloadCsv, rowsFileName } from "@/explorer/rows";
 import { displayName } from "@/model/model";
+import { fieldWords } from "@/model/labels";
 import type { KindField } from "./kindFields";
 import {
   byRowKind,
@@ -31,6 +32,7 @@ import {
   typedFieldChange,
   canClearField,
   sharedFields,
+  stereotypeBlock,
   supports,
   valueText,
   type MarkField,
@@ -127,7 +129,7 @@ export function BulkPanel({ ids }: { ids: string[] }) {
   };
   const setField = (field: KindField, value: unknown, shown: string) =>
     void change(
-      `Set ${field.name}${shown ? ` to ${shown}` : " to no value"}`,
+      `Set ${fieldWords(field.name)}${shown ? ` to ${shown}` : " to no value"}`,
       [field.name],
       () => true,
       (current) => fieldSets(current, field.name, value),
@@ -137,6 +139,7 @@ export function BulkPanel({ ids }: { ids: string[] }) {
     .filter((s) => !s.appliesTo?.length || kinds.every((k) => (s.appliesTo as string[]).includes(k)))
     .map((s) => ({ value: s.key, label: `«${s.key}»` }));
   const tagOptions = vocab.tags.map((t) => ({ value: t.value, label: t.label }));
+  const stereotypeBlocked = (key: string) => stereotypeBlock(key, vocab.allStereotypes.find((s) => s.key === key)?.appliesTo as string[] | undefined, kinds);
 
   const exportThese = async () => {
     setBusy(true);
@@ -149,7 +152,14 @@ export function BulkPanel({ ids }: { ids: string[] }) {
           ),
           rowsFileName(kind, ""),
         );
-      store.getState().notify(`Exported the rows of ${rows.length} elements.`);
+      const files = [...groups.keys()].map((kind) => rowsFileName(kind, ""));
+      store
+        .getState()
+        .notify(
+          files.length > 1
+            ? `Exported the rows of ${rows.length} elements as ${files.length} files, one per kind: ${files.join(", ")}.`
+            : `Exported the rows of ${rows.length} elements.`,
+        );
     } catch (e) {
       store.getState().notify(`Export failed: ${(e as Error).message}`, "error");
     } finally {
@@ -174,6 +184,7 @@ export function BulkPanel({ ids }: { ids: string[] }) {
         options={stereotypeOptions}
         format={(k) => `«${k}»`}
         busy={busy}
+        blocked={stereotypeBlocked}
         onChange={(key, add) => mark("stereotypes", key, add)}
       />
       <MarkSection title="Tags" field="tags" rows={rows} options={tagOptions} format={(k) => k} busy={busy} onChange={(key, add) => mark("tags", key, add)} />
@@ -216,6 +227,7 @@ function MarkSection({
   options,
   format,
   busy,
+  blocked = () => null,
   onChange,
 }: {
   title: string;
@@ -224,6 +236,8 @@ function MarkSection({
   options: { value: string; label: string }[];
   format: (key: string) => string;
   busy: boolean;
+  /** Why the key cannot be added to all of them (a stereotype that does not apply to a selected kind), or null. */
+  blocked?: (key: string) => string | null;
   onChange: (key: string, add: boolean) => void;
 }) {
   const [picked, setPicked] = useState("");
@@ -235,33 +249,45 @@ function MarkSection({
       <SectionTitle>{title}</SectionTitle>
       <div className="flex flex-wrap gap-1">
         {chips.length ? null : <span className="text-12 text-secondary">None of them has a {noun}.</span>}
-        {chips.map((c) => (
-          <span
-            key={c.key}
-            className={
-              c.state === "all"
-                ? "inline-flex h-6 items-center gap-1 rounded-control border border-default bg-accent-subtle pl-1.5 text-12"
-                : "inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-default pl-1.5 text-12 text-secondary"
-            }
-            data-testid={`bulk-chip-${c.key}`}
-            data-state={c.state}
-          >
-            {format(c.key)}
-            {c.state === "some" ? (
-              <>
-                <span className="text-11">
-                  {c.count}/{c.of}
-                </span>
-                <Button size="icon-row" variant="ghost" disabled={busy} label={`Add ${format(c.key)} to all`} onClick={() => onChange(c.key, true)}>
-                  <Plus />
-                </Button>
-              </>
-            ) : null}
-            <Button size="icon-row" variant="ghost" disabled={busy} label={`Remove ${format(c.key)} from all`} onClick={() => onChange(c.key, false)}>
-              {c.state === "some" ? <Minus /> : <X />}
-            </Button>
-          </span>
-        ))}
+        {chips.map((c) => {
+          const block = c.state === "some" ? blocked(c.key) : null;
+          return (
+            <span
+              key={c.key}
+              className={
+                c.state === "all"
+                  ? "inline-flex h-6 items-center gap-1 rounded-control border border-default bg-accent-subtle pl-1.5 text-12"
+                  : "inline-flex h-6 items-center gap-1 rounded-control border border-dashed border-default pl-1.5 text-12 text-secondary"
+              }
+              data-testid={`bulk-chip-${c.key}`}
+              data-state={c.state}
+            >
+              {format(c.key)}
+              {c.state === "some" ? (
+                <>
+                  <span className="text-11">
+                    {c.count}/{c.of}
+                  </span>
+                  {/* A disabled button shows no tooltip: the span around it says why it is off. */}
+                  <span title={block ?? undefined} className="inline-flex">
+                    <Button
+                      size="icon-row"
+                      variant="ghost"
+                      disabled={busy || !!block}
+                      label={block ?? `Add ${format(c.key)} to all`}
+                      onClick={() => onChange(c.key, true)}
+                    >
+                      <Plus />
+                    </Button>
+                  </span>
+                </>
+              ) : null}
+              <Button size="icon-row" variant="ghost" disabled={busy} label={`Remove ${format(c.key)} from all`} onClick={() => onChange(c.key, false)}>
+                {c.state === "some" ? <Minus /> : <X />}
+              </Button>
+            </span>
+          );
+        })}
       </div>
       <div className="flex gap-1">
         <Select
@@ -337,7 +363,7 @@ function FieldRow({
   return (
     <div className="grid grid-cols-[7rem_1fr_auto] items-center gap-1 text-12" data-testid={id}>
       <label htmlFor={id} className="truncate text-secondary" title={field.name}>
-        {field.name}
+        {fieldWords(field.name)}
       </label>
       {choices ? (
         <Select
@@ -379,7 +405,7 @@ function FieldRow({
         size="icon-row"
         variant="ghost"
         disabled={busy || !canClearField(state)}
-        label={`Clear ${field.name} on all of them`}
+        label={`Clear ${fieldWords(field.name)} on all of them`}
         onClick={() => onSet(undefined, "")}
         data-testid={`${id}-clear`}
       >

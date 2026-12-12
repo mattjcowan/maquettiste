@@ -24,6 +24,16 @@ interface Ready {
 
 const json = (doc: ElementDocument | undefined) => doc?.json as ModelJson | undefined;
 
+/** The most element names the dialog lists before "and N more". */
+const MAX_NAMES = 50;
+
+/** "Customer, Invoice and 3 more": the names of the elements a Fix all changes, A to Z. */
+export function changedNames(ids: readonly string[], nameOf: (id: string) => string): string {
+  const names = ids.map(nameOf).sort((a, b) => a.localeCompare(b));
+  const shown = names.slice(0, MAX_NAMES).join(", ");
+  return names.length > MAX_NAMES ? `${shown} and ${names.length - MAX_NAMES} more` : shown;
+}
+
 /**
  * The document each finding's id is in: an element's own id, or for a part (a right, a state) the element of the file the finding
  * sits in, from the index.
@@ -165,6 +175,15 @@ export function FixAllDialog({
             <p className="font-semibold" data-testid="fix-all-summary">
               {plan.fixed} {plan.fixed === 1 ? "finding" : "findings"} fixed in {plan.ids.length} {plan.ids.length === 1 ? "element" : "elements"}.
               {plan.skipped ? ` ${plan.skipped} skipped: their fix needs a choice, or cannot be worked out now.` : ""}
+            </p>
+          ) : null}
+          {ready && plan?.ids.length ? (
+            <p className="text-secondary" data-testid="fix-all-elements">
+              Changes:{" "}
+              {changedNames(plan.ids, (id) => {
+                const name = (json(ready.docs.get(id)) as { name?: unknown } | undefined)?.name;
+                return typeof name === "string" && name ? name : (rows?.find((r) => r.id === id)?.name ?? id);
+              })}
             </p>
           ) : null}
           {ready?.refusal ? (

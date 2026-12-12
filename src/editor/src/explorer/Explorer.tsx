@@ -93,7 +93,17 @@ import { schemasOf } from "@/model/databaseSchemas";
 import { soleSubject } from "@/model/process";
 import { TreeRow } from "./TreeRow";
 import { RowMenu, type RowMenuState } from "./RowMenu";
-import { menuFor, ROW_KINDS, isMovable, isRenamable, type MenuActionId, type MenuTarget } from "./menus";
+import {
+  menuFor,
+  ROW_KINDS,
+  WHOLE_MODEL_ACTIONS,
+  WHOLE_MODEL_LABELS,
+  isMovable,
+  isRenamable,
+  type MenuActionId,
+  type MenuTarget,
+  type WholeModelAction,
+} from "./menus";
 import { useTreeKeyboard, type KeyRow, type TreeAction } from "./useTreeKeyboard";
 import { useExplorerActions } from "./actions";
 import { loadTableExtras, useTableRowActions } from "./tableRows";
@@ -117,7 +127,7 @@ import { CreateButtons } from "./NewElementDialog";
 import { ExportRowsDialog, ImportRowsDialog } from "./rowsDialogs";
 import { openTableTarget } from "@/bulk/table";
 import { rowKindOf } from "@/bulk/rows";
-import { FindReplaceDialog, type FindScope } from "@/bulk/FindReplaceDialog";
+import { domainsUnder, FindReplaceDialog, type FindScope } from "@/bulk/FindReplaceDialog";
 import { isStorageAction, runStorageAction } from "@/editors/storage/menuItems";
 import { useStorageChipIds } from "@/editors/storage/useStorage";
 import { StorageNewMenuItems } from "@/editors/storage/StorageNewMenu";
@@ -446,6 +456,17 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
   const [importingSeeds, setImportingSeeds] = useState(false);
   const [rowsDialog, setRowsDialog] = useState<{ mode: "export" | "import"; domain: string | null } | null>(null);
   const [finding, setFinding] = useState<FindScope | null>(null);
+  /** The whole-model rows and find actions (the header's "..." menu and Ctrl+K): no domain, no selection. */
+  const wholeModel = useCallback((action: WholeModelAction) => {
+    if (action === "find-replace") setFinding({ scope: "model" });
+    else setRowsDialog({ mode: action === "export-rows" ? "export" : "import", domain: null });
+  }, []);
+  const command = useEditor(store, (s) => s.command);
+  useEffect(() => {
+    if (id !== "domain-model" || !command || !(WHOLE_MODEL_ACTIONS as readonly string[]).includes(command.name)) return;
+    store.getState().requestCommand(null);
+    wholeModel(command.name as WholeModelAction);
+  }, [command, id, store, wholeModel]);
   const [importingCsv, setImportingCsv] = useState<{ id: string; name: string } | null>(null);
   const exportSeeds = (domain?: { id: string; name: string }) =>
     void exportAllSeeds(services, domain)
@@ -1270,7 +1291,9 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       case "open-as-table": {
         // A kind folder opens its kind in its domain; a domain opens its most common kind (the table's Kind list changes it).
         const domain = node?.type === "domain" && node.id ? node.id : domainOfKey(forest, key);
-        const members = [...forest.byId.values()].filter((r) => (!domain || r.package === domain) && ROW_KINDS.has(r.kind));
+        // The table of a domain reads the domains under it too, so a domain that holds only sub-domains opens their most common kind.
+        const within = domain ? new Set(domainsUnder([...forest.byId.values()], domain)) : null;
+        const members = [...forest.byId.values()].filter((r) => (!within || (r.package !== null && within.has(r.package))) && ROW_KINDS.has(r.kind));
         const first =
           node?.type === "folder"
             ? childKeys(forest, key)
@@ -1575,6 +1598,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
         onCollapseAll={collapseAll}
         onExportSeeds={() => exportSeeds()}
         onImportSeeds={() => setImportingSeeds(true)}
+        onWholeModel={wholeModel}
         database={
           id === "databases" && forest
             ? ((selection[0] && forest.byId.get(selection[0])?.kind === "database" ? selection[0] : undefined) ??
@@ -1775,6 +1799,7 @@ function ExplorerHeader(props: {
   onNewInDatabase?: (kind: DatabaseObjectKind, database: string) => void;
   onExportSeeds: () => void;
   onImportSeeds: () => void;
+  onWholeModel: (action: WholeModelAction) => void;
 }) {
   const { store } = useServices();
   const others = EXPLORERS.filter((e) => e !== props.id);
@@ -1832,6 +1857,16 @@ function ExplorerHeader(props: {
           <DropdownMenuCheckboxItem checked={props.highlight} onCheckedChange={(on) => store.getState().setHighlightRelated(!!on)}>
             Highlight related elements
           </DropdownMenuCheckboxItem>
+          {props.id === "domain-model" ? (
+            <>
+              <DropdownMenuSeparator />
+              {WHOLE_MODEL_ACTIONS.map((action) => (
+                <DropdownMenuItem key={action} onSelect={() => props.onWholeModel(action)} data-testid={`explorer-${action}`}>
+                  {WHOLE_MODEL_LABELS[action]}
+                </DropdownMenuItem>
+              ))}
+            </>
+          ) : null}
           {props.id === "reference-data" ? (
             <DropdownMenuCheckboxItem
               checked={props.referenceFlat}

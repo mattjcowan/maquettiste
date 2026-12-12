@@ -398,13 +398,16 @@ public static class ModelEndpoints
     /// <paramref name="dryRun"/> <c>true</c>, previewed as <c>apply_batch</c> previews it (with the impact's packs), writing nothing.
     /// </summary>
     /// <param name="dryRun"><c>true</c>: only preview (the preview, with the status its outcome gives); absent or <c>false</c>: apply.</param>
+    /// <param name="restore"><c>true</c>: the batch puts back earlier versions of documents (the editor's undo and redo), so an error on a
+    /// document its operations name, or a conflict of one with another document, is reported but does not refuse it
+    /// (<see cref="ModelBatch.Restore"/>); absent or <c>false</c>: every error the batch adds refuses it.</param>
     /// <param name="context">The request.</param>
     /// <param name="store">The model store.</param>
     /// <param name="generation">The generation service (the preview's impact).</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>200, 409, 404, 422 or 400.</returns>
     [HttpPost("/api/model/batch")]
-    public static Task<IResult> Batch(string? dryRun, HttpContext context, ModelStore store, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    public static Task<IResult> Batch(string? dryRun, string? restore, HttpContext context, ModelStore store, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
@@ -413,21 +416,24 @@ public static class ModelEndpoints
             return forbidden;
         if (dryRun is not (null or "" or "true" or "false"))
             return Api.BadRequest($"dryRun must be true or false, not '{dryRun}'.");
+        if (restore is not (null or "" or "true" or "false"))
+            return Api.BadRequest($"restore must be true or false, not '{restore}'.");
         var (body, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
         var parsed = store.ParseBatch(body);
         if (parsed.Batch is null)
             return Api.Json(parsed, StatusCodes.Status422UnprocessableEntity);
+        var batch = parsed.Batch with { Restore = restore == "true" };
         if (dryRun == "true")
         {
-            var preview = await generation.PreviewBatchAsync(parsed.Batch, ct).ConfigureAwait(false);
+            var preview = await generation.PreviewBatchAsync(batch, ct).ConfigureAwait(false);
             var files = preview.Files.Select(f => new BatchPreviewFile(f.Path, f.Action, f.Id, f.Kind, f.Name, f.BeforeHash, null, null) { Diff = f.Diff }).ToList();
             // The status follows the outcome, as an apply's and the rows import's dry run's do (bulk-editing-design.md decision 6).
             return Api.Json(preview with { Files = files }, Api.StatusOf(preview.Outcome));
         }
 
-        var result = await store.ApplyBatchAsync(parsed.Batch, ChangeSource.Editor, ct).ConfigureAwait(false);
+        var result = await store.ApplyBatchAsync(batch, ChangeSource.Editor, ct).ConfigureAwait(false);
         return Api.Json(result, Api.StatusOf(result.Outcome));
     });
 

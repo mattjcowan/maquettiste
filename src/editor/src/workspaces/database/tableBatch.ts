@@ -126,7 +126,7 @@ export async function retractStep(services: Pick<Services, "store" | "drafts">, 
   await drafts.flushAll();
   const top = store.getState().undo.at(-1);
   if (!top || top.label !== label) return false;
-  const result = await endpoints.applyBatch(batchFor(top));
+  const result = await endpoints.applyBatch(batchFor(top), { restore: true });
   if (!endpoints.isBatchResult(result) || result.outcome !== "saved") {
     store.getState().notify(`${label}: the table stays stored as a file (it changed meanwhile); undo takes it back.`, "error");
     return false;

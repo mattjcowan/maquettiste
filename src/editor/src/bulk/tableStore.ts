@@ -13,6 +13,10 @@ export interface TableState {
   /** The next page's cursor; null when every row is read. */
   next: string | null;
   pending: Pending;
+  /** The signature of the table's scope (`tableScope`) when its rows were read: a change reads them again. */
+  readAt?: string;
+  /** The elements in the table's scope when its rows were read: one not among them was added since. */
+  seen?: string[];
 }
 
 const states = new Map<string, TableState>();

@@ -87,6 +87,97 @@ export function pendingSets(kind: string, list: string, rows: readonly TableRow[
 /** The most row sets one import takes. */
 export const MAX_SETS = 100;
 
+/**
+ * A table's next page across the domains it reads (a domain and every domain under it): the domain's place in the list and that
+ * domain's own cursor (empty: its first page), as `<place>:<cursor>`.
+ */
+export const tableCursor = (place: number, cursor: string | null): string => `${place}:${cursor ?? ""}`;
+
+export function parseTableCursor(next: string): { place: number; cursor: string | null } {
+  const at = next.indexOf(":");
+  return { place: Number(next.slice(0, at)), cursor: next.slice(at + 1) || null };
+}
+
+/**
+ * Reads the next page of a table over its domains (null: the whole model): one page of the domain the cursor names; when that
+ * domain has no more, on into the next domains until `limit` rows are read or none is left, so a domain that holds no rows of the
+ * kind (a parent of others) never ends the table early.
+ */
+export async function readTablePage(
+  domains: readonly (string | null)[],
+  next: string,
+  limit: number,
+  read: (domain: string | null, cursor: string | null, limit: number) => Promise<{ rows: TableRow[]; next?: string | null }>,
+): Promise<{ rows: TableRow[]; next: string | null }> {
+  let { place, cursor } = parseTableCursor(next);
+  const rows: TableRow[] = [];
+  while (place < domains.length) {
+    const page = await read(domains[place], cursor, Math.max(1, limit - rows.length));
+    rows.push(...page.rows);
+    if (page.next) {
+      cursor = page.next;
+      break;
+    }
+    place++;
+    cursor = null;
+    if (rows.length >= limit) break;
+  }
+  return { rows, next: place < domains.length ? tableCursor(place, cursor) : null };
+}
+
+/**
+ * What the table does when the model changed since its rows were read (an undo, a batch, a save, a domain added under its own):
+ * with no pending edits it reads the rows again; with some it keeps them and says so (Read again keeps the edits). Nothing while
+ * it is applying its own change.
+ */
+export function afterModelChange(readAt: string | undefined, now: string, pending: number, applying: boolean): "read" | "note" | null {
+  if (applying || readAt === now) return null;
+  return pending ? "note" : "read";
+}
+
+/** The domain and every domain under it. */
+export function domainsUnder(rows: readonly { id: string; kind: string; package?: string | null }[], domain: string): string[] {
+  const out = [domain];
+  for (let i = 0; i < out.length; i++) for (const r of rows) if (r.kind === "package" && r.package === out[i] && !out.includes(r.id)) out.push(r.id);
+  return out;
+}
+
+/**
+ * What a table reads, worked out from the index: its domains (the domain and every domain under it; null for the whole model),
+ * the elements whose rows it shows (`holds` picks the kind) in index order, and a signature of both that changes whenever one of
+ * those elements is saved, created or deleted, or a domain comes or goes under it.
+ */
+export function tableScope<R extends { id: string; hash: string; kind: string; package?: string | null }>(
+  index: readonly R[],
+  domain: string | null,
+  holds: (row: R) => boolean,
+): { domains: (string | null)[]; owners: string[]; signature: string } {
+  const domains = domain ? domainsUnder(index, domain) : [null];
+  const within = domain ? new Set(domains) : null;
+  const rows = index.filter((r) => holds(r) && (!within || (r.package != null && within.has(r.package))));
+  return { domains, owners: rows.map((r) => r.id), signature: `${domains.join(",")}|${rowsSignature(rows)}` };
+}
+
+/** The domains part of a `tableScope` signature. */
+export const domainsOfSignature = (signature: string | undefined): string | undefined => signature?.slice(0, signature.indexOf("|"));
+
+/**
+ * The elements to read again when the model changed, keeping the table's pages: those loaded that still exist, then those added
+ * since the rows were read (`seen`). The removed ones drop out.
+ */
+export function refreshIds(loaded: readonly string[], seen: readonly string[], owners: readonly string[]): string[] {
+  const now = new Set(owners);
+  const known = new Set([...seen, ...loaded]);
+  return [...new Set(loaded.filter((id) => now.has(id)))].concat(owners.filter((id) => !known.has(id)));
+}
+
+/** A short signature of index rows (id and hash): it changes whenever one of them is saved, created or deleted. */
+export function rowsSignature(rows: readonly { id: string; hash: string }[]): string {
+  let h = 2166136261;
+  for (const r of rows) for (const c of r.id + r.hash) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return `${rows.length}:${(h >>> 0).toString(36)}`;
+}
+
 /** Rows appended from a page read while the table was in use: the latest state keeps its pending edits; only rows and next change. */
 export function appendPage<T extends { rows: TableRow[]; next: string | null }>(
   latest: T,
@@ -95,7 +186,10 @@ export function appendPage<T extends { rows: TableRow[]; next: string | null }>(
 ): T {
   // A page answers the cursor it was asked with; a table that moved on (read again, another kind) ignores it.
   if (latest.next !== cursor) return latest;
-  return { ...latest, rows: [...latest.rows, ...page.rows], next: page.next ?? null };
+  // A row the table already holds (an element added since it was read, picked up before its page) is not shown twice.
+  const key = (r: TableRow) => `${String(r["@parent"] ?? "")}/${String(r["@id"] ?? "")}`;
+  const have = new Set(latest.rows.map(key));
+  return { ...latest, rows: [...latest.rows, ...page.rows.filter((r) => !have.has(key(r)))], next: page.next ?? null };
 }
 
 /**

@@ -2,8 +2,9 @@
 // pending changes, find and replace, Fix all, and the mock's paged rows, row sets and batch dry run.
 import { describe, expect, it } from "vitest";
 import { rangeKeys, toggleSelected } from "@/explorer/selectionRules";
-import { canClearField, fieldSets, fieldState, kindCounts, leftOut, markChips, markSets, sharedFields, typedFieldChange } from "@/bulk/panel";
+import { canClearField, fieldSets, fieldState, kindCounts, leftOut, markChips, markSets, sharedFields, stereotypeBlock, typedFieldChange } from "@/bulk/panel";
 import {
+  afterModelChange,
   appendPage,
   cellValue,
   columnType,
@@ -14,8 +15,12 @@ import {
   pasteEdits,
   pendingCells,
   pendingSets,
+  readTablePage,
+  refreshIds,
   rereadRows,
   rowKey,
+  tableCursor,
+  tableScope,
   tableTabId,
   type Pending,
 } from "@/bulk/table";
@@ -62,6 +67,12 @@ describe("the panel for many elements", () => {
     { id: "3", kind: "enum", tags: ["pii"], stereotypes: [] },
     { id: "4", kind: "locale-shard", tags: [], stereotypes: [] },
   ] as never[];
+
+  it("offers to add a stereotype to all only when it applies to every selected kind, and says which kind it does not", () => {
+    expect(stereotypeBlock("audited", ["entity"], ["entity", "enum"])).toBe("«audited» does not apply to Enum.");
+    expect(stereotypeBlock("audited", ["entity", "enum"], ["entity", "enum"])).toBeNull();
+    expect(stereotypeBlock("note", [], ["entity", "enum"])).toBeNull();
+  });
 
   it("shows each mark as on all or on some of the elements that can carry it, and counts the others", () => {
     expect(markChips(rows, "tags")).toEqual([
@@ -178,6 +189,53 @@ describe("the table view", () => {
     expect(again.rows[0]["@hash"]).toBe("new");
     expect([...again.pending.keys()]).toEqual(["A"]);
     expect(again.dropped).toBe(1);
+  });
+
+  it("reads a domain's rows and then those of every domain under it, past a domain with none", async () => {
+    const pages: Record<string, { rows: { "@id": string }[]; next?: string }> = {
+      "parent:": { rows: [] },
+      "a:": { rows: [{ "@id": "A1" }, { "@id": "A2" }], next: "a2" },
+      "a:a2": { rows: [{ "@id": "A3" }] },
+      "b:": { rows: [{ "@id": "B1" }] },
+    };
+    const read = async (domain: string | null, cursor: string | null) => pages[`${domain}:${cursor ?? ""}`];
+    const first = await readTablePage(["parent", "a", "b"], tableCursor(0, null), 200, read);
+    expect(first.rows.map((r) => r["@id"])).toEqual(["A1", "A2"]);
+    const second = await readTablePage(["parent", "a", "b"], first.next!, 200, read);
+    expect(second.rows.map((r) => r["@id"])).toEqual(["A3", "B1"]);
+    expect(second.next).toBeNull();
+  });
+
+  it("reads its rows again when the model changes, unless edits are pending: then it says so", () => {
+    expect(afterModelChange("s1", "s1", 0, false)).toBeNull();
+    expect(afterModelChange("s1", "s2", 0, false)).toBe("read");
+    expect(afterModelChange("s1", "s2", 3, false)).toBe("note");
+    // Its own Apply reads the rows itself.
+    expect(afterModelChange("s1", "s2", 3, true)).toBeNull();
+  });
+
+  it("follows saves, creates and deletes of its elements, and the domains under its domain", () => {
+    const index = [
+      { id: "billing", kind: "package", package: null, hash: "1" },
+      { id: "catalog", kind: "package", package: "billing", hash: "1" },
+      { id: "Invoice", kind: "entity", package: "billing", hash: "1" },
+      { id: "Product", kind: "entity", package: "catalog", hash: "1" },
+      { id: "Elsewhere", kind: "entity", package: null, hash: "1" },
+    ];
+    const entities = (r: { kind: string }) => r.kind === "entity";
+    const before = tableScope(index, "billing", entities);
+    expect(before.owners).toEqual(["Invoice", "Product"]);
+    expect(tableScope(index, "billing", entities).signature).toBe(before.signature);
+    expect(tableScope([...index.slice(0, 3), { ...index[3], hash: "2" }, index[4]], "billing", entities).signature).not.toBe(before.signature);
+    expect(tableScope([...index, { id: "shop", kind: "package", package: "billing", hash: "1" }], "billing", entities).signature).not.toBe(before.signature);
+    expect(tableScope([...index, { id: "Other", kind: "entity", package: null, hash: "1" }], "billing", entities).signature).toBe(before.signature);
+  });
+
+  it("reads the loaded rows again in place: removed ones go, added ones come, and a later page never shows one twice", () => {
+    // A, B loaded of A, B, C; B deleted and D added since.
+    expect(refreshIds(["A", "B"], ["A", "B", "C"], ["A", "C", "D"])).toEqual(["A", "D"]);
+    const table = { rows: [{ "@id": "A" }, { "@id": "D" }], next: "c1" };
+    expect(appendPage(table, { rows: [{ "@id": "C" }, { "@id": "D" }], next: null }, "c1").rows.map((r) => r["@id"])).toEqual(["A", "D", "C"]);
   });
 
   it("asks before a table with changes not applied closes", () => {

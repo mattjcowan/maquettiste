@@ -117,9 +117,28 @@ export function forgetPage(store: EditorStore, project: string | null): void {
   });
 }
 
+/** The screen each sidebar belongs to: its rail icon opens it. */
+export const SIDEBAR_HOME: Readonly<Record<SidebarView, Workspace>> = {
+  "domain-model": "entities",
+  processes: "entities",
+  diagrams: "entities",
+  "reference-data": "reference-data",
+  databases: "database",
+  generate: "generate",
+};
+
+/** The sidebar a screen opens with when the saved one belongs to another screen. */
+const SCREEN_SIDEBAR: Readonly<Partial<Record<Workspace, SidebarView>>> = {
+  entities: "domain-model",
+  "reference-data": "reference-data",
+  database: "databases",
+  generate: "generate",
+};
+
 /** Puts a saved page state into the store, before the shell draws. The address wins where it speaks: the screen comes
- * from it (so the restored active tab is not put behind a screen change), and the active explorer's selection is the
- * address's `sel`. */
+ * from it (so the restored active tab is not put behind a screen change), the sidebar is the screen's own when the saved
+ * one belongs to another screen (Generate's packs never stay beside the diagram), and the active explorer's selection is
+ * the address's `sel`. */
 export function restorePage(store: EditorStore, page: PageState, workspace: Workspace): void {
   const s = store.getState();
   const views = { ...s.explorer.views };
@@ -127,12 +146,13 @@ export function restorePage(store: EditorStore, page: PageState, workspace: Work
     const keys = page.expanded[id];
     if (keys) views[id] = { ...views[id], expanded: new Set(keys) };
   }
-  const pinned = s.explorer.pinned === page.explorer ? null : s.explorer.pinned;
+  const active = workspace === "settings" || SIDEBAR_HOME[page.explorer] === workspace ? page.explorer : (SCREEN_SIDEBAR[workspace] ?? page.explorer);
+  const pinned = s.explorer.pinned === active ? null : s.explorer.pinned;
   const selectionBy = { ...page.selectionBy };
-  delete selectionBy[page.explorer];
+  delete selectionBy[active];
   store.setState({
     workspace,
-    explorer: { ...s.explorer, active: page.explorer, pinned, views, version: s.explorer.version + 1 },
+    explorer: { ...s.explorer, active, pinned, views, version: s.explorer.version + 1 },
     selectionBy,
     editors: page.editors,
     generation: { ...s.generation, chosenPacks: page.chosenPacks },

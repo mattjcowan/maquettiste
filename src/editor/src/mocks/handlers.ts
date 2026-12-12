@@ -517,7 +517,8 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
     http.post("/api/model/batch", async ({ request }) => {
       const body = await jsonBody(request);
       if (!body.ok) return body.response;
-      const { status, body: result } = model.batch(body.value, new URL(request.url).searchParams.get("dryRun") === "true");
+      const q = new URL(request.url).searchParams;
+      const { status, body: result } = model.batch(body.value, q.get("dryRun") === "true", q.get("restore") === "true");
       return HttpResponse.json(result, { status });
     }),
     http.get("/api/model/rows", ({ request }) => {

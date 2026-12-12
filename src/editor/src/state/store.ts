@@ -15,7 +15,8 @@ import type { TablePart } from "@/workspaces/database/tableParts";
 import type { FkDraft } from "@/workspaces/database/fkEdits";
 import { SNAPSHOT_READ_ONLY, snapshotScope } from "@/api/snapshotScope";
 
-export type PaletteCommand = "plan" | "apply" | "new-entity";
+/** find-replace, export-rows and import-rows: the Domain model explorer's whole-model actions, run from Ctrl+K. */
+export type PaletteCommand = "plan" | "apply" | "new-entity" | "find-replace" | "export-rows" | "import-rows";
 
 export type Workspace = "entities" | "reference-data" | "database" | "generate" | "settings";
 export const WORKSPACES: Workspace[] = ["entities", "reference-data", "database", "generate", "settings"];

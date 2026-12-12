@@ -19,6 +19,7 @@ import { SnapshotPicker } from "@/snapshots/SnapshotPicker";
 import { AsOfBanner } from "@/snapshots/AsOfBanner";
 import { useSnapshotScope } from "@/snapshots/state";
 import { withSnapshotParam } from "@/api/snapshotScope";
+import { openInvalidDraft } from "@/state/undo";
 
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
@@ -28,7 +29,8 @@ export function TopBar() {
   const session = useSession();
   const theme = useEditor(store, (s) => s.theme);
   const connection = useEditor(store, (s) => s.connection);
-  const canUndo = useEditor(store, (s) => s.undo.length > 0);
+  // The open element's edit refused as invalid can be undone too: Undo drops it first.
+  const canUndo = useEditor(store, (s) => s.undo.length > 0 || !!openInvalidDraft(s));
   const canRedo = useEditor(store, (s) => s.redo.length > 0);
   const { undo, redo } = useUndoRedo();
   const git = project.data?.git;

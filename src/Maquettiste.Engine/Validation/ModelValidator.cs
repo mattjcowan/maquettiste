@@ -515,6 +515,30 @@ internal sealed partial class ModelValidator(EngineOptions options, ISchemaRegis
         return [.. SelectTargets(new ValidationContext(model, active, SelectionWalker, null), active, scope).Select(d => d.Element.Id)];
     }
 
+    /// <summary>
+    /// The conflict peers (<see cref="ConflictPeers"/>: the other participants of a duplicate name, two mappings for one target...) of
+    /// the documents of <paramref name="ids"/> in <paramref name="model"/>.
+    /// </summary>
+    /// <param name="model">The snapshot.</param>
+    /// <param name="ids">Element ids; those the model does not have are skipped.</param>
+    /// <returns>The peers' document ids.</returns>
+    internal static IReadOnlySet<string> ConflictPeerIds(ModelSnapshot model, IEnumerable<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(ids);
+        var context = new ValidationContext(model, ActiveDocuments(model), SelectionWalker, null);
+        var peers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in ids)
+        {
+            if (model.GetDocument(id) is not { } document)
+                continue;
+            foreach (var peer in ConflictPeers(context, document))
+                peers.Add(peer.Element.Id);
+        }
+
+        return peers;
+    }
+
     /// <summary>Every vocabulary, and every document whose vocabulary chain contains <paramref name="scope"/>.</summary>
     /// <param name="model">The model.</param>
     /// <param name="scope">A package id, or <see langword="null"/> for the global scope (every document).</param>

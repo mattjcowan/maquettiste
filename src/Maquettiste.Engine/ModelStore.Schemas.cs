@@ -98,7 +98,7 @@ public sealed partial class ModelStore
             return new BatchResult(SaveOutcome.Saved, [], ChangeSet.Empty(source)) { Facts = [] };
         // The materialize results go along: their key maps tell the recording of migration facts which keys moved (a rekey, not a drop).
         // The refactors' code maps go along too: the recording turns each into a value map per database that holds the codes.
-        var result = await ExecuteAsync(changes, source, ct, preview, [.. materializeResults, .. foldKeyMaps], [.. refactors.Select(r => r.CodeMap)])
+        var result = await ExecuteAsync(changes, source, ct, preview, [.. materializeResults, .. foldKeyMaps], [.. refactors.Select(r => r.CodeMap)], batch.Restore)
             .ConfigureAwait(false);
         if (result.Outcome == SaveOutcome.Saved && materializeResults.Count > 0 && preview is null)
             await RecordAliasesAsync(materializeResults, ct).ConfigureAwait(false);

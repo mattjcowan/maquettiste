@@ -532,6 +532,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
                 key={r}
                 className={cn("h-[var(--mq-row-h)] border-t border-default", isChosen(r) && "bg-accent-subtle")}
                 data-testid={`column-row-${column.name}`}
+                aria-selected={isChosen(r) || undefined}
                 data-selected={isChosen(r) || undefined}
                 onDragOver={(e: DragEvent) => dragging && e.preventDefault()}
                 onDrop={(e: DragEvent) => {

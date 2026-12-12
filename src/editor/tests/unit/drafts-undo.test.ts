@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as endpoints from "@/api/endpoints";
 import { keys } from "@/api/queries";
+import { openTab } from "@/editors/tabs";
 import { IDS, useMockApi } from "./harness";
 
 type Named = { name: string };
@@ -141,6 +142,65 @@ describe("drafts and undo over the mock API", () => {
     await drafts.whenSettled(IDS.invoice);
     expect(store.getState().drafts[IDS.invoice]).toBeUndefined();
     expect((api.backend.model.get(IDS.invoice)!.json as Named).name).toBe("Bill");
+  });
+
+  it("undoes a change that cleared an error: the element gets its earlier error back", async () => {
+    const { drafts, undo, store } = api.services;
+    api.backend.model.externalEdit(IDS.invoice, (json) => {
+      json.category = "01J0000000000000000000000Z";
+    });
+    await load(IDS.invoice);
+    drafts.edit(IDS.invoice, (json) => {
+      delete (json as { category?: string }).category;
+    });
+    await drafts.flush(IDS.invoice);
+    expect(store.getState().undo).toHaveLength(1);
+
+    const undone = await undo.undo();
+    expect(undone.ok).toBe(true);
+    expect((api.backend.model.get(IDS.invoice)!.json as { category?: string }).category).toBe("01J0000000000000000000000Z");
+    expect(store.getState().undo).toHaveLength(0);
+    expect(store.getState().redo).toHaveLength(1);
+  });
+
+  it("undo first drops the open element's edit refused as invalid and keeps the saved change", async () => {
+    const { drafts, undo, store } = api.services;
+    await load(IDS.invoice);
+    store.getState().updateEditors((e) => openTab(e, { id: IDS.invoice, kind: "entity" }, { pin: true }));
+    drafts.edit(IDS.invoice, (json) => {
+      (json as Named).name = "Bill";
+    });
+    await drafts.flush(IDS.invoice);
+    drafts.edit(IDS.invoice, (json) => {
+      (json as Named).name = "";
+    });
+    await drafts.flush(IDS.invoice);
+    expect(store.getState().drafts[IDS.invoice]?.status).toBe("invalid");
+
+    const undone = await undo.undo();
+    expect(undone).toEqual({ ok: true, label: IDS.invoice, message: `Discarded the unsaved change to ${IDS.invoice}` });
+    expect(store.getState().drafts[IDS.invoice]).toBeUndefined();
+    expect((api.backend.model.get(IDS.invoice)!.json as Named).name).toBe("Bill");
+    expect(store.getState().undo).toHaveLength(1);
+  });
+
+  it("an edit refused as invalid on an element not open leaves Undo to the saved steps", async () => {
+    const { drafts, undo, store } = api.services;
+    await load(IDS.invoice);
+    await load(IDS.payment);
+    drafts.edit(IDS.invoice, (json) => {
+      (json as Named).name = "Bill";
+    });
+    await drafts.flush(IDS.invoice);
+    drafts.edit(IDS.payment, (json) => {
+      (json as Named).name = "";
+    });
+    await drafts.flush(IDS.payment);
+
+    const undone = await undo.undo();
+    expect(undone.ok && undone.message).toBeFalsy();
+    expect((api.backend.model.get(IDS.invoice)!.json as Named).name).toBe("Invoice");
+    expect(store.getState().drafts[IDS.payment]?.status).toBe("invalid");
   });
 
   it("undo waits for a save queued behind an in-flight one instead of racing it", async () => {

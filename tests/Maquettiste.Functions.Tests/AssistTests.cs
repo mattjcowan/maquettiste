@@ -125,7 +125,7 @@ public sealed class AssistTests
         // The batch a proposal is applied with needs an editor.
         var batch = TestRequest.Local("POST", "/api/model/batch").WithJson(new { operations = new[] { NewEntity("Viewed") } }).ToContext(host.Site, host.Services);
         batch.User = new EditorUser("viewer-1", "Viewer", "viewer", "cookie").ToPrincipal();
-        var refused = await ModelEndpoints.Batch(null, batch, host.Store, host.Services.GetRequiredService<GenerationService>(), Ct);
+        var refused = await ModelEndpoints.Batch(null, null, batch, host.Store, host.Services.GetRequiredService<GenerationService>(), Ct);
         batch.Response.Body = new MemoryStream();
         await refused.ExecuteAsync(batch);
         Assert.Equal(403, batch.Response.StatusCode);

@@ -2,24 +2,35 @@
 // afterHashes }. Undo sends the `before` documents as one POST /api/model/batch whose expected
 // hashes are the `after` hashes (creates become deletes and deletes become creates); a conflict
 // leaves the stacks unchanged and says which element changed since. Redo is the same with the
-// inverse entry.
+// inverse entry. Both send `restore` (openapi applyBatch): a document put back may carry an error it had before the step,
+// which must not block the step; an error the batch would add to another document still does. An undo while the open
+// element's edit is refused as invalid (a bad paste in a grid) first drops that edit and stops there.
 import type { QueryClient } from "@tanstack/react-query";
 import type { BatchOperationRequest, BatchParseResult, BatchRequest, BatchResult, ModelJson } from "@/api/types";
 import { applyBatchResult, invalidateVerbs } from "@/api/queries";
 import { isBatchResult } from "@/api/endpoints";
 import { clone } from "@/lib/json";
-import type { EditorStore, UndoEntry } from "./store";
+import type { Draft, EditorState, EditorStore, UndoEntry } from "./store";
 import type { DraftManager } from "./drafts";
 import { snapshotScope } from "@/api/snapshotScope";
+import { activeTab } from "@/editors/tabs";
 
 export interface UndoDeps {
   store: EditorStore;
   queryClient: QueryClient;
   drafts: DraftManager;
-  applyBatch: (batch: BatchRequest) => Promise<BatchResult | BatchParseResult>;
+  applyBatch: (batch: BatchRequest, options?: { restore?: boolean }) => Promise<BatchResult | BatchParseResult>;
 }
 
-export type UndoOutcome = { ok: true; label: string } | { ok: false; reason: string };
+/** `message`, when set, says what happened instead of "Undid: label" (an unsaved edit dropped). */
+export type UndoOutcome = { ok: true; label: string; message?: string } | { ok: false; reason: string };
+
+/** The open element's draft when the server refused it as invalid: Undo drops it before any saved step. */
+export function openInvalidDraft(state: Pick<EditorState, "drafts" | "editors">): Draft | null {
+  const open = activeTab(state.editors)?.id;
+  const draft = open ? state.drafts[open] : undefined;
+  return draft?.status === "invalid" ? draft : null;
+}
 
 /** The batch that restores `entry.before`. */
 export function batchFor(entry: UndoEntry): BatchRequest {
@@ -38,7 +49,8 @@ export class UndoManager {
   constructor(private readonly deps: UndoDeps) {}
 
   canUndo(): boolean {
-    return this.deps.store.getState().undo.length > 0;
+    const state = this.deps.store.getState();
+    return state.undo.length > 0 || !!openInvalidDraft(state);
   }
 
   canRedo(): boolean {
@@ -57,6 +69,10 @@ export class UndoManager {
     // The stacks hold the working model's edits; a snapshot shown read-only has none of its own.
     if (snapshotScope()) return { ok: false, reason: `Cannot ${direction} while a snapshot is shown: it is read-only.` };
     await this.deps.drafts.flushAll();
+    if (direction === "undo") {
+      const dropped = this.discardInvalidDraft();
+      if (dropped) return dropped;
+    }
     const state = this.deps.store.getState();
     const from = direction === "undo" ? state.undo : state.redo;
     const entry = from[from.length - 1];
@@ -65,7 +81,7 @@ export class UndoManager {
     // batch would race it and the user's own save would come back as a conflict (4.6).
     if (this.deps.drafts.hasPending(entry.ids)) return { ok: false, reason: `Cannot ${direction} yet: a save is still in progress.` };
 
-    const result = await this.deps.applyBatch(batchFor(entry));
+    const result = await this.deps.applyBatch(batchFor(entry), { restore: true });
     if (!isBatchResult(result)) {
       return { ok: false, reason: `The ${direction} batch was refused: ${result.diagnostics[0]?.message ?? "invalid batch"}` };
     }
@@ -94,5 +110,15 @@ export class UndoManager {
     if (direction === "undo") state.setStacks(rest, [...state.redo, inverse]);
     else state.setStacks([...state.undo, inverse], rest);
     return { ok: true, label: entry.label };
+  }
+
+  /** The open element's edit the server refused as invalid, dropped: undo takes that back before any saved step. */
+  private discardInvalidDraft(): UndoOutcome | null {
+    const draft = openInvalidDraft(this.deps.store.getState());
+    if (!draft) return null;
+    const name = (draft.json as { name?: unknown }).name;
+    this.deps.drafts.discard(draft.id);
+    const label = typeof name === "string" && name ? name : draft.id;
+    return { ok: true, label, message: `Discarded the unsaved change to ${label}` };
   }
 }

@@ -75,6 +75,24 @@ test("the table view edits cells, reviews them and applies them as one change", 
 
   await undo(page);
   await expect.poll(async () => (await doc(page, CUSTOMER)).description).not.toBe("A buyer we bill monthly.");
+  // The open table follows the model: the undone value is gone from it without Read again.
+  await expect(cell).not.toHaveText("A buyer we bill monthly.");
+});
+
+test("the Domain model's ... menu and Ctrl+K reach the whole model's Export rows, Import rows and Find and replace", async ({ page }) => {
+  await openEditor(page);
+  await explorer(page).getByTestId("explorer-header-menu").click();
+  await page.getByRole("menuitem", { name: "Export rows…" }).click();
+  const exporting = page.getByRole("dialog", { name: "Export rows" });
+  await expect(exporting.getByLabel("Kind")).toHaveValue("entity");
+  await page.keyboard.press("Escape");
+  await expect(exporting).toBeHidden();
+
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("Find and replace");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("find-replace")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Find and replace" })).toContainText("In the whole model.");
 });
 
 test("find and replace shows each change and applies them as one change; ids stay", async ({ page }) => {

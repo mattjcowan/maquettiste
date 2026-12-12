@@ -35,7 +35,7 @@ export function useUndoRedo() {
   const run = useCallback(
     async (direction: "undo" | "redo") => {
       const result = direction === "undo" ? await undo.undo() : await undo.redo();
-      if (result.ok) store.getState().notify(`${direction === "undo" ? "Undid" : "Redid"}: ${result.label}`);
+      if (result.ok) store.getState().notify(result.message ?? `${direction === "undo" ? "Undid" : "Redid"}: ${result.label}`);
       else store.getState().notify(result.reason, "error");
     },
     [undo, store],

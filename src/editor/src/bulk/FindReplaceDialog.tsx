@@ -2,6 +2,7 @@
 // the rows of the chosen kinds (and their lists) in pages, finds the text in the chosen text columns, shows every change (element,
 // column, before and after) with the rows import's dry run, and applies them as one batch and one undo step. Ids and references
 // are never changed: references between elements are ids, so renaming never breaks them.
+import { domainsUnder } from "./table";
 import { useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useIndex } from "@/api/queries";
@@ -25,12 +26,7 @@ const kindLabel = (kind: string) => (kind.startsWith("custom:") ? kind.slice(7) 
 /** Changes listed in the dialog; the rest are counted. */
 const SHOWN = 500;
 
-/** The domain and every domain under it. */
-export function domainsUnder(rows: readonly Pick<ElementSummary, "id" | "kind" | "package">[], domain: string): string[] {
-  const out = [domain];
-  for (let i = 0; i < out.length; i++) for (const r of rows) if (r.kind === "package" && r.package === out[i] && !out.includes(r.id)) out.push(r.id);
-  return out;
-}
+export { domainsUnder } from "./table";
 
 interface Found {
   sets: RowSetJson[];
