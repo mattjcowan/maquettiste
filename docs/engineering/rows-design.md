@@ -1,6 +1,6 @@
 # Rows: export the model as rows, edit them anywhere, import them back
 
-Status: built (2026-12-11). Owner approved the direction ("steps 1 and 2 together"). Section 9 records what the build decided
+Status: built (2026-12-11), released in 0.31.0. Owner approved the direction ("steps 1 and 2 together"). Section 9 records what the build decided
 beyond this design.
 
 ## 1. Why

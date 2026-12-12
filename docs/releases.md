@@ -5,7 +5,7 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
-## 0.31.0 (not released yet)
+## 0.31.0 (2026-12-12)
 
 - **Bulk changes as rows.** Take the elements of one kind, or the items of one list inside them (an entity's attributes, an
   enum's members, a table's columns), out of the model as rows; edit them in a spreadsheet, a script or another tool; and
