@@ -156,22 +156,35 @@ public sealed class ActorRuleTests
         Assert.All(hits, d => Assert.Contains("through its members or through the actors it is a member of", d.Message, StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task Removing_a_membership_rechecks_the_actor_it_named()
+    [Theory]
+    [InlineData("save-without-membership")]
+    [InlineData("delete-refuse")]
+    [InlineData("delete-remove-references")]
+    public async Task Changing_a_member_rechecks_the_actor_it_named(string change)
     {
+        // Auditor (a role) has one person naming it. Removing the membership, or deleting the person (the only member, or one that names Auditor
+        // rather than the other way round), leaves Auditor without members, so its MQ9106 takes today's message.
+        var person = change == "delete-refuse" ? ActorKit.Pat : ActorKit.Clerk;
         var (h, store) = await ActorKit.OpenAsync(harness =>
         {
             harness.Write("model/actors/auditor.json", ActorKit.Actor(ActorKit.Auditor, "Auditor", "role"));
-            harness.Write("model/actors/clerk.json", ActorKit.Actor(ActorKit.Clerk, "Clerk", "person", ActorKit.Auditor));
+            harness.Write(change == "delete-refuse" ? "model/actors/pat.json" : "model/actors/clerk.json", ActorKit.Actor(person, change == "delete-refuse" ? "Pat" : "Clerk", "person", ActorKit.Auditor));
         });
         using var _ = h;
         await using var __ = store;
-        Assert.DoesNotContain(await ActorKit.ValidateAsync(h, store.Current!), d => d.Rule == "MQ9106");
+        var before = await ActorKit.ValidateAsync(h, store.Current!);
+        if (change == "delete-refuse")
+            Assert.Contains("through its members", Assert.Single(before, d => d.Rule == "MQ9106" && d.ElementId == ActorKit.Auditor).Message, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain(before, d => d.Rule == "MQ9106");
 
-        var result = await ActorKit.SaveActorAsync(store, ActorKit.Clerk, ActorKit.Actor(ActorKit.Clerk, "Clerk", "person"));
+        var result = change == "save-without-membership"
+            ? await ActorKit.SaveActorAsync(store, ActorKit.Clerk, ActorKit.Actor(ActorKit.Clerk, "Clerk", "person"))
+            : await store.DeleteAsync(person, store.Current!.GetDocument(person)!.Hash,
+                change == "delete-refuse" ? DeleteResolution.Refuse : DeleteResolution.RemoveReferences, ChangeSource.Editor, ActorKit.Ct);
 
         Assert.Equal(SaveOutcome.Saved, result.Outcome);
-        Assert.Equal(TodaysMq9106, Assert.Single(result.Diagnostics, d => d.Rule == "MQ9106").Message);
+        Assert.Equal(TodaysMq9106, Assert.Single(result.Diagnostics, d => d.Rule == "MQ9106" && d.ElementId == ActorKit.Auditor).Message);
     }
 
     [Fact]
@@ -195,46 +208,6 @@ public sealed class ActorRuleTests
         Assert.Equal([ActorKit.Auto, bot], hits.Select(d => d.ElementId));
         Assert.Equal("Actor 'Automatic' is the Automatic actor, as is 'Bot'; a project has at most one. Change the type of all but one, for example to external-system.",
             hits[0].Message);
-    }
-
-    [Fact]
-    public async Task Deleting_a_member_rechecks_the_actor_it_was_a_member_of()
-    {
-        // Pat names Auditor, not the other way round: deleting Pat leaves Auditor without members, so its MQ9106 takes today's message.
-        var (h, store) = await ActorKit.OpenAsync(harness =>
-        {
-            harness.Write("model/actors/auditor.json", ActorKit.Actor(ActorKit.Auditor, "Auditor", "role"));
-            harness.Write("model/actors/pat.json", ActorKit.Actor(ActorKit.Pat, "Pat", "person", ActorKit.Auditor));
-        });
-        using var _ = h;
-        await using var __ = store;
-        Assert.Contains("through its members", Assert.Single(await ActorKit.ValidateAsync(h, store.Current!), d => d.Rule == "MQ9106" && d.ElementId == ActorKit.Auditor).Message,
-            StringComparison.Ordinal);
-
-        var deleted = await store.DeleteAsync(ActorKit.Pat, store.Current!.GetDocument(ActorKit.Pat)!.Hash, DeleteResolution.Refuse, ChangeSource.Editor, ActorKit.Ct);
-
-        Assert.Equal(SaveOutcome.Saved, deleted.Outcome);
-        Assert.Equal(TodaysMq9106, Assert.Single(deleted.Diagnostics, d => d.Rule == "MQ9106" && d.ElementId == ActorKit.Auditor).Message);
-    }
-
-    [Fact]
-    public async Task Deleting_the_only_used_member_rechecks_its_holder()
-    {
-        // Clerk, whom submit names, is the only member of Auditor: deleting Clerk leaves Auditor unused.
-        var (h, store) = await ActorKit.OpenAsync(harness =>
-        {
-            harness.Write("model/actors/auditor.json", ActorKit.Actor(ActorKit.Auditor, "Auditor", "role"));
-            harness.Write("model/actors/clerk.json", ActorKit.Actor(ActorKit.Clerk, "Clerk", "person", ActorKit.Auditor));
-        });
-        using var _ = h;
-        await using var __ = store;
-        Assert.DoesNotContain(await ActorKit.ValidateAsync(h, store.Current!), d => d.Rule == "MQ9106");
-
-        var deleted = await store.DeleteAsync(ActorKit.Clerk, store.Current!.GetDocument(ActorKit.Clerk)!.Hash, DeleteResolution.RemoveReferences, ChangeSource.Editor,
-            ActorKit.Ct);
-
-        Assert.Equal(SaveOutcome.Saved, deleted.Outcome);
-        Assert.Equal(TodaysMq9106, Assert.Single(deleted.Diagnostics, d => d.Rule == "MQ9106" && d.ElementId == ActorKit.Auditor).Message);
     }
 
     [Fact]

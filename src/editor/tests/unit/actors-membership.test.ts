@@ -6,7 +6,7 @@ import { directMembers, memberCount, memberOfChoices, memberOfText, systemActorP
 import { ACTOR_TYPES, ACTOR_TYPE_LABELS, ACTOR_TYPE_OPTION_LABELS } from "@/model/labels";
 import { buildActor } from "@/explorer/processCreate";
 import { actorSecondary, buildForest, childKeys, isExpandable, nodeOf, pathOf, placeIn, type Forest } from "@/explorer/tree";
-import { deriveQuickFix, hasQuickFix } from "@/problems/quickFix";
+import { deriveQuickFix } from "@/problems/quickFix";
 import { lastStepLines, type Names } from "@/editors/process/simulation/model";
 
 const actor = (id: string, name: string, actorType: ActorRow["actorType"], memberOf?: string[]): ActorRow => ({
@@ -142,12 +142,6 @@ describe("quick fixes for the membership rules", () => {
     column: null,
   });
   const doc = { kind: "actor", id: "P1", name: "Ann", type: "person", memberOf: ["P1", "R1"] };
-
-  it("has them as editor fixes", () => {
-    expect(hasQuickFix("MQ9601", null)).toBe(true);
-    expect(hasQuickFix("MQ9605", null)).toBe(true);
-    expect(hasQuickFix("MQ9602", null)).toBe(false);
-  });
 
   it("MQ9601 removes the entry the finding names", () => {
     const fix = deriveQuickFix(diag("MQ9601", "/memberOf/0"), null, () => doc as never);

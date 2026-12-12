@@ -180,12 +180,10 @@ test("the row editor shows a row in full and saves it as one undo step", async (
   await editor.getByRole("button", { name: "Next row, saving this one" }).click();
   await expect(page.getByTestId("row-editor-title")).toHaveText("Row 2 of 2 · 2cv");
   await expect(rows.locator('[data-cell="0:1"]')).toHaveText("C3 Aircross");
-});
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await expect(editor).toBeHidden();
 
-test("every field has a display name and a description, shown in the grid and the row editor", async ({ page }) => {
-  await openEditor(page);
-  await seedModel(page);
-  await openType(page, "Car Models");
+  // Every field has a display name and a description, shown in the grid and the row editor.
   await page.getByRole("tab", { name: "Fields" }).click();
   const fields = page.getByTestId("reference-fields");
   await expect(fields.getByLabel("Display name of code")).toHaveValue("Model code");
@@ -204,7 +202,6 @@ test("every field has a display name and a description, shown in the grid and th
   await expect.poll(async () => ((await element(page, CAR)).label as { displayName?: string }).displayName).toBe("Model name");
 
   await page.getByRole("tab", { name: "Rows" }).click();
-  const rows = page.getByTestId("rows-grid");
   await expect(rows.getByRole("columnheader", { name: "Model name" })).toHaveAttribute("title", "Model name (label), required\nWhat the dealer calls it.");
   await rows.locator('[data-cell="0:0"]').click();
   await page.keyboard.press("Shift+Enter");
@@ -428,17 +425,6 @@ test("names are identifiers in any case, and Stored as uses the Storage tab's wo
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("reference-type-title")).toHaveText("car_models");
-});
-
-test("one locale: the Rows tab says how to translate and opens Settings › Locales", async ({ page }) => {
-  await openEditor(page);
-  await seedModel(page);
-  await openType(page, "Car Models");
-  await page.getByRole("tab", { name: "Rows" }).click();
-  await expect(page.getByTestId("rows-locale-hint")).toHaveText("Declare a second locale under Settings › Locales to translate labels and descriptions.");
-  await expect(page.getByTestId("field-translations")).toHaveCount(0);
-  await page.getByTestId("rows-open-locales").click();
-  await expect(page).toHaveURL(/\/settings\/locales/);
 });
 
 test("several locales: the type's texts translate on General, its fields' on Fields", async ({ page }) => {

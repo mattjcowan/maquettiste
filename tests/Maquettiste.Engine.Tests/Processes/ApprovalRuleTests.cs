@@ -318,27 +318,6 @@ public sealed class ApprovalRuleTests
     }
 
     [Fact]
-    public async Task A_named_trigger_point_on_reject_is_checked_again_when_a_lifecycle_gains_or_loses_its_approval()
-    {
-        static void Named(LoaderHarness h) => h.Write("model/trigger-points/note-rejections.json", $$"""
-            {"kind":"trigger-point","id":"01JTGP00000000000000000062","name":"NoteRejections","type":"check","timing":"before","verbs":["reject"],
-             "subjects":[{"entity":"{{Order}}"}]}
-            """);
-        // Validating what a save of the lifecycle changed reaches the named point, which names neither the lifecycle nor its gate: its MQ8107
-        // shows without an approval and goes with the first one.
-        static async Task<bool> FlaggedAsync(Action<JsonObject>? gate)
-        {
-            var (h, store) = await OpenAsync(gate, Named);
-            using var _ = h;
-            await using var __ = store;
-            return (await store.ValidateAsync(new ValidationScope([P]), Ct)).Diagnostics.Any(d => d.Rule == "MQ8107");
-        }
-
-        Assert.True(await FlaggedAsync(null));
-        Assert.False(await FlaggedAsync(AsApproval(Stages(Signature(Managers, "Managers", $$""" "signers":["{{Manager}}"] """)))));
-    }
-
-    [Fact]
     public async Task An_actor_named_only_by_a_signature_counts_as_used()
     {
         var found = await ValidateAsync(AsApproval(Stages(Signature(Managers, "Managers", $$""" "signers":["{{Manager}}","{{Auditor}}"] """))));
@@ -393,6 +372,19 @@ public sealed class ApprovalRuleTests
         Assert.Contains(await ValidateAsync(null, Named), d => d.Rule == "MQ8107" && d.Message.StartsWith("Trigger point 'NoteRejections'", StringComparison.Ordinal));
         Assert.DoesNotContain(await ValidateAsync(AsApproval(Stages(Signature(Managers, "Managers", $$""" "signers":["{{Manager}}"] """))), Named),
             d => d.Rule == "MQ8107");
+
+        // Validating what a save of the lifecycle changed reaches the named point, which names neither the lifecycle nor its gate: its MQ8107
+        // shows without an approval and goes with the first one.
+        static async Task<bool> FlaggedAsync(Action<JsonObject>? gate, Action<LoaderHarness> named)
+        {
+            var (h, store) = await OpenAsync(gate, named);
+            using var _ = h;
+            await using var __ = store;
+            return (await store.ValidateAsync(new ValidationScope([P]), Ct)).Diagnostics.Any(d => d.Rule == "MQ8107");
+        }
+
+        Assert.True(await FlaggedAsync(null, Named));
+        Assert.False(await FlaggedAsync(AsApproval(Stages(Signature(Managers, "Managers", $$""" "signers":["{{Manager}}"] """))), Named));
     }
 
     // ---- MQ9305 ----

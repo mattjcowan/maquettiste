@@ -9,7 +9,7 @@ import { packs } from "@/mocks/model/seed";
 import type { SeedFile } from "@/mocks/model/store";
 import { GAP_WORDS, storageLists } from "@/editors/storage/RelationStorageRun";
 import { coveredTargets } from "@/editors/storage/relationStorage";
-import { deriveQuickFix, extraQuickFixes, hasQuickFix } from "@/problems/quickFix";
+import { deriveQuickFix, extraQuickFixes } from "@/problems/quickFix";
 import { copyTextOf, keptCodeOf, mappingKeyFix } from "@/problems/storageFix";
 import type { Diagnostic, ModelJson } from "@/api/types";
 
@@ -74,9 +74,6 @@ describe("the lists and gaps", () => {
 describe("the quick fixes", () => {
   const relation = { kind: "relation", id: "REL", name: "Notes", ends: [{ id: "E1" }, { id: "E2" }] } as unknown as ModelJson;
   const mapping = (extra: Json) => ({ kind: "mapping", id: "MAP", relation: "REL", database: "DB", ...extra }) as unknown as ModelJson;
-  it("offers every rule a fix", () => {
-    for (const rule of ["MQ4009", "MQ4115", "MQ4118", "MQ4119", "MQ4120"]) expect(hasQuickFix(rule, null)).toBe(true);
-  });
   it("MQ4115: Not in this database, then Open the Storage tab", () => {
     const d = diag("MQ4115", "Relation 'Notes' has an end with several types, so database 'main' stores nothing for it.", "E1", "/ends/0");
     expect(deriveQuickFix(d, null, () => relation)).toEqual({

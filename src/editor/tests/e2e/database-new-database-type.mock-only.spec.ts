@@ -82,18 +82,16 @@ test("New database type… creates an enum, its Definition edits labels and kind
   await expect(page.getByTestId("delete-plan-dialog")).toHaveCount(0);
   await expect.poll(() => typeDoc(page, "payment_method")).toBeNull();
   await expect(page.getByTestId("database-database-type-payment_method")).toHaveCount(0);
-});
 
-test("a domain type's editor shows its base type and check, and the Dialects tab adds a definition", async ({ page }) => {
-  await openEditor(page);
-  await workspace(page, "Databases");
-  const tree = page.getByRole("complementary", { name: "Explorer" }).getByTestId("explorer-tree");
+  // A domain type's editor shows its base type and check, and the Dialects tab adds a definition.
+  const tree = side.getByTestId("explorer-tree");
   const chevron = (row: import("@playwright/test").Locator) => row.locator("span[aria-hidden]").first();
   const main = tree.getByTestId("explorer-folder-main");
   if ((await main.getAttribute("aria-expanded")) !== "true") await chevron(main).click();
   const billing = tree.getByTestId("explorer-folder-billing");
   if ((await billing.getAttribute("aria-expanded")) !== "true") await chevron(billing).click();
-  await chevron(tree.getByTestId("explorer-folder-Types")).click();
+  const types = tree.getByTestId("explorer-folder-Types");
+  if ((await types.getAttribute("aria-expanded")) !== "true") await chevron(types).click();
   await tree.getByTestId("explorer-row-email_address").dblclick();
   await expect(editor(page)).toHaveAttribute("data-kind", "database-type");
   await editor(page).getByRole("tab", { name: "Definition" }).click();

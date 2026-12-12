@@ -12,6 +12,9 @@ test("open, select Invoice, rename, problems, DDL, plan and apply", async ({ pag
   const inspector = page.getByRole("region", { name: "Inspector: Invoice" });
   await expect(inspector.getByRole("heading", { name: "Invoice", level: 2 })).toBeVisible();
   await expect(page).toHaveURL(/[?&]sel=/);
+  // A double-click on the card opens its editor.
+  await card(page, "Invoice").dblclick();
+  await expect(page.getByTestId("editor-save-status")).toBeVisible();
   // The inspector lists Invoice's attributes read-only; its grid is edited in the entity editor.
   await inspector.getByRole("tab", { name: "Attributes" }).click();
   await inspector.getByRole("button", { name: "Open editor" }).click();
@@ -26,6 +29,9 @@ test("open, select Invoice, rename, problems, DDL, plan and apply", async ({ pag
   await expect(card(page, "Invoice").getByText("invoiceNumber")).toBeVisible();
   await expect(page.getByTestId("save-status")).toHaveText("Saved");
   await expect(page.getByRole("tab", { name: /Problems/ })).toContainText("0");
+  // Ctrl+S saves at once and says so.
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("All changes saved")).toBeVisible();
 
   // An invalid rename (a duplicate name) is refused with 422 and shows up in Problems.
   await nameCells.nth(1).dblclick();

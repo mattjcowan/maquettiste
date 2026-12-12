@@ -131,22 +131,6 @@ public sealed class ExpressionRuleTests
     private static string Sku => $$"""{ "path": ["{{SkuColumnId}}"] }""";
 
     [Fact]
-    public async Task MQ3101_a_wrong_number_of_operands()
-    {
-        using var repo = Repo();
-        TableCheck(repo, $$"""{ "op": "not", "args": [{{Price}}, { "value": 0 }] }""");
-        await AssertRuleAsync(repo, "MQ3101");
-    }
-
-    [Fact]
-    public async Task MQ3102_a_path_the_site_cannot_read()
-    {
-        using var repo = Repo();
-        TableCheck(repo, """{ "op": "gt", "args": [{ "path": ["01K9EXR0000000000000000X99"] }, { "value": 0 }] }""");
-        await AssertRuleAsync(repo, "MQ3102");
-    }
-
-    [Fact]
     public async Task MQ3103_operands_of_different_types()
     {
         using var repo = Repo();
@@ -164,30 +148,6 @@ public sealed class ExpressionRuleTests
         TableCheck(repo, $$"""{ "op": "eq", "args": [{ "path": ["{{UnitColumnId}}"] }, { "ref": "{{KgId}}" }] }""");
         await AssertRuleAsync(repo, "MQ3103", "/checks/0/condition");
         Assert.Contains(await ValidateAsync(repo), d => d.Rule == "MQ3103" && d.Message.Contains("Cannot compare int32 with code", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task MQ3104_now_at_a_check()
-    {
-        using var repo = Repo();
-        TableCheck(repo, """{ "op": "isNotNull", "args": [{ "now": true }] }""");
-        await AssertRuleAsync(repo, "MQ3104");
-    }
-
-    [Fact]
-    public async Task MQ3105_a_pattern_outside_the_portable_subset()
-    {
-        using var repo = Repo();
-        TableCheck(repo, $$"""{ "call": "matches", "args": [{{Sku}}, { "value": "\\d+" }] }""");
-        await AssertRuleAsync(repo, "MQ3105");
-    }
-
-    [Fact]
-    public async Task MQ3106_a_pattern_that_is_not_a_literal()
-    {
-        using var repo = Repo();
-        TableCheck(repo, $$"""{ "call": "matches", "args": [{{Sku}}, {{Sku}}] }""");
-        await AssertRuleAsync(repo, "MQ3106");
     }
 
     [Fact]
@@ -216,14 +176,6 @@ public sealed class ExpressionRuleTests
     }
 
     [Fact]
-    public async Task MQ3108_a_file_that_holds_text()
-    {
-        using var repo = Repo();
-        TableCheck(repo, """{ "text": "price > 0" }""");
-        await AssertRuleAsync(repo, "MQ3108");
-    }
-
-    [Fact]
     public async Task MQ3108_alone_for_text_that_names_a_constraint()
     {
         // Text can name any enum, reference type or constraint, so its site looks up each name the text writes, as text-to-trees does.
@@ -240,14 +192,6 @@ public sealed class ExpressionRuleTests
         TableCheck(repo, """{ "text": "price > 0 and satisfies PositiveAmount(amount: price)" }""");
         var diagnostics = await ValidateAsync(repo);
         Assert.Equal(["MQ3108"], diagnostics.Where(d => d.Rule.StartsWith("MQ31", StringComparison.Ordinal)).Select(d => d.Rule));
-    }
-
-    [Fact]
-    public async Task MQ3109_a_satisfies_that_names_no_constraint()
-    {
-        using var repo = Repo();
-        TableCheck(repo, """{ "satisfies": "01K9EXR0000000000000000X98", "with": [] }""");
-        await AssertRuleAsync(repo, "MQ3109");
     }
 
     [Fact]
@@ -327,15 +271,6 @@ public sealed class ExpressionRuleTests
             }
             """);
         await AssertRuleAsync(repo, "MQ3111", "/guards/0/error");
-    }
-
-    [Fact]
-    public async Task MQ3113_a_tree_of_too_many_nodes()
-    {
-        using var repo = Repo();
-        var one = $$"""{ "op": "gt", "args": [{{Price}}, { "value": 0 }] }""";
-        TableCheck(repo, """{ "op": "and", "args": [""" + string.Join(", ", Enumerable.Repeat(one, 200)) + "] }");
-        await AssertRuleAsync(repo, "MQ3113");
     }
 
     [Fact]

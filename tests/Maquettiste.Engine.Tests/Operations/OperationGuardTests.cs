@@ -199,26 +199,33 @@ public sealed class OperationGuardTests
         Assert.Equal("""{"op":"gt","args":[{"path":["01K9GRD0000000000000000Q02"]},{"value":0}]}""", json["guards"]![0]!["condition"]!["tree"]!.ToJsonString());
     }
 
-    [Fact]
-    public async Task An_error_the_operation_does_not_have_is_MQ3111_once_and_resolves_to_none()
+    [Theory]
+    [InlineData("not-in-operation", "/guards/0/error", 0)]
+    [InlineData("excluded", "/guards/1/error", 1)]
+    [InlineData("none", null, 0)]
+    public async Task A_guard_error_the_operation_does_not_have_or_excludes_is_MQ3111_once_and_resolves_to_none(string kind, string? pointer, int guard)
     {
-        using var repo = RepriceRepo(positiveError: Applied);
+        // "excluded": the guard's error is inherited from the stereotype, but the operation excludes it, so resolution does not link it.
+        // "none": a guard without an error is no finding and resolves with none.
+        using var repo = kind switch
+        {
+            "not-in-operation" => RepriceRepo(positiveError: Applied),
+            "excluded" => RepriceRepo(excludeStale: true),
+            _ => RepriceRepo(positiveError: null),
+        };
         var diagnostics = await ValidateAsync(repo);
-        var found = Assert.Single(diagnostics, d => d.Rule == "MQ3111");
-        Assert.Equal("/guards/0/error", found.JsonPointer);
-        Assert.Null((await ResolveAsync(repo)).Guards[0].Error);
-    }
-
-    [Fact]
-    public async Task An_error_the_operation_excludes_is_MQ3111_and_resolves_to_none()
-    {
-        // The guard's error is inherited from the stereotype, but the operation excludes it, so resolution does not link it.
-        using var repo = RepriceRepo(excludeStale: true);
-        var found = Assert.Single(await ValidateAsync(repo), d => d.Rule == "MQ3111");
-        Assert.Equal("/guards/1/error", found.JsonPointer);
         var reprice = await ResolveAsync(repo);
-        Assert.DoesNotContain(reprice.Errors, e => e.Id == Reprice + "." + Stale);
-        Assert.Null(reprice.Guards[1].Error);
+        if (pointer is null)
+        {
+            Assert.DoesNotContain(diagnostics, d => d.Rule == "MQ3111");
+            Assert.Equal("newPrice > 0", reprice.Guards[0].Condition!.Text);
+        }
+        else
+        {
+            Assert.Equal(pointer, Assert.Single(diagnostics, d => d.Rule == "MQ3111").JsonPointer);
+        }
+        if (kind == "excluded") Assert.DoesNotContain(reprice.Errors, e => e.Id == Reprice + "." + Stale);
+        Assert.Null(reprice.Guards[guard].Error);
     }
 
     [Fact]
@@ -227,16 +234,6 @@ public sealed class OperationGuardTests
         using var repo = RepriceRepo(changedName: "positive");
         var diagnostics = await ValidateAsync(repo);
         Assert.Contains(diagnostics, d => d is { Rule: "MQ3001", JsonPointer: "/guards/1/name" });
-    }
-
-    [Fact]
-    public async Task A_guard_without_an_error_resolves_with_none()
-    {
-        using var repo = RepriceRepo(positiveError: null);
-        Assert.DoesNotContain(await ValidateAsync(repo), d => d.Rule == "MQ3111");
-        var reprice = await ResolveAsync(repo);
-        Assert.Null(reprice.Guards[0].Error);
-        Assert.Equal("newPrice > 0", reprice.Guards[0].Condition!.Text);
     }
 
     private const string Lone = "01K9GRD0000000000000000Q08";

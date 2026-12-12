@@ -79,50 +79,50 @@ test("fields reset or clear, a part kind is chosen one by latest, and only what 
   await expect.poll(async () => (await copyOf(page, INVOICE))?.parts).toEqual([{ end: "01J92P0V1H4D2M1HCK82ASJEWT", onCopy: "none" }]);
   await lines.getByRole("combobox", { name: "lines when copied" }).selectOption("all");
   await expect.poll(async () => (await copyOf(page, INVOICE))?.parts).toBeUndefined();
-});
 
-test("a part chosen by a state of a lifecycle that governs it, and an entity with no parts still has fields and links", async ({ page }) => {
-  await openEditor(page);
-  // Customer owns its invoices here: Invoice is governed by InvoiceLifecycle, and owns its lines.
-  const made = await page.evaluate(
-    async ({ pkg, customer, invoice }) => {
-      const res = await fetch("/api/model/elements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "relation",
-          id: "01K7CPY0000000000000000001",
-          name: "ownsInvoices",
-          package: pkg,
-          relationKind: "composition",
-          ends: [
-            { id: "01K7CPY0000000000000000002", entity: customer, role: "owner", max: 1 },
-            { id: "01K7CPY0000000000000000003", entity: invoice, role: "ownedInvoices" },
-          ],
-        }),
-      });
-      return ((await res.json()) as { outcome: string }).outcome;
-    },
-    { pkg: BILLING, customer: CUSTOMER, invoice: INVOICE },
-  );
-  expect(made).toBe("saved");
-  const tab = await copyTab(page, "Customer");
-  const owned = tab.locator('[data-testid="copy-part-row"][data-name="ownedInvoices"]');
-  await expect(owned).toBeVisible();
-  // The lines of each owned invoice are listed one level down.
-  await expect(tab.getByTestId("copy-part-row")).toHaveCount(2);
-  await owned.getByRole("combobox", { name: "ownedInvoices when copied" }).selectOption("one");
-  const choice = tab.getByTestId("copy-part-choice");
-  await choice.getByRole("combobox", { name: "How ownedInvoices is chosen" }).selectOption("state");
-  await choice.getByRole("combobox", { name: "State for ownedInvoices" }).selectOption({ label: "Paid" });
-  await expect.poll(async () => ((await copyOf(page, CUSTOMER))?.parts as { choose?: { state?: string } }[])?.[0]?.choose?.state).toBeTruthy();
-  await choice.getByRole("combobox", { name: "Latest ownedInvoices by" }).selectOption({ label: "issuedOn" });
-  await expect
-    .poll(async () => ((await copyOf(page, CUSTOMER))?.parts as { choose?: { latestBy?: string } }[])?.[0]?.choose?.latestBy)
-    .toBe("01J92P0V0SNXS6PZ42VDK42HP9");
+  // A part chosen by a state of a lifecycle that governs it, and an entity with no parts still has fields and links.
+  {
+    // Customer owns its invoices here: Invoice is governed by InvoiceLifecycle, and owns its lines.
+    const made = await page.evaluate(
+      async ({ pkg, customer, invoice }) => {
+        const res = await fetch("/api/model/elements", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "relation",
+            id: "01K7CPY0000000000000000001",
+            name: "ownsInvoices",
+            package: pkg,
+            relationKind: "composition",
+            ends: [
+              { id: "01K7CPY0000000000000000002", entity: customer, role: "owner", max: 1 },
+              { id: "01K7CPY0000000000000000003", entity: invoice, role: "ownedInvoices" },
+            ],
+          }),
+        });
+        return ((await res.json()) as { outcome: string }).outcome;
+      },
+      { pkg: BILLING, customer: CUSTOMER, invoice: INVOICE },
+    );
+    expect(made).toBe("saved");
+    const tab = await copyTab(page, "Customer");
+    const owned = tab.locator('[data-testid="copy-part-row"][data-name="ownedInvoices"]');
+    await expect(owned).toBeVisible();
+    // The lines of each owned invoice are listed one level down.
+    await expect(tab.getByTestId("copy-part-row")).toHaveCount(2);
+    await owned.getByRole("combobox", { name: "ownedInvoices when copied" }).selectOption("one");
+    const choice = tab.getByTestId("copy-part-choice");
+    await choice.getByRole("combobox", { name: "How ownedInvoices is chosen" }).selectOption("state");
+    await choice.getByRole("combobox", { name: "State for ownedInvoices" }).selectOption({ label: "Paid" });
+    await expect.poll(async () => ((await copyOf(page, CUSTOMER))?.parts as { choose?: { state?: string } }[])?.[0]?.choose?.state).toBeTruthy();
+    await choice.getByRole("combobox", { name: "Latest ownedInvoices by" }).selectOption({ label: "issuedOn" });
+    await expect
+      .poll(async () => ((await copyOf(page, CUSTOMER))?.parts as { choose?: { latestBy?: string } }[])?.[0]?.choose?.latestBy)
+      .toBe("01J92P0V0SNXS6PZ42VDK42HP9");
 
-  // An entity that owns no parts says so, and still lists its fields.
-  const none = await copyTab(page, "Product");
-  await expect(none.getByTestId("copy-no-parts")).toContainText("owns no parts");
-  await expect(none.getByTestId("copy-field-row")).not.toHaveCount(0);
+    // An entity that owns no parts says so, and still lists its fields.
+    const none = await copyTab(page, "Product");
+    await expect(none.getByTestId("copy-no-parts")).toContainText("owns no parts");
+    await expect(none.getByTestId("copy-field-row")).not.toHaveCount(0);
+  }
 });

@@ -13,7 +13,7 @@ import {
   endSummaryOf,
 } from "@/model/endTypes";
 import { END_LIMIT_TEXTS, addEntry, endChoiceLimits, endChoiceOf, moveEnd, pickOneEntity, removeEntry, type EndForm } from "@/inspector/relationEnds";
-import { deriveQuickFix, endTypesFix, hasQuickFix } from "@/problems/quickFix";
+import { deriveQuickFix, endTypesFix } from "@/problems/quickFix";
 import { entitySeedEnds, relationGridColumns } from "@/workspaces/reference-data/rowsModel";
 import { relationEnds, viewElements } from "@/canvas/model";
 import { relatedOf } from "@/editors/related";
@@ -184,11 +184,6 @@ describe("the quick fixes of MQ3042 and MQ3043", () => {
       label: string;
       json: Json;
     } | null;
-
-  it("offers a fix for both rules", () => {
-    expect(hasQuickFix("MQ3042", null)).toBe(true);
-    expect(hasQuickFix("MQ3043", null)).toBe(true);
-  });
 
   it("MQ3042 writes entity in place of a list of one entity", () => {
     const f = fix("MQ3042", "/ends/1/types", relation([{ entity: "P" }]))!;

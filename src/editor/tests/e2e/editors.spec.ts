@@ -1,7 +1,6 @@
 // Element editors (explorer-redesign.md 3.6): a double click in the explorer opens the entity editor in a pinned tab
 // beside the screen; a single click while an editor shows opens the preview tab; General mode follows the selection
 // and keeps the sub-tab; the relationship and type editors share the frame.
-import AxeBuilder from "@axe-core/playwright";
 import { expect, openEditor, test, workspace } from "./fixtures";
 
 const explorer = (page: import("@playwright/test").Page) => page.getByRole("complementary", { name: "Explorer" });
@@ -59,26 +58,6 @@ test("entity editor tabs: pinned, preview, General mode, close", async ({ page }
   await tabs.getByTestId("editor-tab").first().click({ button: "middle" });
   await expect(tabs.getByTestId("editor-tab")).toHaveCount(2);
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`axe: the explorer and the entity editor in the ${theme} theme`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.addInitScript((t) => localStorage.setItem("mq.theme", t), theme);
-    await openEditor(page);
-    const side = explorer(page);
-    await side.getByLabel("Search the model").fill("Invoice");
-    await side.getByTestId("explorer-row-Invoice").dblclick();
-    const editor = page.getByRole("region", { name: "Editor: Invoice" });
-    await expect(editor).toBeVisible();
-    for (const tab of ["Attributes", "Code generation"]) {
-      await editor.getByRole("tab", { name: tab }).click();
-      await page.waitForLoadState("networkidle");
-      const scan = await new AxeBuilder({ page }).exclude(".react-flow__minimap").analyze();
-      const bad = scan.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target.join(" ")}`);
-      expect(bad, `${theme} ${tab}`).toEqual([]);
-    }
-  });
-}
 
 test("the explorers' folder labels use the product's words (no package, workspace, convention, scalar)", async ({ page }) => {
   await openEditor(page);

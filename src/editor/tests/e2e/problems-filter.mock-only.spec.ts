@@ -32,4 +32,22 @@ test("the severity chips filter the list, the badge follows, the choice is kept,
 
   await page.getByTestId("problems-validate").click();
   await expect.poll(count).toBe(total);
+
+  // A click on a row opens the owning element's editor.
+  const rows = list.locator('[data-testid^="problem-MQ"]');
+  const n = await rows.count();
+  let opened = false;
+  for (let i = 0; i < n && !opened; i++) {
+    const row = rows.nth(i);
+    const owner = ((await row.locator("xpath=ancestor::li[2]").locator("span").first().textContent()) ?? "").replace(/\s*\(not saved\)$/, "").trim();
+    await row.click();
+    if ((await page.getByTestId("element-editor").count()) === 0) continue;
+    opened = true;
+    // The editor opened is the owning element's, not just any editor; a click opens a preview tab, so walking findings piles up no tabs.
+    const title = (await page.getByTestId("element-editor").getByTestId("editor-title").textContent()) ?? "";
+    expect(owner, `owner "${owner}" vs editor "${title}"`).toContain(title.trim());
+    const tabs = page.getByTestId("editor-tab-name").filter({ hasText: title.trim() });
+    await expect(tabs.first()).toBeVisible();
+  }
+  expect(opened).toBe(true);
 });

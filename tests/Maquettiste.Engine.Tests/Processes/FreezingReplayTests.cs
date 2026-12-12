@@ -423,31 +423,18 @@ public sealed class FreezingReplayTests
         Assert.Equal(("MQ9309", DiagnosticSeverity.Warning, "/steps/1/expect"), (warning.Rule, warning.Severity, warning.JsonPointer));
         Assert.Contains("after step 1 (event 'release') froze it", warning.Message, StringComparison.Ordinal);
         Assert.Contains("\"warnings\":[{\"rule\":\"MQ9309\"", JsonSerializer.Serialize(verified, EngineJson.Options), StringComparison.Ordinal);
-    }
 
-    // A step with no expect doesn't expect frozen either: refused as frozen after a freeze, it is named by MQ9309 on the step itself, in
-    // the replay, in verify's warnings and in validate.
-    [Fact]
-    public async Task A_step_with_no_expect_refused_as_frozen_is_named_by_MQ9309()
-    {
-        var (h, store) = await OpenAsync();
-        using var _ = h;
-        await using var __ = store;
-        var recorded = await store.RecordScenarioAsync(Items, new RecordScenarioRequest
-        {
-            Name = "freezing", Objects = Objects(), Subject = Box, Participants = People(), Steps = [Event(Release), Event(Edit)],
-        }, false, ChangeSource.Editor, Ct);
-        var id = recorded.Value!.Id;
-        var scenario = store.Current!.Get<Scenario>(id)!;
+        // A step with no expect doesn't expect frozen either: refused as frozen after a freeze, it is named by MQ9309 on the step itself, in
+        // the replay, in verify's warnings and in validate.
         var bare = scenario with { Steps = [scenario.Steps[0], scenario.Steps[1] with { Expect = null }] };
         var (bareH, bareStore) = await OpenAsync(scenario: JsonSerializer.Serialize(bare, EngineJson.Options));
-        using var ___ = bareH;
-        await using var ____ = bareStore;
-        var result = (await bareStore.VerifyScenariosAsync(Items, [id], Ct)).Value!.Results.Single();
-        Assert.True(result.Passed, result.Failure?.Message);
-        var warning = Assert.Single(result.Warnings!);
-        Assert.Equal(("MQ9309", "/steps/1"), (warning.Rule, warning.JsonPointer));
-        Assert.StartsWith("Step 2: event 'edit' was refused as frozen after step 1 (event 'release') froze it;", warning.Message, StringComparison.Ordinal);
+        using var _____ = bareH;
+        await using var ______ = bareStore;
+        var bareResult = (await bareStore.VerifyScenariosAsync(Items, [id], Ct)).Value!.Results.Single();
+        Assert.True(bareResult.Passed, bareResult.Failure?.Message);
+        var bareWarning = Assert.Single(bareResult.Warnings!);
+        Assert.Equal(("MQ9309", "/steps/1"), (bareWarning.Rule, bareWarning.JsonPointer));
+        Assert.StartsWith("Step 2: event 'edit' was refused as frozen after step 1 (event 'release') froze it;", bareWarning.Message, StringComparison.Ordinal);
         Assert.Contains((await bareStore.ValidateAsync(ValidationScope.All, Ct)).Diagnostics, d => d.Rule == "MQ9309");
     }
 

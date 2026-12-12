@@ -22,6 +22,23 @@ test("rename the project, upload an icon and pick the primary colors", async ({ 
   const save = page.getByTestId("save-general");
   await expect(save).toBeDisabled();
 
+  // The browser tab names the project and follows the name as it is typed, as the top bar does.
+  await expect(page).toHaveTitle("billing — Maquettiste");
+  await settings.getByLabel("Project name").fill("Partner app");
+  await expect(page).toHaveTitle("Partner app — Maquettiste");
+  await settings.getByLabel("Project name").fill("billing");
+
+  // General keeps the project's own properties for every pack.
+  await expect(settings.getByTestId("general-no-properties")).toBeVisible();
+  await settings.getByTestId("general-add-property").click();
+  await settings.getByLabel("Key of property 1").fill("base.namespace");
+  await expect(settings.getByText("A key is letters, digits and _")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await settings.getByLabel("Key of property 1").fill("baseNamespace");
+  await settings.getByLabel("Value of property baseNamespace").fill("Acme.Billing");
+  await settings.getByTestId("general-add-property").click();
+  await settings.getByLabel("Key of property 2").fill("companyName");
+  await settings.getByLabel("Value of property companyName").fill("Acme");
   // The name: the top bar follows as it is typed.
   await settings.getByLabel("Project name").fill("Partner app");
   await expect(page.getByTestId("project-name")).toHaveText("Partner app");
@@ -48,6 +65,20 @@ test("rename the project, upload an icon and pick the primary colors", async ({ 
   await expect(page.getByTestId("notice")).toContainText("General settings saved.");
   await expect(save).toBeDisabled();
 
+  // The properties were saved with it. Shown again, in key order; removing one is a change to save.
+  // (The mock keeps its model in memory, so the form is left and opened again rather than the page reloaded.)
+  const stored = () => page.evaluate(async () => ((await (await fetch("/api/project/settings")).json()) as { json: { properties?: unknown } }).json.properties);
+  expect(await stored()).toEqual({ baseNamespace: "Acme.Billing", companyName: "Acme" });
+  await settings.getByRole("tab", { name: "Tags" }).click();
+  await settings.getByRole("tab", { name: "General" }).click();
+  await expect(page.getByTestId("general-properties").getByRole("row")).toHaveCount(3);
+  await expect(page.getByLabel("Key of property 1")).toHaveValue("baseNamespace");
+  await page.getByRole("button", { name: "Remove the property companyName" }).click();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(await stored()).toEqual({ baseNamespace: "Acme.Billing" });
+
   // Saved: the top bar and the tab read the stored icon, the tokens keep the colors in each theme.
   await expect(page.getByTestId("project-name")).toHaveText("Partner app");
   await expect(page.getByTestId("logo")).toHaveAttribute("src", /^\/api\/project\/branding\/icon\?v=[0-9a-f]{12}$/);
@@ -72,62 +103,4 @@ test("rename the project, upload an icon and pick the primary colors", async ({ 
   await expect(page.getByTestId("logo")).toHaveText("M");
   await expect.poll(() => accent(page)).toBe(builtIn);
   await expect.poll(() => favicon(page)).toMatch(/^data:image\/svg\+xml,/);
-});
-
-test("the top bar names the release and the workspace, and the mark links home", async ({ page }) => {
-  await openEditor(page);
-  // The mock project is MAQUETTISTE_WORKSPACE=billing on branch main; the tooltip carries the detail.
-  const line = page.getByTestId("product-line");
-  await expect(line).toHaveText("v0.5.3 · billing · main (0)");
-  await expect(line).toHaveAttribute("title", /Build 0\.5\.3-mock\nEngine contract 1\.0\.0, model format 1\nWorkspace billing\nBranch main/);
-  const health = await page.evaluate(async () => (await fetch("/api/health")).json());
-  expect(health).toMatchObject({ productVersion: "0.5.3", build: "0.5.3-mock", engineVersion: "1.0.0" });
-
-  // The mark is a link home, reached and followed from the keyboard.
-  await page.getByTestId("rail-settings").click();
-  await expect(page).toHaveURL(/\/settings/);
-  const home = page.getByRole("link", { name: "Home" });
-  await expect(home).toHaveAttribute("title", "Home");
-  await home.focus();
-  await expect(home).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/(entities.*)?$/);
-  await expect(page.locator("#diagram-picker")).toBeVisible();
-});
-
-test("the browser tab names the project, and General keeps the project's own properties for every pack", async ({ page }) => {
-  await openEditor(page);
-  await expect(page).toHaveTitle("billing — Maquettiste");
-  await page.getByTestId("rail-settings").click();
-  const settings = page.getByTestId("settings-workspace");
-  // The tab title follows the name as it is typed, as the top bar does.
-  await settings.getByLabel("Project name").fill("Partner app");
-  await expect(page).toHaveTitle("Partner app — Maquettiste");
-  await settings.getByLabel("Project name").fill("billing");
-
-  const save = page.getByTestId("save-general");
-  await expect(settings.getByTestId("general-no-properties")).toBeVisible();
-  await settings.getByTestId("general-add-property").click();
-  await settings.getByLabel("Key of property 1").fill("base.namespace");
-  await expect(settings.getByText("A key is letters, digits and _")).toBeVisible();
-  await expect(save).toBeDisabled();
-  await settings.getByLabel("Key of property 1").fill("baseNamespace");
-  await settings.getByLabel("Value of property baseNamespace").fill("Acme.Billing");
-  await settings.getByTestId("general-add-property").click();
-  await settings.getByLabel("Key of property 2").fill("companyName");
-  await settings.getByLabel("Value of property companyName").fill("Acme");
-  await save.click();
-  await expect(page.getByTestId("notice")).toContainText("General settings saved.");
-
-  const stored = await page.evaluate(async () => ((await (await fetch("/api/project/settings")).json()) as { json: { properties?: unknown } }).json.properties);
-  expect(stored).toEqual({ baseNamespace: "Acme.Billing", companyName: "Acme" });
-  // Shown again, in key order; removing one is a change to save.
-  // (The mock keeps its model in memory, so the form is left and opened again rather than the page reloaded.)
-  await settings.getByRole("tab", { name: "Tags" }).click();
-  await settings.getByRole("tab", { name: "General" }).click();
-  const rows = page.getByTestId("general-properties").getByRole("row");
-  await expect(rows).toHaveCount(3);
-  await expect(page.getByLabel("Key of property 1")).toHaveValue("baseNamespace");
-  await page.getByRole("button", { name: "Remove the property companyName" }).click();
-  await expect(save).toBeEnabled();
 });

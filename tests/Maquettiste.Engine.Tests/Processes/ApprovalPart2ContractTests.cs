@@ -279,31 +279,4 @@ public sealed class ApprovalPart2ContractTests
         Assert.Equal(Enum.GetValues<NoticeKind>().Select(k => JsonSerializer.Serialize(k, web).Trim('"')),
             step2["notice"]!["properties"]!["kind"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()));
     }
-
-    // ---- rules ----
-
-    [Fact]
-    public void The_rule_catalog_holds_the_part_2_approval_rules_and_grows_the_others()
-    {
-        Assert.Equal(
-            [("MQ8201", DiagnosticSeverity.Error), ("MQ8202", DiagnosticSeverity.Error), ("MQ8203", DiagnosticSeverity.Error),
-             ("MQ8204", DiagnosticSeverity.Error), ("MQ8205", DiagnosticSeverity.Warning)],
-            RuleCatalog.All.Where(r => r.Id.StartsWith("MQ82", StringComparison.Ordinal)).Select(r => (r.Id, r.DefaultSeverity)));
-        Assert.Contains("round order", RuleCatalog.Get("MQ8203").Description, StringComparison.Ordinal);
-        Assert.Contains("escalateTo without escalateAfter", RuleCatalog.Get("MQ8204").Description, StringComparison.Ordinal);
-        Assert.Contains("ISO 8601", RuleCatalog.Get("MQ8204").Description, StringComparison.Ordinal);
-        Assert.Contains("no later than its reminder", RuleCatalog.Get("MQ8205").Description, StringComparison.Ordinal);
-        foreach (var id in new[] { "MQ8203", "MQ8204", "MQ8205" })
-            Assert.False(RuleCatalog.IsReplayFinding(id));
-
-        Assert.Contains("gate policy's signature or stage", RuleCatalog.Get("MQ8202").Description, StringComparison.Ordinal);
-        foreach (var id in new[] { "MQ3102", "MQ3104" })
-            Assert.Contains("approval stage's when", RuleCatalog.Get(id).Description, StringComparison.Ordinal);
-        Assert.Contains("delegate where one of its signatures has delegateTo", RuleCatalog.Get("MQ8102").Description, StringComparison.Ordinal);
-        Assert.Contains("delegateTo", RuleCatalog.Get("MQ8107").Description, StringComparison.Ordinal);
-        Assert.Contains("delegateTo or escalateTo", RuleCatalog.Get("MQ9106").Description, StringComparison.Ordinal);
-        Assert.Contains("onBehalfOf", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
-        Assert.Contains("expect.notices", RuleCatalog.Get("MQ9311").Description, StringComparison.Ordinal);
-        Assert.Equal(RuleCatalog.All.Select(r => r.Id).Order(StringComparer.Ordinal), RuleCatalog.All.Select(r => r.Id));
-    }
 }

@@ -12,6 +12,8 @@ test("the rail shows one explorer at a time, under a header with its totals", as
   expect(names).toEqual(["Domain model", "Processes", "Reference data", "Databases", "Diagrams", "Generate", "Settings", "Account"]);
 
   const side = explorer(page);
+  const title = page.getByTestId("inspector-title");
+  await expect(title).toHaveText("Select an element in Domain model");
   await expect(side.getByRole("heading", { name: "Domain model" })).toBeVisible();
   await expect(side.getByTestId("explorer-totals")).toContainText("domain");
   await expect(side.getByRole("tree")).toHaveCount(1);
@@ -25,7 +27,11 @@ test("the rail shows one explorer at a time, under a header with its totals", as
   await side.getByLabel("Search the model").fill("Invoice");
   await side.getByTestId("explorer-row-Invoice").click();
   await expect(page.getByRole("region", { name: "Inspector: Invoice" })).toBeVisible();
+  await expect(title).toHaveText("Invoice");
   await side.getByLabel("Search the model").fill("");
+  // Another explorer has its own (empty) selection.
+  await workspace(page, "Diagrams");
+  await expect(title).toHaveText("Select an element in Diagrams");
   await workspace(page, "Databases");
   await expect(page.getByTestId("workspace-database")).toBeVisible();
   await expect(side.getByRole("heading", { name: "Databases" })).toBeVisible();
@@ -37,15 +43,36 @@ test("the rail shows one explorer at a time, under a header with its totals", as
   await workspace(page, "Domain model");
   await expect(side.getByTestId("explorer-domain-Billing")).toHaveAttribute("aria-expanded", "true");
   await expect(side.getByTestId("explorer-row-Invoice")).toHaveAttribute("aria-selected", "true");
+  await expect(title).toHaveText("Invoice");
 
-  // Generate lists its packs in the sidebar; Settings keeps the sidebar and opens its screen.
+  // An editor tab shows its element in the inspector.
+  await side.getByLabel("Search the model").fill("Payment");
+  await side.getByTestId("explorer-row-Payment").dblclick();
+  await expect(page.getByRole("region", { name: "Editor: Payment" })).toBeVisible();
+  await expect(title).toHaveText("Payment");
+
+  // Generate lists its packs in the sidebar and shows the open pack; Settings keeps the sidebar and opens its screen.
   await workspace(page, "Generate");
   await expect(side.getByTestId("explorer-generate")).toBeVisible();
   await expect(side.getByRole("tree")).toHaveCount(1);
   await expect(side.getByRole("tree", { name: "Packs" })).toBeVisible();
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Generate");
+  await expect(page.getByTestId("breadcrumbs")).not.toContainText("Domain model");
+  await expect(title).toHaveText("Select a pack in Generate");
+  await side.getByRole("tree", { name: "Packs" }).getByTestId("pack-row-p:sql-ddl").getByText("sql-ddl", { exact: true }).click();
+  await expect(page.getByTestId("pack-editor")).toBeVisible();
+  await expect(title).toHaveText("sql-ddl");
   await workspace(page, "Settings");
   await expect(page.getByTestId("workspace-settings")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail-settings")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("complementary", { name: "Inspector" })).toHaveCount(0);
+  await page.getByTestId("settings-workspace").getByRole("tab", { name: "Conventions" }).click();
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Settings");
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Conventions");
+
+  // Back to the domain model: its selection is still its own.
+  await workspace(page, "Domain model");
+  await expect(title).toHaveText("Payment");
 });
 
 test("keyboard, row menus and a domain's Open", async ({ page }) => {
@@ -90,11 +117,23 @@ test("keyboard, row menus and a domain's Open", async ({ page }) => {
 test("a second explorer pinned beside the first, off by default", async ({ page }) => {
   await openEditor(page);
   const side = explorer(page);
+  const title = page.getByTestId("inspector-title");
   await expect(side.getByRole("tree")).toHaveCount(1);
+  await side.getByLabel("Search the model").fill("Invoice");
+  await side.getByTestId("explorer-row-Invoice").first().click();
+  await expect(title).toHaveText("Invoice");
   await side.getByTestId("explorer-header-menu").click();
   await page.getByRole("menuitem", { name: "Databases" }).click();
   await expect(side.getByRole("tree")).toHaveCount(2);
-  await expect(side.getByRole("tree", { name: "Databases" })).toBeVisible();
+  const pinned = side.getByRole("tree", { name: "Databases" });
+  await expect(pinned).toBeVisible();
+  // The pinned explorer keeps its own selection, and the inspector follows it.
+  await pinned.getByTestId("explorer-folder-main").click();
+  await expect(title).toHaveText("main");
+  await expect(side.getByTestId("explorer-row-Invoice").first()).toHaveAttribute("aria-selected", "true");
+  await side.getByTestId("explorer-row-Invoice").first().click();
+  await expect(title).toHaveText("Invoice");
+  await expect(pinned.getByTestId("explorer-folder-main")).toHaveAttribute("aria-selected", "true");
   await page.reload();
   await expect(side.getByRole("tree")).toHaveCount(2);
   await side.getByTestId("explorer-header-menu").first().click();

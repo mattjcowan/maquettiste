@@ -115,6 +115,11 @@ test("reference data: create a type, add a field, enter rows, import and export 
   // The screen passes an accessibility scan.
   const scan = await new AxeBuilder({ page }).include('[data-testid="reference-data"]').analyze();
   expect(scan.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+
+  // With one locale the Rows tab shows no field translations, and its hint opens Settings › Locales.
+  await expect(page.getByTestId("field-translations")).toHaveCount(0);
+  await page.getByTestId("rows-open-locales").click();
+  await expect(page).toHaveURL(/\/settings\/locales/);
 });
 
 test("reference data: a reference type as an attribute type, with Many and Required", async ({ page }) => {

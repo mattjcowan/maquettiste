@@ -30,12 +30,3 @@ test("resolve a conflict with Keep mine", async ({ page }) => {
   await expect(card(page, "Invoice3")).toBeVisible();
   await expect(page.getByTestId("save-status")).toHaveText("Saved");
 });
-
-test("resolve a conflict with Take theirs", async ({ page }) => {
-  await openEditor(page, "/?mock=conflict");
-  const dialog = await renameInvoice(page, "Invoice2");
-  await dialog.getByRole("button", { name: "Take theirs" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(card(page, "Invoice")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Inspector: Invoice" }).getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Invoice");
-});

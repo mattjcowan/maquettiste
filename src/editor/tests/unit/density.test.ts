@@ -9,13 +9,10 @@ import { ROW_H, TOUCH_ROW_H, rowHeight } from "@/design/density";
 const css = readFileSync(path.resolve(import.meta.dirname, "../../src/design/tokens.css"), "utf8");
 
 describe("density", () => {
-  it("shares the row height between CSS and JavaScript", () => {
+  it("shares the row height between CSS and JavaScript, has no comfortable density and keeps 44 px rows for a coarse pointer only", () => {
     const root = /:root,\s*\[data-theme="light"\]\s*\{([^}]*)\}/.exec(css)![1];
     expect(root).toContain(`--mq-row-h: ${ROW_H}px;`);
     expect(ROW_H).toBe(24);
-  });
-
-  it("has no comfortable density and keeps 44 px rows for a coarse pointer only", () => {
     expect(css).not.toContain("data-density");
     expect(css).toMatch(new RegExp(`@media \\(pointer: coarse\\)\\s*\\{\\s*:root\\s*\\{\\s*--mq-row-h: ${TOUCH_ROW_H}px;`));
   });

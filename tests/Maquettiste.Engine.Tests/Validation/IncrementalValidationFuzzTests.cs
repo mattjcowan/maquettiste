@@ -77,6 +77,15 @@ public sealed class IncrementalValidationFuzzTests
                 break;
         }
 
+        // A loaded machine can run an expression past its 50 ms deadline (MQ9503) in one validation and not in the other, so the two reports
+        // would differ for a reason that is not the edit. The project turns the wall clock off (limits.scriptTimeoutMs: 0): the statement
+        // limit bounds every expression alone and the reports depend on the model only.
+        var settingsPath = Path.Combine(repo.ModelRoot, "maquettiste.json");
+        var settings = JsonNode.Parse(File.ReadAllText(settingsPath))!.AsObject();
+        var limits = settings["limits"] as JsonObject ?? new JsonObject();
+        limits["scriptTimeoutMs"] = 0;
+        settings["limits"] = limits;
+        File.WriteAllText(settingsPath, settings.ToJsonString());
         return repo;
     }
 

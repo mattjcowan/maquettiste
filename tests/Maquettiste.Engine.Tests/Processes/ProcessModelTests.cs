@@ -69,7 +69,9 @@ public sealed class ProcessModelTests
         var report = await EngineServices.Create(h.Options).Validator.ValidateAsync(model, ValidationScope.All, null, Ct);
         // 'fr' declared, nothing translated yet; the process names its subject in the deprecated one-subject form (lifecycle-design.md decision 6).
         Assert.All(report.Diagnostics, d => Assert.Contains(d.Rule, (string[])["MQ7204", "MQ9209"]));
-        Assert.Single(report.Diagnostics, d => d.Rule == "MQ9209");
+        var deprecated = Assert.Single(report.Diagnostics, d => d.Rule == "MQ9209");
+        Assert.Equal("/subject", deprecated.JsonPointer);
+        Assert.Equal(Process, deprecated.ElementId);
 
         var process = model.Get<Process>(Process)!;
         Assert.Equal(ProcessUse.Lifecycle, process.Use);

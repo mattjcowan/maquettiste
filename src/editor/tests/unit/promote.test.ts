@@ -43,6 +43,24 @@ describe("planPromotion", () => {
     expect(plan.updates.map((u) => u.id)).toEqual(["CUST"]);
     expect((plan.updates[0].json.attributes as { id: string }[]).map((a) => a.id)).toEqual(["CUST-id", "CUST-name"]);
     expect(plan.rewritten).toEqual([]);
+    expect((plan.entity.attributes as { name: string }[]).map((a) => a.name)).toEqual(["id", "street"]);
+
+    // A tagged value object keeps its tags; a single use makes the owner end many (0..*) and the new end exactly one; a collection use
+    // makes the owner end exactly one and the new end many; the relation sits in the owner's package; the sources are not mutated.
+    const many: PromoteUser = {
+      ...customer,
+      attributes: [...(customer.attributes ?? []), { id: "CUST-extra", name: "extraShips", type: { ref: "VO" }, collection: true }],
+    };
+    const second = planPromotion({ ...address, tags: ["core"] }, [many], ids());
+    expect(second.entity).toMatchObject({ tags: ["core"] });
+    const relations = second.relations as { package: string; ends: { entity: string; navigation: string; min: number; max: number | string }[] }[];
+    expect(relations.map((r) => r.package)).toEqual(["PKG", "PKG"]);
+    expect(relations[0].ends[0]).toMatchObject({ entity: "CUST", navigation: "", min: 0, max: "*" });
+    expect(relations[0].ends[1]).toMatchObject({ navigation: "shipTo", min: 1, max: 1 });
+    expect(relations[1].ends[0]).toMatchObject({ min: 1, max: 1 });
+    expect(relations[1].ends[1]).toMatchObject({ navigation: "extraShips", min: 0, max: "*" });
+    expect(many.attributes).toHaveLength(4);
+    expect(customer.attributes).toHaveLength(3);
   });
 
   it("drops the owners' mapping rows and seed columns that point at a removed attribute", () => {

@@ -15,7 +15,9 @@ async function create(page: import("@playwright/test").Page, name: string, domai
   await expect(dialog).toHaveCount(0);
 }
 
-test("an empty model offers a first-run panel; a domain's menu creates in that domain", async ({ page }) => {
+test("an empty model offers a first-run panel; a domain's menu creates in that domain; the Databases and Diagrams explorers create from their New button", async ({
+  page,
+}) => {
   await page.goto("/?mock=empty");
   const first = page.getByTestId("first-run");
   await expect(first).toBeVisible();
@@ -54,12 +56,8 @@ test("an empty model offers a first-run panel; a domain's menu creates in that d
   await page.getByTestId("row-menu").getByRole("menuitem", { name: "New relationship" }).click();
   await create(page, "ParcelParcels", "Shipping");
   await expect(page.getByTestId("element-editor")).toHaveAttribute("data-kind", "relation");
-});
 
-test("the Databases and Diagrams explorers create from their New button", async ({ page }) => {
-  await page.goto("/?mock=empty");
-  await expect(page.getByTestId("first-run")).toBeVisible();
-
+  // The Databases and Diagrams explorers create from their New button.
   await workspace(page, "Databases");
   await expect(explorer(page).getByTestId("explorer-create-database")).toBeVisible();
   await explorer(page).getByTestId("explorer-new").click();

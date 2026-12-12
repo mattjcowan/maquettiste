@@ -17,6 +17,7 @@ import {
   forestOf,
   nodeOf,
   pathOf,
+  positionOf,
   relatedCounts,
   relatedKeys,
   revealPath,
@@ -295,6 +296,11 @@ describe("tree over the billing fixture", () => {
     expect(at).toBeGreaterThan(0);
     expect(rowsNow[at].depth).toBe(2);
     const billingKey = find(forest, "domain-model", "Billing").key;
+    // Every row knows its position among its siblings: the first child of an expanded row is 1 of its children.
+    const billingAt = rowsNow.findIndex((r) => r.key === billingKey);
+    const first = positionOf(forest, rowsNow[billingAt + 1].key);
+    expect(first.pos).toBe(1);
+    expect(first.size).toBe(childKeys(forest, billingKey).length);
     expanded.delete(billingKey);
     collapseAt(
       rowsNow,

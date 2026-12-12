@@ -120,21 +120,7 @@ test("a reference type names the table that holds its rows, with the column of e
   await main.getByRole("button", { name: "Remove constant due_days" }).click();
   await expect.poll(async () => ((await bindingsOf(page)) as { constants?: unknown[] }[])[0].constants).toBeUndefined();
 
-  // No table again: the binding goes, the strategy applies.
-  await main.getByLabel("Table for main").selectOption("");
-  await expect.poll(() => bindingsOf(page)).toBeUndefined();
-  await expect(page.getByTestId("storage-main").getByTestId("strategy-in-use")).not.toHaveText("Table payment_terms");
-});
-
-test("a table's Data tab names the reference type whose rows it holds", async ({ page }) => {
-  await openEditor(page);
-  await seedModel(page);
-  await workspace(page, "Reference data");
-  await page.getByTestId("explorer-reference-data").getByTestId("explorer-row-PaymentTerm").click();
-  await page.getByRole("tab", { name: "Storage" }).click();
-  await page.getByTestId("table-binding-main").getByLabel("Table for main").selectOption({ label: "payment_terms" });
-  await expect.poll(() => bindingsOf(page)).toHaveLength(1);
-
+  // The table's Data tab names the reference type whose rows it holds.
   await workspace(page, "Databases");
   await page.getByTestId("database-table-payment_terms").click();
   await page.getByTestId("table-inspector").getByTestId("table-inspector-edit").click();
@@ -143,4 +129,10 @@ test("a table's Data tab names the reference type whose rows it holds", async ({
   await expect(note).toContainText("This table also holds the rows of PaymentTerm (a reference type bound to it)");
   await note.getByRole("button", { name: "PaymentTerm" }).click();
   await expect(page.getByTestId("reference-type-title")).toHaveText("PaymentTerm");
+  await page.getByRole("tab", { name: "Storage" }).click();
+
+  // No table again: the binding goes, the strategy applies.
+  await main.getByLabel("Table for main").selectOption("");
+  await expect.poll(() => bindingsOf(page)).toBeUndefined();
+  await expect(page.getByTestId("storage-main").getByTestId("strategy-in-use")).not.toHaveText("Table payment_terms");
 });

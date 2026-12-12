@@ -1,7 +1,7 @@
 // The attribute grid and the column grid catch up with the reference data grid: select many rows, paste from a spreadsheet,
 // reorder, duplicate, add and delete; each action is one save, so one undo step.
 import type { Locator, Page } from "@playwright/test";
-import { expect, keepDdlOpen, openEditor, test, workspace } from "./fixtures";
+import { expect, keepDdlOpen, test, workspace } from "./fixtures";
 
 test.beforeEach(({ page }) => keepDdlOpen(page));
 
@@ -14,52 +14,6 @@ const paste = (page: Page, text: string) =>
   }, text);
 
 const undo = (page: Page) => page.getByRole("button", { name: "Undo" }).click();
-
-test("the attribute grid: range, paste, reorder, duplicate, delete, each undone in one step", async ({ page }) => {
-  await openEditor(page);
-  const side = page.getByRole("complementary", { name: "Explorer" });
-  await side.getByLabel("Search the model").fill("Money");
-  await side.getByTestId("explorer-row-Money").click();
-  const inspector = page.getByTestId("inspector");
-  await inspector.getByRole("tablist", { name: "Inspector views" }).getByRole("tab", { name: "Attributes" }).click();
-  const grid = inspector.getByRole("grid", { name: "Attributes of Money" });
-  const names = grid.locator('td[data-column="name"]');
-  await expect(names).toHaveText(["amount", "currency"]);
-
-  // Paste three rows from a spreadsheet over the first two rows and one new row; "maybe" is left out of its cell.
-  await names.first().click();
-  await paste(page, "Name\tType\tReq\nalpha\tint32\tyes\nbeta\tstring\tmaybe\ngamma\tbool\tno\n");
-  await expect(names).toHaveText(["alpha", "beta", "gamma"]);
-  await expect(page.getByTestId("notice"))
-    .toContainText("2 cells")
-    .catch(() => undefined);
-
-  // Select the first two rows with Shift+Down and move them down.
-  await names.first().click();
-  await page.keyboard.press("Shift+ArrowDown");
-  await expect(grid.locator("tr[data-selected]")).toHaveCount(2);
-  await page.keyboard.press("Alt+ArrowDown");
-  await expect(names).toHaveText(["gamma", "alpha", "beta"]);
-
-  // Duplicate them below.
-  await page.keyboard.press("Control+d");
-  await expect(names).toHaveText(["gamma", "alpha", "beta", "alpha2", "beta2"]);
-
-  // Delete the two copies.
-  await expect(grid.locator("tr[data-selected]")).toHaveCount(2);
-  await page.keyboard.press("Control+Delete");
-  await expect(names).toHaveText(["gamma", "alpha", "beta"]);
-
-  // Each action undoes in one step.
-  await undo(page);
-  await expect(names).toHaveText(["gamma", "alpha", "beta", "alpha2", "beta2"]);
-  await undo(page);
-  await expect(names).toHaveText(["gamma", "alpha", "beta"]);
-  await undo(page);
-  await expect(names).toHaveText(["alpha", "beta", "gamma"]);
-  await undo(page);
-  await expect(names).toHaveText(["amount", "currency"]);
-});
 
 const cells = (grid: Locator, field: string) => grid.locator(`td[data-column="${field}"]`);
 

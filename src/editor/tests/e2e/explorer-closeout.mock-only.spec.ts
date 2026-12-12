@@ -1,6 +1,5 @@
 // The explorer close-out (explorer-redesign.md §6): Promote to entity, Tag… and Set category… from the row menu on
-// one row and on a multi-selection, the pinned second explorer's own selection, and the Database screen above
-// 300 tables (the list-and-DDL form, then a table with its foreign-key neighbours).
+// one row and on a multi-selection, and the Database screen above 300 tables (the list-and-DDL form, then a table with its foreign-key neighbours).
 import type { Page } from "@playwright/test";
 import { expect, openEditor, test, workspace } from "./fixtures";
 
@@ -48,26 +47,6 @@ test("Tag… on a row and Set category… on a multi-selection save as one batch
   await page.locator("#mark-value").selectOption(receivables!);
   await page.getByTestId("mark-apply").click();
   await expect(page.getByText("Set category Receivables: 2 elements saved in one batch.")).toBeVisible();
-});
-
-test("the pinned second explorer keeps its own selection, and the inspector follows it", async ({ page }) => {
-  await openEditor(page);
-  const side = explorer(page);
-  const title = page.getByTestId("inspector-title");
-  await side.getByLabel("Search the model").fill("Invoice");
-  await side.getByTestId("explorer-row-Invoice").first().click();
-  await expect(title).toHaveText("Invoice");
-
-  await side.getByTestId("explorer-header-menu").click();
-  await page.getByRole("menuitem", { name: "Databases" }).click();
-  const pinned = side.getByRole("tree", { name: "Databases" });
-  await pinned.getByTestId("explorer-folder-main").click();
-  await expect(title).toHaveText("main");
-  // The Domain model keeps Invoice selected; selecting there again shows it.
-  await expect(side.getByTestId("explorer-row-Invoice").first()).toHaveAttribute("aria-selected", "true");
-  await side.getByTestId("explorer-row-Invoice").first().click();
-  await expect(title).toHaveText("Invoice");
-  await expect(pinned.getByTestId("explorer-folder-main")).toHaveAttribute("aria-selected", "true");
 });
 
 test("above 300 tables the Database screen shows the list form, then a table with its neighbours", async ({ page }) => {

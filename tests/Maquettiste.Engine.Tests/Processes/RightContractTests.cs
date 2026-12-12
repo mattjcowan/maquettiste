@@ -278,18 +278,20 @@ public sealed class RightContractTests
 
     // ---- rules ----
 
-    [Fact]
-    public void The_rule_catalog_holds_the_rights_rules_in_their_own_family()
+    [Theory]
+    [InlineData("MQ99", "MQ9901:E,MQ9902:E,MQ9903:E,MQ9904:W,MQ9905:W,MQ9906:W", "MQ99xx", "Rights", "MQ9308")]
+    [InlineData("MQ81", "MQ8101:E,MQ8102:E,MQ8103:E,MQ8104:E,MQ8105:E,MQ8106:W,MQ8107:W", "MQ81xx", "Trigger points", "MQ9310")]
+    [InlineData("MQ82", "MQ8201:E,MQ8202:E,MQ8203:E,MQ8204:E,MQ8205:W", "MQ82xx", "Approvals", "MQ9311")]
+    [InlineData("MQ83", "MQ8301:E,MQ8303:E,MQ8305:E,MQ8306:E,MQ8308:E,MQ8312:E", "MQ83xx", "Revisions", "MQ9312")]
+    public void The_rule_catalog_holds_each_family_of_rules_with_its_label_and_its_replay_finding(string prefix, string expected, string family, string label, string replay)
     {
-        Assert.Equal(
-            [("MQ9901", DiagnosticSeverity.Error), ("MQ9902", DiagnosticSeverity.Error), ("MQ9903", DiagnosticSeverity.Error),
-             ("MQ9904", DiagnosticSeverity.Warning), ("MQ9905", DiagnosticSeverity.Warning), ("MQ9906", DiagnosticSeverity.Warning)],
-            RuleCatalog.All.Where(r => r.Id.StartsWith("MQ99", StringComparison.Ordinal)).Select(r => (r.Id, r.DefaultSeverity)));
-        Assert.Equal("Rights", RuleCatalog.FamilyLabel("MQ99xx"));
-        Assert.Equal((DiagnosticSeverity.Error, "refresh-scenario"), (RuleCatalog.Get("MQ9308").DefaultSeverity, RuleCatalog.Get("MQ9308").QuickFix));
-        Assert.True(RuleCatalog.IsReplayFinding("MQ9308"));
-        Assert.False(RuleCatalog.IsReplayFinding("MQ9901"));
-        Assert.Contains("right", RuleCatalog.Get("MQ3104").Description, StringComparison.Ordinal);
-        Assert.Contains("verb step", RuleCatalog.Get("MQ9305").Description, StringComparison.Ordinal);
+        var rules = RuleCatalog.All.Where(r => r.Id.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(r => $"{r.Id}:{(r.DefaultSeverity == DiagnosticSeverity.Error ? "E" : "W")}");
+        Assert.Equal(expected.Split(','), rules);
+        Assert.Equal(label, RuleCatalog.FamilyLabel(family));
+        Assert.Equal((DiagnosticSeverity.Error, "refresh-scenario"), (RuleCatalog.Get(replay).DefaultSeverity, RuleCatalog.Get(replay).QuickFix));
+        Assert.True(RuleCatalog.IsReplayFinding(replay));
+        Assert.False(RuleCatalog.IsReplayFinding(expected.Split(',')[0].Split(':')[0]));
+        Assert.Equal(RuleCatalog.All.Select(r => r.Id).Order(StringComparer.Ordinal), RuleCatalog.All.Select(r => r.Id));
     }
 }

@@ -4,16 +4,9 @@ import { describe, expect, it } from "vitest";
 import { failureSentence } from "@/editors/scenario/replayFailure";
 import type { ProcessDoc, StepDoc, TriggerPointDoc } from "@/model/process";
 import { canWarnAt, stepVerbs } from "@/model/triggerPoints";
-import { hasQuickFix } from "@/problems/quickFix";
 
 const names: Record<string, string> = { CL: "CreditLimit", AN: "AssignNumber" };
 const name = (id: string) => names[id] ?? null;
-
-describe("quick fixes of trigger points", () => {
-  it("offers one for every rule that has a fix", () => {
-    for (const rule of ["MQ8101", "MQ8102", "MQ8103", "MQ8105", "MQ8106", "MQ8107"]) expect(hasQuickFix(rule, null)).toBe(true);
-  });
-});
 
 describe("a replay failure of a trigger point", () => {
   it("names the check that refused when the step assumes an error", () => {
