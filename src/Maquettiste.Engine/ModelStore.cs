@@ -2061,8 +2061,9 @@ public sealed record BatchOperation(
 /// <param name="Operations">The operations, applied in order.</param>
 /// <param name="Restore">The batch puts back earlier versions of documents (an editor's undo or redo; the engine does not check that they
 /// are earlier versions): an error on a document its operations name, or on another document in conflict with one of them (a duplicate
-/// name), is reported but does not refuse the batch; any other error still refuses it. Absent means false.</param>
-public sealed record ModelBatch(IReadOnlyList<BatchOperation> Operations, bool Restore = false);
+/// name), is reported but does not refuse the batch; any other error still refuses it. Absent means false. Not part of the batch document
+/// (schemas/v1/batch.json): the editor API takes it as the query parameter <c>restore</c>.</param>
+public sealed record ModelBatch(IReadOnlyList<BatchOperation> Operations, [property: System.Text.Json.Serialization.JsonIgnore] bool Restore = false);
 
 /// <summary>The result of parsing a batch.</summary>
 /// <param name="Batch">The batch, or <see langword="null"/> when invalid.</param>
