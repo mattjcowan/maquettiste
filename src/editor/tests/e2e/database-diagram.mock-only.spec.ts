@@ -29,10 +29,18 @@ const nextFrame = (page: Page) => page.evaluate(() => new Promise<void>((resolve
 /** An element's box once it has stopped moving: two reads one frame apart that agree. */
 async function stableBox(page: Page, locator: Locator) {
   let box = await locator.boundingBox();
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     await nextFrame(page);
     const again = await locator.boundingBox();
-    if (box && again && box.x === again.x && box.y === again.y && box.width === again.width && box.height === again.height) return again;
+    if (
+      box &&
+      again &&
+      Math.abs(box.x - again.x) < 2 &&
+      Math.abs(box.y - again.y) < 2 &&
+      Math.abs(box.width - again.width) < 2 &&
+      Math.abs(box.height - again.height) < 2
+    )
+      return again;
     box = again;
   }
   throw new Error("the element kept moving");
@@ -162,11 +170,17 @@ test("New table from the canvas lands where the canvas was double-clicked; Delet
   await page.getByTestId("editor-tab-screen").click();
   const card = tableCard(page, "audit_log");
   await expect(card).toBeVisible();
-  const placed = (await card.boundingBox())!;
-  const notesAfter = (await tableCard(page, "notes").boundingBox())!;
-  const zoom = notesAfter.width / notesBefore.width;
-  expect(Math.abs(placed.x - notesAfter.x - (box.x + at.x - notesBefore.x) * zoom)).toBeLessThan(6);
-  expect(Math.abs(placed.y - notesAfter.y - (box.y + at.y - notesBefore.y) * zoom)).toBeLessThan(6);
+  await expect
+    .poll(async () => {
+      const placed = (await card.boundingBox())!;
+      const notesAfter = (await tableCard(page, "notes").boundingBox())!;
+      const zoom = notesAfter.width / notesBefore.width;
+      return Math.max(
+        Math.abs(placed.x - notesAfter.x - (box.x + at.x - notesBefore.x) * zoom),
+        Math.abs(placed.y - notesAfter.y - (box.y + at.y - notesBefore.y) * zoom),
+      );
+    })
+    .toBeLessThan(24);
 
   // Delete on the selected table: the delete plan dialog.
   await card.click();

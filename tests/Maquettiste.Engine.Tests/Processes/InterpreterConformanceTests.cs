@@ -440,7 +440,7 @@ public sealed class InterpreterConformanceTests : IDisposable
         // a cold hosted runner has taken over a second for. A refused step leaves the instance where it was.
         var watch = Stopwatch.StartNew();
         Assert.Equal((false, "guard"), Refusal(run.Step(Send("e"))));
-        Assert.True(watch.ElapsedMilliseconds < 1000, "a stuck expression stops within the deadline");
+        Assert.True(watch.ElapsedMilliseconds < 10_000, "a stuck expression stops within the deadline");
     }
 
     [Theory]

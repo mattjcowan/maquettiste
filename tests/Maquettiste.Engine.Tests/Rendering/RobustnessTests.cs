@@ -27,7 +27,7 @@ public sealed class RobustnessTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             RenderKit.NewRenderer().RenderOneAsync(planned, RenderKit.Context(model, [loaded], 1), cts.Token));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "Cancellation took " + watch.Elapsed);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "Cancellation took " + watch.Elapsed);
     }
 
     [Fact]

@@ -68,8 +68,8 @@ jobs:
       - name: Test the engine and the CLI
         run: |
           dotnet build -c Release --no-restore
-          dotnet test tests/Maquettiste.Engine.Tests -c Release --no-build
-          dotnet test tests/Maquettiste.Cli.Tests -c Release --no-build
+          dotnet test tests/Maquettiste.Engine.Tests -c Release --no-build --filter "Category!=Timing"
+          dotnet test tests/Maquettiste.Cli.Tests -c Release --no-build --filter "Category!=Timing"
 
       - name: Pack
         run: |

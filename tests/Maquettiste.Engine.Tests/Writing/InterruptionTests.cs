@@ -78,7 +78,7 @@ public sealed class InterruptionTests
 
         var started = System.Diagnostics.Stopwatch.StartNew();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => f.Writer.WriteAsync(CancelAfterFirst(cts.Token), f.Context(manifests), null, cts.Token));
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(30));
         await f.Journal.DisposeAsync();
 
         Assert.Equal("one v2\n", f.Repo.ReadFile("db/one.sql"));

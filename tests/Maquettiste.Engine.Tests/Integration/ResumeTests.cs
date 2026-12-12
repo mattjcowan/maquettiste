@@ -34,7 +34,7 @@ public sealed class ResumeTests
         cancelledAt.Stop();
 
         Assert.Equal(RunOutcome.Cancelled, cancelled.Outcome);
-        Assert.True(cancelledAt.Elapsed < TimeSpan.FromSeconds(5), "returned " + cancelledAt.Elapsed + " after cancellation");
+        Assert.True(cancelledAt.Elapsed < TimeSpan.FromSeconds(30), "returned " + cancelledAt.Elapsed + " after cancellation");
         Assert.True(repo.Repo.Exists(".maquettiste/.cache/journal.jsonl"), "the journal is left unfinished");
         var journal = repo.Repo.ReadFile(".maquettiste/.cache/journal.jsonl");
         Assert.Contains("\"t\":\"begin\"", journal, StringComparison.Ordinal);

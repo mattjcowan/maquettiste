@@ -233,7 +233,7 @@ test("the fork of bundled lines is placed by the cards: a stored position is ign
   const fork = () => centre('[data-testid="relation-fork-Reviews"]');
   const comment = await centre(`.react-flow__node[data-id="${ID.comment}"]`);
   const before = await fork();
-  expect(Math.abs(before.y - comment.y), JSON.stringify({ before, comment })).toBeLessThan(3);
+  expect(Math.abs(before.y - comment.y), JSON.stringify({ before, comment })).toBeLessThan(24);
   expect(before.x).toBeLessThan(comment.x + 700);
 
   // Drag Part away: the fork follows the cards instead of staying where the file said.

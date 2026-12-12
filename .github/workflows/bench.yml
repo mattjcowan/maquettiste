@@ -15,6 +15,10 @@ name: bench
 # bench/baseline-ci.json to the branch the workflow was dispatched on, with the workflow's token. When that file is
 # committed, every run compares against it with the 10% regression gate and --advisory-budgets, and the step is binding. Without
 # it the older run applies: bench/baseline.json (a developer machine's), absolute budgets, advisory on the shared runner.
+#
+# Timing checks: tests that pass or fail on how fast the machine is stay out of the per-push runs and run here, advisory (a miss
+# is a warning, never a red run): the .NET tests with the xunit trait Category=Timing (step "Timing tests") and the editor's
+# statechart budgets (job editor-budgets, `npm run e2e:budgets`). Locally both still run on purpose.
 
 on:
   push:
@@ -110,6 +114,17 @@ jobs:
           --out "${{ runner.temp }}/maquettiste-bench"
           --report ${{ steps.baseline.outputs.report }}
 
+      - name: Timing tests (xunit trait Category=Timing; a miss is a warning)
+        if: always()
+        run: |
+          status=0
+          for project in tests/Maquettiste.Engine.Tests tests/Maquettiste.Bench.Tests; do
+            dotnet test "$project" --configuration Release --no-restore --filter "Category=Timing" || status=1
+          done
+          if [ "$status" != 0 ]; then
+            echo "::warning::A timing test missed its bound on this runner. Advisory: the run is not failed."
+          fi
+
       - name: Regression gate
         if: always()
         run: |
@@ -133,6 +148,33 @@ jobs:
         with:
           name: bench-report
           path: bench/results/report.json
+          if-no-files-found: ignore
+
+  editor-budgets:
+    name: editor timing checks (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # Its version equals the editor's @playwright/test (scripts/check-playwright-image.mjs checks every workflow).
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/editor-packages
+      - name: Statechart budgets (a miss is a warning)
+        continue-on-error: true
+        run: npm run e2e:budgets
+        working-directory: src/editor
+        env:
+          # The section 4.5 targets assume an 8-core machine; a hosted runner's budget is twice the target.
+          MQ_HOSTED_RUNNER: ${{ runner.environment == 'github-hosted' && '1' || '0' }}
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-budgets-report
+          path: |
+            src/editor/playwright-report
+            src/editor/test-results
           if-no-files-found: ignore
 
   # One-time (or after a runner class change): commits the recorded baseline to the branch the workflow was dispatched on. The
