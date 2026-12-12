@@ -41,7 +41,7 @@ import { syncCodesOf } from "./syncCodes";
 import { Coverage } from "./coverage";
 import { planDelete } from "./cascade";
 import { typedElement } from "./typed";
-import { applyRules, diagnosticKey, enumDrift, validateModel, type ModelEntry } from "./validate";
+import { applyRules, diagnosticKey, enumDrift, nameScope, validateModel, type ModelEntry } from "./validate";
 import { coveredByRemovedKeys, failurePointer, REMOVED_QUERY_KEYS_RULE, removedQueryKeys, removedQueryKeysMessage } from "./removedQueryKeys";
 import { ModelIndex } from "./modelIndex";
 import { applyCase, foreignKeyMismatches, resolveDatabase, typeStorageDiagnostics } from "./physical";
@@ -1015,7 +1015,8 @@ export class MockModel {
     };
   }
 
-  batch(body: unknown, dryRun = false): { status: number; body: BatchResult | BatchParseResult } {
+  /** `restore` (undo and redo, as the engine): an error on a document the operations name, or a duplicate name with one, does not refuse it. */
+  batch(body: unknown, dryRun = false, restore = false): { status: number; body: BatchResult | BatchParseResult } {
     const parse = schemaValidator("batch");
     if (!parse(body)) {
       return {
@@ -1429,7 +1430,15 @@ export class MockModel {
     }
     if (!failure) {
       const touched = items.map((i) => i.id!).filter((id) => candidate.has(id));
-      const { introduced } = this.check(candidate, touched);
+      const checked = this.check(candidate, touched).introduced;
+      // As the engine: the documents the operations name, and those that share a name scope with one (a duplicate name is
+      // reported on the file that sorts later).
+      const scopes = new Set(touched.map((id) => nameScope(candidate.get(id)!.json)).filter((scope) => scope !== null));
+      const peers = [...candidate.values()].filter((e) => scopes.has(nameScope(e.json) ?? "")).map((e) => e.id);
+      const restored = [...new Set([...touched, ...peers])];
+      const written = new Set(restored.flatMap((id) => [id, ...subElementIds(candidate.get(id)!.json)]));
+      const paths = new Set(restored.map((id) => candidate.get(id)!.path));
+      const introduced = restore ? checked.filter((d) => !(d.elementId ? written.has(d.elementId) : !!d.filePath && paths.has(d.filePath))) : checked;
       if (introduced.length) {
         failure = "invalid";
         for (let i = 0; i < items.length; i++) {

@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Columns3, Loader2 } from "lucide-react";
-import { useIndex } from "@/api/queries";
+import { keys, useIndex } from "@/api/queries";
+import type { ElementSummary } from "@/api/types";
 import * as endpoints from "@/api/endpoints";
 import { useServices } from "@/app/context";
 import { Button } from "@/components/ui/button";
@@ -18,14 +19,16 @@ import { retargetTab } from "@/editors/tabs";
 import { listsOf } from "@/explorer/rows";
 import { cn } from "@/lib/cn";
 import { indexLookup } from "@/model/index";
-import { KIND_LABELS } from "@/model/labels";
+import { fieldWords, KIND_LABELS } from "@/model/labels";
 import { gridAction, parseDelimited, toTsv, type GridAction } from "@/workspaces/reference-data/rowsModel";
 import { ROW_KINDS } from "@/explorer/menus";
 import { applySets, canApply, PAGE_SIZE, previewSets, readRowsOfIds, rowKindOf, type RowSetJson, type SetsPreview } from "./rows";
 import { KIND_FIELDS } from "./kindFields";
 import { SetsPreviewView } from "./ReviewView";
 import {
+  afterModelChange,
   appendPage,
+  domainsOfSignature,
   cellValue,
   columnType,
   editCell,
@@ -37,8 +40,12 @@ import {
   MAX_SETS,
   pendingCells,
   pendingSets,
+  readTablePage,
+  refreshIds,
   rereadRows,
   rowKey,
+  tableCursor,
+  tableScope,
   tableTabId,
   type CellEdit,
   type Pending,
@@ -49,29 +56,47 @@ import { setTableState, tableState, type TableState } from "./tableStore";
 
 /** Columns shown when a table first opens: the first ones of the row set, in the schema's order. */
 const FIRST_COLUMNS = 6;
-/** Columns the first view leaves out (the column picker adds them): the domain is the table's own, an id says little. */
-const HIDDEN_FIRST = new Set(["package"]);
+/**
+ * Columns the first view leaves out (the column picker adds them): the domain is the table's own, an id says little, and an
+ * element's name is the pinned first column already.
+ */
+const hiddenFirst = (column: string, list: string) => column === "package" || (!list && column === "name");
 const LONG = new Set(["description", "rationale", "comment"]);
 const widthOf = (column: string) => (LONG.has(column) ? 280 : 160);
 const kindLabel = (kind: string) => (kind.startsWith("custom:") ? kind.slice(7) : (KIND_LABELS[kind as keyof typeof KIND_LABELS] ?? kind));
 
 /** "Entities in Billing", "Entities: attributes in the whole model" */
 export function tableTitle(t: TableTarget, domainName: string | null): string {
-  return `${kindLabel(t.kind)}${t.list ? `: ${t.list}` : ""} in ${domainName ?? "the whole model"}`;
+  return `${kindLabel(t.kind)}${t.list ? `: ${fieldWords(t.list).toLowerCase()}` : ""} in ${domainName ?? "the whole model"}`;
 }
 
 export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
   const target = parseTableTabId(id);
   const services = useServices();
-  const { store } = services;
+  const { store, queryClient } = services;
   const index = useIndex();
   const lookup = indexLookup(index.data);
   const domainName = target?.domain ? (lookup.byId.get(target.domain)?.name ?? null) : null;
+  const kind = target?.kind;
+  const domain = target?.domain ?? null;
+  // A domain's table reads the domain and every domain under it, as Find and replace does; null reads the whole model. The
+  // signature of its elements and domains changes with every save, create or delete there (an undo, a batch): the rows follow.
+  const holds = useCallback((r: ElementSummary) => ROW_KINDS.has(r.kind) && rowKindOf(r) === kind, [kind]);
+  const scope = useMemo(() => (index.data ? tableScope(index.data, domain, holds) : null), [index.data, domain, holds]);
+  const domains = useMemo(() => scope?.domains ?? [domain], [scope, domain]);
+  const watched = scope?.signature;
+  /** The scope as the index cache holds it now: a read records it, so its own write (patched into the cache) is no outside change. */
+  const scopeNow = useCallback(() => {
+    const rows = queryClient.getQueryData<ElementSummary[]>(keys.index);
+    return rows ? tableScope(rows, domain, holds) : null;
+  }, [queryClient, domain, holds]);
   const kinds = useMemo(() => {
+    const within = new Set(domains);
     const present = new Set<string>();
-    for (const r of index.data ?? []) if ((!target?.domain || r.package === target.domain) && ROW_KINDS.has(r.kind)) present.add(rowKindOf(r));
+    for (const r of index.data ?? []) if ((!domain || (r.package !== null && within.has(r.package))) && ROW_KINDS.has(r.kind)) present.add(rowKindOf(r));
     return [...present].sort();
-  }, [index.data, target?.domain]);
+  }, [index.data, domains, domain]);
+  const applying = useRef(false);
 
   const saved = tableState(tabKey);
   const [state, setState] = useState<TableState | null>(saved && saved.id === id ? saved : null);
@@ -97,11 +122,17 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
       setLoading(true);
       loadingRef.current = true;
       try {
-        const query = { ...(target.list ? { list: target.list } : {}), ...(target.domain ? { package: target.domain } : {}) };
-        const every = (await endpoints.exportRowsPage(target.kind, query, null, 1)).columns.filter((c) => !c.startsWith("@"));
-        const picked = (columns ?? every.filter((c) => !HIDDEN_FIRST.has(c)).slice(0, FIRST_COLUMNS)).filter((c) => every.includes(c));
-        const page = await endpoints.exportRowsPage(target.kind, { ...query, fields: picked }, null, PAGE_SIZE);
-        update({ id, allColumns: every, columns: picked, rows: page.rows, next: page.next ?? null, pending: new Map() });
+        const at = scopeNow();
+        const over = at?.domains ?? domains;
+        const list = target.list ? { list: target.list } : {};
+        // The columns of the whole row set: of the one domain, or of the kind in the whole model when the table spans several.
+        const columnScope = target.domain && over.length === 1 ? { package: target.domain } : {};
+        const every = (await endpoints.exportRowsPage(target.kind, { ...list, ...columnScope }, null, 1)).columns.filter((c) => !c.startsWith("@"));
+        const picked = (columns ?? every.filter((c) => !hiddenFirst(c, target.list)).slice(0, FIRST_COLUMNS)).filter((c) => every.includes(c));
+        const page = await readTablePage(over, tableCursor(0, null), PAGE_SIZE, (d, cursor, limit) =>
+          endpoints.exportRowsPage(target.kind, { ...list, ...(d ? { package: d } : {}), fields: picked }, cursor, limit),
+        );
+        update({ id, allColumns: every, columns: picked, rows: page.rows, next: page.next, pending: new Map(), readAt: at?.signature, seen: at?.owners });
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -110,12 +141,14 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [id, update],
+    [id, update, domains, scopeNow],
   );
+  // The first read waits for the index: a domain's table needs the domains under it, and the signature its rows follow.
+  const indexReady = !!index.data;
   useEffect(() => {
-    if (!state || state.id !== id) void start(null);
+    if (indexReady && (!state || state.id !== id)) void start(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, indexReady]);
 
   const more = useCallback(async () => {
     const from = latest.current;
@@ -124,12 +157,10 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const query = {
-        ...(target.list ? { list: target.list } : {}),
-        ...(target.domain ? { package: target.domain } : {}),
-        fields: from.columns,
-      };
-      const page = await endpoints.exportRowsPage(target.kind, query, cursor, PAGE_SIZE);
+      const list = target.list ? { list: target.list } : {};
+      const page = await readTablePage(domains, cursor, PAGE_SIZE, (d, at, limit) =>
+        endpoints.exportRowsPage(target.kind, { ...list, ...(d ? { package: d } : {}), fields: from.columns }, at, limit),
+      );
       // Edits made while the page was read stay: only the rows and the next cursor change.
       const now = latest.current;
       if (now) update(appendPage(now, page, cursor));
@@ -139,7 +170,7 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
       setLoading(false);
       loadingRef.current = false;
     }
-  }, [target, update]);
+  }, [target, update, domains]);
 
   const retarget = (next: TableTarget) => store.getState().updateEditors((e) => retargetTab(e, tabKey, tableTabId(next)));
   const pending: Pending = state?.pending ?? new Map();
@@ -147,6 +178,41 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
   const [review, setReview] = useState<{ preview: SetsPreview; sets: RowSetJson[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const fields = target && !target.list ? KIND_FIELDS[target.kind.startsWith("custom") ? "custom" : target.kind]?.fields : undefined;
+  /**
+   * Reads the loaded rows again by id, with the elements added since and without those removed; the pages read and the scroll
+   * stay. Edits made meanwhile stay over the new values.
+   */
+  const refresh = useCallback(async () => {
+    const now = latest.current;
+    const at = scopeNow();
+    if (!target || !now || !at || loadingRef.current) return;
+    const list = target.list;
+    loadingRef.current = true;
+    setLoading(true);
+    try {
+      const loaded = now.rows.map((r) => String(list ? r["@parent"] : r["@id"]));
+      const ids = refreshIds(loaded, now.seen ?? [], at.owners);
+      const fresh = ids.length ? (await readRowsOfIds(target.kind, ids, { ...(list ? { list } : {}), fields: now.columns })).rows : [];
+      const current = latest.current ?? now;
+      const again = rereadRows(fresh, current.pending, list);
+      update({ ...current, rows: again.rows, pending: again.pending, readAt: at.signature, seen: at.owners });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+      loadingRef.current = false;
+    }
+  }, [target, scopeNow, update]);
+  const modelChange = state && watched !== undefined ? afterModelChange(state.readAt, watched, state.pending.size, applying.current || busy) : null;
+  useEffect(() => {
+    const now = latest.current;
+    if (modelChange !== "read" || loadingRef.current || !now) return;
+    // Other domains (one added or moved under this one): the pages follow the domains, so the table starts over; else the rows
+    // read are read again in place.
+    if (domainsOfSignature(now.readAt) !== domainsOfSignature(watched)) void start(now.columns);
+    else void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelChange, watched, state?.readAt, loading]);
 
   if (!target) return null;
   const list = target.list;
@@ -167,13 +233,14 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
   const readAgain = async () => {
     const now = latest.current;
     if (!now) return;
+    const at = scopeNow();
     setBusy(true);
     setError(null);
     try {
       const owners = [...new Set(now.rows.map((r) => String(list ? r["@parent"] : r["@id"])))];
       const fresh = await readRowsOfIds(target.kind, owners, { ...(list ? { list } : {}), fields: now.columns });
       const again = rereadRows(fresh.rows, latest.current?.pending ?? now.pending, list);
-      update({ ...(latest.current ?? now), rows: again.rows, pending: again.pending });
+      update({ ...(latest.current ?? now), rows: again.rows, pending: again.pending, readAt: at?.signature, seen: at?.owners });
       if (again.dropped) store.getState().notify(`${again.dropped} edited ${again.dropped === 1 ? "row is" : "rows are"} gone; their edits were dropped.`);
     } catch (e) {
       setError((e as Error).message);
@@ -201,6 +268,7 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
   const apply = async () => {
     if (!state || !review) return;
     setBusy(true);
+    applying.current = true;
     try {
       const n = review.preview.answer.changed + review.preview.answer.added;
       const outcome = await applySets(
@@ -216,19 +284,22 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
       }
       store.getState().notify(`Applied: ${outcome.summary}.`);
       setReview(null);
-      await start(state.columns);
+      // The applied rows are read again in place; the index cache already holds this change, so it is no outside change.
+      if (latest.current) update({ ...latest.current, pending: new Map() });
+      await refresh();
     } finally {
+      applying.current = false;
       setBusy(false);
     }
   };
 
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label={tableTitle(target, domainName)} data-testid="table-view">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-default px-2 text-12">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-default px-2 py-1 text-12">
         <span className="font-semibold">{domainName ?? "Whole model"}</span>
         <Select
           aria-label="Kind"
-          className="h-6 w-40"
+          className="h-6 w-40 min-w-32 shrink-0"
           value={target.kind}
           disabled={changed > 0}
           title={changed > 0 ? "Review or discard the changes first" : undefined}
@@ -243,7 +314,7 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
         </Select>
         <Select
           aria-label="List"
-          className="h-6 w-40"
+          className="h-6 w-40 min-w-32 shrink-0"
           value={list}
           disabled={changed > 0}
           title={changed > 0 ? "Review or discard the changes first" : undefined}
@@ -253,17 +324,17 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
           <option value="">The elements</option>
           {listsOf(target.kind.startsWith("custom") ? "custom" : target.kind).map((l) => (
             <option key={l} value={l}>
-              {l}
+              {fieldWords(l)}
             </option>
           ))}
         </Select>
         <ColumnPicker all={state?.allColumns ?? []} picked={columns} disabled={!state || changed > 0} onChange={(next) => void start(next)} />
-        <span className="text-secondary" data-testid="table-count">
+        <span className="whitespace-nowrap text-secondary" data-testid="table-count">
           {rows.length} {rows.length === 1 ? "row" : "rows"}
           {state?.next ? ", more below" : ""}
         </span>
         {loading ? <Loader2 className="size-3.5 animate-spin text-secondary" aria-label="Reading rows" /> : null}
-        <span className="ml-auto text-secondary" data-testid="table-pending">
+        <span className="ml-auto whitespace-nowrap text-secondary" data-testid="table-pending">
           {changed ? `${changed} ${changed === 1 ? "cell" : "cells"} changed` : ""}
         </span>
         <Button
@@ -283,6 +354,11 @@ export function TableView({ tabKey, id }: { tabKey: string; id: string }) {
           Review changes
         </Button>
       </div>
+      {modelChange === "note" ? (
+        <p role="status" className="border-b border-default px-2 py-1 text-12 text-secondary" data-testid="table-model-changed">
+          The model changed. Read again keeps your edits.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="border-b border-default px-2 py-1 text-12 text-danger">
           {error}

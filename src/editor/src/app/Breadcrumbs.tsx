@@ -103,8 +103,18 @@ export function Breadcrumbs() {
   const workspace = useEditor(store, (s) => s.workspace);
   const { goTo, travel } = useEditorNavigation();
   const byId = useMemo(() => new Map((index.data ?? []).map((r) => [r.id, r])), [index.data]);
-  const current =
-    selection.length === 1
+  // Databases and Reference data show what their own side picked, as the inspector does (inspector/context.ts): an element
+  // selected on another screen is not theirs, so the path names the screen until something is picked there.
+  const ownScreen = workspace === "database" || workspace === "reference-data";
+  const own = useEditor(store, (s) => {
+    const side = s.workspace === "database" && s.selectionFrom === "databases" ? "databases" : s.explorer.active;
+    return s.selectionBy[side];
+  });
+  const current = ownScreen
+    ? own?.length === 1
+      ? own[0]
+      : null
+    : selection.length === 1
       ? selection[0]
       : !selection.length && workspace === "entities" && activeDiagram && !activeDiagram.startsWith("pkg:")
         ? activeDiagram
@@ -117,8 +127,9 @@ export function Breadcrumbs() {
   const path = useMemo(() => {
     if (workspace === "generate" || workspace === "settings") return screenPath(workspace, packTab, settingsTab);
     if (workspace === "database" && inspected && tableName) return tablePath(byId.get(inspected.database), tableName, index.data ?? []);
-    return current && index.data ? breadcrumbPath(current, index.data, byId) : [];
-  }, [workspace, packTab, settingsTab, inspected, tableName, current, index.data, byId]);
+    if (current && index.data) return breadcrumbPath(current, index.data, byId);
+    return ownScreen ? screenPath(workspace, null, null) : [];
+  }, [workspace, packTab, settingsTab, inspected, tableName, current, index.data, byId, ownScreen]);
 
   return (
     <nav aria-label="Breadcrumbs" className="flex h-7 shrink-0 items-center gap-1 border-b border-default bg-surface px-2 text-12" data-testid="breadcrumbs">

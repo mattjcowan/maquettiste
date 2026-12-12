@@ -67,7 +67,7 @@ public sealed partial class ModelStore
                 : o with { Op = BatchOp.Update, Id = found.Id, ExpectedHash = o.ExpectedHash ?? loaded.GetDocument(found.Id)?.Hash };
         }
 
-        return new ModelBatch(operations);
+        return batch with { Operations = operations };
     }
 
     /// <summary>Why an upsert cannot name its element, or <see langword="null"/> with the name it uses.</summary>

@@ -1264,3 +1264,16 @@ export const SETTINGS_TAB_LABELS: Record<string, string> = {
   explorer: "Explorer",
   assistant: "Assistant",
 };
+
+const FIELD_WORDS: Readonly<Record<string, string>> = { displayName: "Display name", pluralName: "Plural name" };
+
+/** A model field or list name in plain words, as the inspector labels it: `alternateKeys` reads "Alternate keys". */
+export function fieldWords(name: string): string {
+  const known = FIELD_WORDS[name];
+  if (known) return known;
+  const spaced = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_.]/g, " ")
+    .toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}

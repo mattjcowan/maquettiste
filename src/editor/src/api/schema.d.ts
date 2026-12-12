@@ -498,6 +498,12 @@ export interface paths {
          *     diff but without their texts before and after, ids, diagnosticsAdded, diagnosticsRemoved, facts, impact). Its status follows
          *     its outcome as an apply's would, and as the rows import's dry run does: 200 when it would save, 409 for `conflict` or
          *     `referenced`, 404 for `not-found`, 422 for `invalid`. A batch that does not parse is 422 as without `dryRun`.
+         *
+         *     `restore=true` is meant for putting back earlier versions of documents, as the editor's undo and redo do; the engine does
+         *     not check that they are earlier versions. Two kinds of error are then reported in the items' diagnostics without refusing
+         *     the batch: an error on a document the batch's operations name, and an error on another document that is in conflict with
+         *     one of them (a duplicate name is reported on the file that sorts later). Every other error still refuses the batch, such
+         *     as one on a referrer that a delete rewrote, or a broken reference in another document.
          */
         post: operations["applyBatch"];
         delete?: never;
@@ -15824,6 +15830,8 @@ export interface operations {
             query?: {
                 /** @description `true`: only preview, writing nothing. Default `false`: apply. */
                 dryRun?: boolean;
+                /** @description `true`: an undo or redo; errors on the documents its operations name, and their conflicts with other documents, do not refuse it. Default `false`. */
+                restore?: boolean;
             };
             header?: never;
             path?: never;
