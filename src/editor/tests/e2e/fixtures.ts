@@ -4,7 +4,23 @@
 // 400 or more and every request that failed (method, URL, status or reason) and prints them with the console errors.
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
-export const test = base.extend<{ errors: string[] }>({
+/** The layout a person who has opened every panel once has (the DDL preview stays behind its edge). A first load with nothing saved
+ * starts with an empty inspector and an empty Problems panel closed; `freshLayout` keeps that for the specs that test it. */
+const OPENED_PANELS = JSON.stringify({ collapsed: ["ddl"] });
+
+export const test = base.extend<{ errors: string[]; freshLayout: boolean }>({
+  freshLayout: [false, { option: true }],
+  page: async ({ page, freshLayout }, provide) => {
+    if (!freshLayout)
+      await page.addInitScript((layout) => {
+        try {
+          if (!localStorage.getItem("mq.layout")) localStorage.setItem("mq.layout", layout);
+        } catch {
+          // about:blank has no storage.
+        }
+      }, OPENED_PANELS);
+    await provide(page);
+  },
   errors: [
     async ({ page }, use) => {
       const errors: string[] = [];
@@ -50,7 +66,8 @@ export const workspace = (page: Page, name: string): Promise<void> =>
 export async function keepDdlOpen(page: Page): Promise<void> {
   await page.addInitScript(() => {
     try {
-      if (!localStorage.getItem("mq.layout")) localStorage.setItem("mq.layout", JSON.stringify({ collapsed: [] }));
+      const saved = localStorage.getItem("mq.layout");
+      if (!saved || saved === JSON.stringify({ collapsed: ["ddl"] })) localStorage.setItem("mq.layout", JSON.stringify({ collapsed: [] }));
     } catch {
       // about:blank has no storage.
     }

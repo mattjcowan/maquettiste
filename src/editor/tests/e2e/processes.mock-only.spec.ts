@@ -12,7 +12,7 @@ async function openProcesses(page: Page) {
   await openEditor(page);
   await workspace(page, "Processes");
   const side = explorer(page);
-  await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 3 scenarios");
+  await expect(side.getByTestId("explorer-totals")).toHaveAttribute("title", "2 processes · 3 actors · 3 scenarios");
   return side;
 }
 
@@ -49,7 +49,7 @@ test("the Processes explorer walks domains, processes, states and actors by keyb
   await expect(side.getByTestId("explorer-folder-Roles")).toHaveAttribute("aria-expanded", "true");
   await expect(side.getByTestId("explorer-row-Approver")).toContainText("acts in");
   await search.fill("");
-  await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 3 scenarios");
+  await expect(side.getByTestId("explorer-totals")).toHaveAttribute("title", "2 processes · 3 actors · 3 scenarios");
 
   const tree = side.getByRole("tree", { name: "Processes" });
   await expect(side.getByTestId("explorer-folder-Catalog")).toHaveCount(0);
@@ -219,7 +219,7 @@ test("Verify scenarios, Export XState, Import XState and Delete from the row men
   await expect(page.getByRole("dialog")).toContainText("Its scenario is deleted with it.");
   await page.getByTestId("confirm-delete").click();
   await expect(side.getByTestId("explorer-row-InvoiceLifecycle")).toHaveCount(0);
-  await expect(side.getByTestId("explorer-totals")).toHaveText("2 processes · 3 actors · 2 scenarios");
+  await expect(side.getByTestId("explorer-totals")).toHaveAttribute("title", "2 processes · 3 actors · 2 scenarios");
 });
 
 test("a process is revealed in its new use folder after its use changes", async ({ page }) => {

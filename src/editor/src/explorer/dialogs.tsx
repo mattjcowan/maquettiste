@@ -1,6 +1,6 @@
 // The explorer's dialogs (explorer-redesign.md 1.8): Move to domain… (a domain's Open is the domain editor,
 // editors/DomainEditor), the delete confirmation and Add with related… (canvas in step, step 10).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useElements } from "@/api/queries";
 import type { DeletePlan, DeleteResolution, ElementSummary } from "@/api/types";
 import { useServices } from "@/app/context";
@@ -101,16 +101,11 @@ export function MoveDialog({
 }
 
 /**
- * Delete (1.8): the explorer opens it with the names of what to delete; it hands them straight to the explorer's
- * remove action (`onDelete`), which records the ids, and shows the delete plan dialog for them: what each way
- * through deletes, removes and clears, then one batch and one undo step.
+ * Delete (1.8): whatever asks (the explorer, a diagram, the bulk panel) records the ids with `requestDelete`; this one host,
+ * mounted in the shell, shows the delete plan dialog for them: what each way through deletes, removes and clears, then one
+ * batch and one undo step.
  */
-export function DeleteDialog({ names, onDelete }: { names: string[] | null; onClose: () => void; onDelete: () => void }) {
-  const handOver = useRef(onDelete);
-  handOver.current = onDelete;
-  useEffect(() => {
-    if (names) handOver.current();
-  }, [names]);
+export function DeleteHost() {
   const request = useDeleteRequest();
   const { queryClient, drafts, store } = useServices();
   const first = request ? (request.names.get(request.ids[0]) ?? request.ids[0]) : "";

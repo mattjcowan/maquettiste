@@ -119,45 +119,48 @@ export function EditorLayout({
 
   return (
     <section aria-label={`Editor: ${name}`} className="flex h-full min-h-0 flex-col bg-surface" data-testid="element-editor" data-kind={kind} data-id={id}>
-      <header className="flex flex-col gap-2 border-b border-default px-2 py-1">
-        <div className="flex items-center gap-2">
-          <KindIcon kind={kind} />
-          <h2 className="min-w-0 truncate text-16 font-semibold" data-testid="editor-title">
-            {name}
-          </h2>
-          <span className="text-12 text-secondary">{KIND_LABELS[kind]}</span>
-          <span className="flex-1" />
-          <span data-testid="editor-save-status">
-            {statusBadge(draft?.status, false, draft?.status === "invalid" ? 0 : diagnostics.filter((d) => d.severity === "error").length)}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-row"
-            label={compact ? "The header fields are folded on this tab" : details ? EDITOR_LABELS.hideDetails : EDITOR_LABELS.showDetails}
-            disabled={compact}
-            aria-expanded={shown}
-            data-testid="editor-details-toggle"
-            onClick={toggleDetails}
-          >
-            {shown ? <ChevronUp /> : <ChevronDown />}
-          </Button>
-        </div>
-        {draft?.error ? (
-          <p role="alert" className="text-12 text-danger">
-            {draft.error}
-          </p>
+      {/* The header and controls scroll inside a cap, so the tab strip and the rows below always stay in view. */}
+      <div className="max-h-[40%] min-h-0 shrink-0 overflow-auto" data-testid="editor-head">
+        <header className="flex flex-col gap-2 border-b border-default px-2 py-1">
+          <div className="flex items-center gap-2">
+            <KindIcon kind={kind} />
+            <h2 className="min-w-0 truncate text-16 font-semibold" data-testid="editor-title">
+              {name}
+            </h2>
+            <span className="text-12 text-secondary">{KIND_LABELS[kind]}</span>
+            <span className="flex-1" />
+            <span data-testid="editor-save-status">
+              {statusBadge(draft?.status, false, draft?.status === "invalid" ? 0 : diagnostics.filter((d) => d.severity === "error").length)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-row"
+              label={compact ? "The header fields are folded on this tab" : details ? EDITOR_LABELS.hideDetails : EDITOR_LABELS.showDetails}
+              disabled={compact}
+              aria-expanded={shown}
+              data-testid="editor-details-toggle"
+              onClick={toggleDetails}
+            >
+              {shown ? <ChevronUp /> : <ChevronDown />}
+            </Button>
+          </div>
+          {draft?.error ? (
+            <p role="alert" className="text-12 text-danger">
+              {draft.error}
+            </p>
+          ) : null}
+          {/* A rights finding (MQ99xx, or any finding on a rights row) shows inline and in Problems; the line here would count it again. */}
+          <FindingsSummary diagnostics={diagnostics.filter((d) => !isRightsFinding(d))} element={id} />
+          {shown ? <HeaderFields {...ctx} translations={translations} /> : null}
+        </header>
+        {shown ? (
+          <div className="border-b border-default px-2 py-1" data-testid="editor-controls">
+            {controls}
+          </div>
         ) : null}
-        {/* A rights finding (MQ99xx, or any finding on a rights row) shows inline and in Problems; the line here would count it again. */}
-        <FindingsSummary diagnostics={diagnostics.filter((d) => !isRightsFinding(d))} element={id} />
-        {shown ? <HeaderFields {...ctx} translations={translations} /> : null}
-      </header>
-      {shown ? (
-        <div className="border-b border-default px-2 py-1" data-testid="editor-controls">
-          {controls}
-        </div>
-      ) : null}
+      </div>
       <Tabs value={current} onValueChange={(v) => store.getState().updateEditors((s) => setView(s, kind, v))} className="flex min-h-0 flex-1 flex-col">
-        <TabsList aria-label={`${KIND_LABELS[kind]} editor views`} className="h-[29px] shrink-0 overflow-x-auto overflow-y-hidden">
+        <TabsList aria-label={`${KIND_LABELS[kind]} editor views`} className="h-[29px] shrink-0 overflow-x-auto overflow-y-hidden mq-no-scrollbar">
           {list.map((t) => (
             <TabsTrigger key={t.value} value={t.value} disabled={t.disabled} title={t.title}>
               {t.label}

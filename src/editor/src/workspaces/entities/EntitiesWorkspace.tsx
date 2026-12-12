@@ -24,12 +24,14 @@ import * as endpoints from "@/api/endpoints";
 import type { CategoryTreeDoc, DiagramDoc, EntityDoc, ModelJson, PackageDoc, RelationDoc } from "@/api/types";
 import { useEditor } from "@/state/store";
 import { indexLookup, categoryColorIndex } from "@/model/index";
-import { typeLabel } from "@/model/model";
+import { displayName, typeLabel } from "@/model/model";
 import { newId } from "@/lib/ids";
 import { local } from "@/lib/storage";
 import { loadPositions, measuredSizes, removePositions, type StoredPositions } from "@/lib/positions";
 import { useServices } from "@/app/context";
 import { useEditorNavigation } from "@/app/navigation";
+import { RowMenu, type RowMenuItem } from "@/explorer/RowMenu";
+import { requestDelete } from "@/explorer/deleteRequest";
 import { Toolbar, EmptyState } from "@/components/ui/misc";
 import { CreateButtons } from "@/explorer/NewElementDialog";
 import { errorCounts as errorCountsOf } from "@/explorer/tree";
@@ -99,10 +101,12 @@ import {
 } from "@/canvas/model";
 import { addToDiagram, createWithMember } from "./actions";
 import { NewEntityDialog, NewRelationDialog, type NewRelationInput } from "./dialogs";
-import { allOf, DOMAIN_VIEWS_LABEL, KIND_LABELS } from "@/model/labels";
+import { allOf, DOMAIN_VIEWS_LABEL, KIND_LABELS, USED_LABEL } from "@/model/labels";
 
 const nodeTypes = { entity: EntityNode, types: TypesNode };
 const edgeTypes = { relation: RelationEdge, types: TypesEdge };
+
+type DiagramMenuAction = "open" | "toggle-lines" | "where-used" | "remove" | "delete" | "new-entity" | "fit-view" | "auto-layout";
 
 type FlowNode = EntityFlowNode | TypesFlowNode;
 type FlowEdge = RelationFlowEdge | TypesFlowEdge;
@@ -294,7 +298,14 @@ function EntitiesCanvas() {
   // The collapsed relations of a domain's canvas, latest first: a toggle made while the domain's diagram is being created still goes into it.
   const latestCollapsed = useRef<readonly string[] | undefined>(undefined);
   const toggleRelation = useCallback((id: string) => toggleRef.current(id), []);
-  const [typesMenu, setTypesMenu] = useState<{ id: string; collapsed: boolean; x: number; y: number } | null>(null);
+  // The right-click menu of the canvas: a card, a line (a relation with several types also offers its lines toggle) or the empty pane.
+  const [diagramMenu, setDiagramMenu] = useState<{
+    target: "entity" | "relation" | "pane";
+    id: string;
+    collapsed: boolean | null;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const memberOf = useMemo(() => new Map(members.map((m) => [m.element, m])), [members]);
   const relations = useMemo(() => relationLookup(lookup.rows), [lookup]);
@@ -692,18 +703,42 @@ function EntitiesCanvas() {
   );
 
   // The handlers of the lines and nodes of a relation with several types are stable, so they do not draw every card and line again.
-  const onEdgeContextMenu = useCallback((e: React.MouseEvent, edge: FlowEdge) => {
-    const data = edge.data as { canToggle?: boolean; collapsed?: boolean; relation?: RelationDoc } | undefined;
-    if (edge.type !== "types" || !data?.canToggle || !data.relation) return;
+  const onEdgeContextMenu = useCallback(
+    (e: React.MouseEvent, edge: FlowEdge) => {
+      const id = relationOfFlowId(edge.id);
+      if (lookup.byId.get(id)?.kind !== "relation") return;
+      const data = edge.data as { canToggle?: boolean; collapsed?: boolean } | undefined;
+      e.preventDefault();
+      setDiagramMenu({
+        target: "relation",
+        id,
+        collapsed: edge.type === "types" && data?.canToggle ? data.collapsed === true : null,
+        x: e.clientX,
+        y: e.clientY,
+      });
+    },
+    [lookup],
+  );
+  const onNodeContextMenu = useCallback(
+    (e: React.MouseEvent, node: FlowNode) => {
+      const id = relationOfFlowId(node.id);
+      const kind = lookup.byId.get(id)?.kind;
+      if (kind !== "entity" && kind !== "relation") return;
+      const data = node.data as { canToggle?: boolean; collapsed?: boolean };
+      e.preventDefault();
+      setDiagramMenu({
+        target: kind,
+        id,
+        collapsed: node.type === "types" && data.canToggle ? data.collapsed === true : null,
+        x: e.clientX,
+        y: e.clientY,
+      });
+    },
+    [lookup],
+  );
+  const onPaneContextMenu = useCallback((e: React.MouseEvent | MouseEvent) => {
     e.preventDefault();
-    setTypesMenu({ id: data.relation.id, collapsed: data.collapsed === true, x: e.clientX, y: e.clientY });
-  }, []);
-  const onNodeContextMenu = useCallback((e: React.MouseEvent, node: FlowNode) => {
-    if (node.type !== "types") return;
-    const data = node.data as { canToggle?: boolean; collapsed?: boolean; relationId?: string };
-    if (!data.canToggle || !data.relationId) return;
-    e.preventDefault();
-    setTypesMenu({ id: data.relationId, collapsed: data.collapsed === true, x: e.clientX, y: e.clientY });
+    setDiagramMenu({ target: "pane", id: "", collapsed: null, x: e.clientX, y: e.clientY });
   }, []);
   // A click on a line or node of such a relation selects the relation (they are not selectable on their own, see above).
   const onEdgeClick = useCallback(
@@ -944,6 +979,59 @@ function EntitiesCanvas() {
   }, [centerRequest, nodes, flow, lookup, relations, programmatic]);
 
   const [newEntityOpen, setNewEntityOpen] = useState(false);
+  const removable = view?.type === "diagram" && !diagramDomain;
+  const diagramMenuTitle = diagramMenu?.target === "pane" ? "Diagram" : (lookup.byId.get(diagramMenu?.id ?? "")?.name ?? "");
+  const diagramMenuItems = useMemo<RowMenuItem<DiagramMenuAction>[]>(() => {
+    if (!diagramMenu) return [];
+    if (diagramMenu.target === "pane")
+      return [
+        { id: "new-entity", label: "New entity" },
+        { id: "fit-view", label: "Fit view", separator: true },
+        { id: "auto-layout", label: "Auto-layout", disabled: layingOut },
+      ];
+    const items: RowMenuItem<DiagramMenuAction>[] = [{ id: "open", label: "Open editor" }];
+    if (diagramMenu.collapsed !== null) items.push({ id: "toggle-lines", label: toggleLabel(diagramMenu.collapsed), testId: "relation-lines-menu-toggle" });
+    items.push({ id: "where-used", label: USED_LABEL });
+    if (diagramMenu.target === "entity" && removable) items.push({ id: "remove", label: "Remove from diagram" });
+    items.push({ id: "delete", label: "Delete…", danger: true });
+    return items;
+  }, [diagramMenu, removable, layingOut]);
+  const runDiagramMenu = (action: DiagramMenuAction) => {
+    const target = diagramMenu;
+    setDiagramMenu(null);
+    if (!target) return;
+    const row = lookup.byId.get(target.id);
+    switch (action) {
+      case "open":
+        if (row) openEditor(row, true);
+        break;
+      case "toggle-lines":
+        toggleRelation(target.id);
+        break;
+      case "where-used":
+        store.getState().showReferences(target.id);
+        break;
+      case "remove":
+        if (view?.type === "diagram")
+          drafts.edit(view.id, (json) => {
+            const doc = json as unknown as DiagramDoc;
+            doc.members = (doc.members ?? []).filter((m) => m.element !== target.id);
+          });
+        break;
+      case "delete":
+        if (row) requestDelete({ ids: [row.id], names: new Map([[row.id, displayName(row)]]) });
+        break;
+      case "new-entity":
+        setNewEntityOpen(true);
+        break;
+      case "fit-view":
+        void flow.fitView({ padding: 0.15, duration: 0 });
+        break;
+      case "auto-layout":
+        void autoLayout(true);
+        break;
+    }
+  };
   // The palette's New entity (4.8) opens the same dialog as the toolbar button.
   const command = useEditor(store, (s) => s.command);
   useEffect(() => {
@@ -1211,6 +1299,7 @@ function EntitiesCanvas() {
           onEdgesChange={onEdgesChange}
           onEdgeContextMenu={onEdgeContextMenu}
           onNodeContextMenu={onNodeContextMenu}
+          onPaneContextMenu={onPaneContextMenu}
           onEdgeClick={onEdgeClick}
           onNodeClick={onNodeClick}
           onNodeDoubleClick={onNodeDoubleClick}
@@ -1238,25 +1327,12 @@ function EntitiesCanvas() {
           ) : null}
         </ReactFlow>
       </div>
-      <DropdownMenu open={!!typesMenu} onOpenChange={(open) => !open && setTypesMenu(null)} modal={false}>
-        <DropdownMenuTrigger asChild>
-          <span aria-hidden className="pointer-events-none fixed size-0" style={{ left: typesMenu?.x ?? 0, top: typesMenu?.y ?? 0 }} />
-        </DropdownMenuTrigger>
-        {typesMenu ? (
-          <DropdownMenuContent align="start" aria-label="Relationship lines" data-testid="relation-lines-menu">
-            <DropdownMenuItem
-              title={toggleLabel(typesMenu.collapsed)}
-              onSelect={() => {
-                toggleRelation(typesMenu.id);
-                setTypesMenu(null);
-              }}
-              data-testid="relation-lines-menu-toggle"
-            >
-              {toggleLabel(typesMenu.collapsed)}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        ) : null}
-      </DropdownMenu>
+      <RowMenu<DiagramMenuAction>
+        menu={diagramMenu ? { x: diagramMenu.x, y: diagramMenu.y, title: diagramMenuTitle, items: diagramMenuItems } : null}
+        onClose={() => setDiagramMenu(null)}
+        onRun={runDiagramMenu}
+        testId={`diagram-menu-${diagramMenu?.target === "entity" ? "card" : (diagramMenu?.target ?? "pane")}`}
+      />
       <NewEntityDialog
         key={newEntityOpen ? `open:${newEntityDomain ?? ""}` : "closed"}
         open={newEntityOpen}

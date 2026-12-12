@@ -67,7 +67,7 @@ export interface ExplainAsk {
   seq: number;
 }
 
-const COLS = "grid grid-cols-[88px_minmax(0,1.3fr)_minmax(0,128px)_minmax(0,120px)_minmax(0,1fr)] items-center gap-2";
+const COLS = "grid grid-cols-[88px_minmax(0,3fr)_minmax(0,96px)_minmax(0,96px)_minmax(0,1fr)] items-center gap-2";
 
 /** The summary lines: "sql-ddl: 4 units, 12 files to add, 3 to modify, 1 orphan to delete". */
 export function PlanSummary({ plan }: { plan: GenerationPlan }) {
@@ -573,7 +573,12 @@ export function UnchangedUnits({ planId, plan }: { planId: string; plan: Generat
 
 /** Explain any unit for any element, planned or not (POST /api/generate/explain). */
 export function ExplainForm({ planId, plan, ask }: { planId: string | null; plan: GenerationPlan | null; ask?: ExplainAsk | null }) {
-  const packs = useMemo(() => [...new Set(plan?.units.map((u) => u.pack ?? "").filter(Boolean) ?? [])].sort(), [plan]);
+  const project = usePacks();
+  // Before a plan there are no units to name the packs: the project's own packs are offered.
+  const packs = useMemo(() => {
+    const planned = [...new Set(plan?.units.map((u) => u.pack ?? "").filter(Boolean) ?? [])].sort();
+    return planned.length ? planned : (project.data ?? []).map((p) => p.name).sort();
+  }, [plan, project.data]);
   const [pack, setPack] = useState("");
   const [unit, setUnit] = useState("");
   const { store } = useServices();

@@ -173,6 +173,10 @@ export interface EditorState {
   explorerCollapsed: boolean;
   inspectorCollapsed: boolean;
   bottomCollapsed: boolean;
+  /** Panels the user has not toggled yet (see Layout.auto): their closed state follows what they have to show. */
+  autoPanels: Panel[];
+  /** The first validation answer has been looked at to open Problems or leave it closed (not saved; Reset layout clears it). */
+  problemsDecided: boolean;
   /** The editor tab strip is hidden (the editors still show; a slim strip brings it back). */
   tabsCollapsed: boolean;
   /** The top bar's secondary controls are hidden. */
@@ -295,6 +299,10 @@ export interface EditorActions {
   toggle(panel: Panel, collapsed?: boolean): void;
   /** Every panel open, the default sizes, no pinned second explorer; the saved layout is cleared. */
   resetLayout(): void;
+  /** The inspector has something to show (a selection or an open editor): while it is automatic, the first time opens it. */
+  inspectorHasContent(): void;
+  /** The first validation answer: `found` says it has any finding. Decides once whether the automatic Problems panel opens. */
+  decideProblems(found: boolean): void;
   setSettingsTab(tab: string | null): void;
   setTheme(theme: ThemeChoice): void;
   setPaletteOpen(open: boolean): void;
@@ -394,6 +402,11 @@ function initialExplorer(): ExplorerSlice {
   };
 }
 
+/** The automatic panels without `panel`: the user (or the first thing it had to show) has settled it. */
+function withoutAuto(auto: Panel[], panel: Panel): Panel[] {
+  return auto.includes(panel) ? auto.filter((p) => p !== panel) : auto;
+}
+
 /** The recent list with `id` first (the same array when it already is), the first 20 kept in localStorage. */
 function withRecent(recent: string[], id: string): string[] {
   if (recent[0] === id) return recent;
@@ -434,6 +447,8 @@ export function createEditorStore(): EditorStore {
     explorerCollapsed: layout.collapsed.explorer,
     inspectorCollapsed: layout.collapsed.inspector,
     bottomCollapsed: layout.collapsed.bottom,
+    autoPanels: layout.auto,
+    problemsDecided: false,
     tabsCollapsed: layout.collapsed.tabs,
     topbarCollapsed: layout.collapsed.topbar,
     tablesCollapsed: layout.collapsed.tables,
@@ -595,10 +610,18 @@ export function createEditorStore(): EditorStore {
       else set({ inspectedTable: { ...t, column: null, part } });
     },
     setActiveDatabase: (id) => set({ activeDatabase: id }),
-    setBottomTab: (tab) => set({ bottomTab: tab, bottomCollapsed: false }),
+    setBottomTab: (tab) => set({ bottomTab: tab, bottomCollapsed: false, autoPanels: withoutAuto(get().autoPanels, "bottom") }),
     toggle: (panel, collapsed) => {
       const key = `${panel}Collapsed` as const;
-      set({ [key]: collapsed ?? !get()[key] } as Partial<EditorState>);
+      set({ [key]: collapsed ?? !get()[key], autoPanels: withoutAuto(get().autoPanels, panel) } as Partial<EditorState>);
+    },
+    inspectorHasContent: () => {
+      if (get().autoPanels.includes("inspector")) get().toggle("inspector", false);
+    },
+    decideProblems: (found) => {
+      if (get().problemsDecided) return;
+      set({ problemsDecided: true });
+      if (found && get().autoPanels.includes("bottom")) get().toggle("bottom", false);
     },
     resetLayout: () => {
       clearLayout();
@@ -608,8 +631,10 @@ export function createEditorStore(): EditorStore {
         inspectorSize: d.inspectorSize,
         bottomSize: d.bottomSize,
         explorerCollapsed: false,
-        inspectorCollapsed: false,
-        bottomCollapsed: false,
+        inspectorCollapsed: d.collapsed.inspector,
+        bottomCollapsed: d.collapsed.bottom,
+        autoPanels: [...d.auto],
+        problemsDecided: false,
         tabsCollapsed: false,
         topbarCollapsed: false,
         tablesCollapsed: d.collapsed.tables,
@@ -660,7 +685,8 @@ export function createEditorStore(): EditorStore {
       set({ history: next, selection: next.current, selectionBy: { ...get().selectionBy, [get().explorer.active]: next.current }, focus: null });
       return next.current;
     },
-    showReferences: (id) => set({ references: id, ...(id ? { bottomTab: "references" as const, bottomCollapsed: false } : {}) }),
+    showReferences: (id) =>
+      set({ references: id, ...(id ? { bottomTab: "references" as const, bottomCollapsed: false, autoPanels: withoutAuto(get().autoPanels, "bottom") } : {}) }),
     // A go-to (a definition, a where-used row, a breadcrumb, back and forward) opens the element: it is a recent one.
     requestCenter: (id) => set({ centerRequest: { id, nonce: (get().centerRequest?.nonce ?? 0) + 1 }, recent: withRecent(get().recent, id) }),
     // The dialogs that write: none opens while a snapshot is shown read-only.
@@ -705,7 +731,8 @@ export function createEditorStore(): EditorStore {
       set({
         output: [...get().output, { id: ++outputId, time: new Date().toISOString(), level, text, jobId }].slice(-500),
       }),
-    showDiff: (diff) => set({ diff, ...(diff ? { bottomTab: "diff" as const, bottomCollapsed: false } : {}) }),
+    showDiff: (diff) =>
+      set({ diff, ...(diff ? { bottomTab: "diff" as const, bottomCollapsed: false, autoPanels: withoutAuto(get().autoPanels, "bottom") } : {}) }),
     setConnection: (connection) => set({ connection }),
     setGeneration: (patch) => set({ generation: { ...get().generation, ...patch } }),
   }));
@@ -719,6 +746,7 @@ type LayoutFields = Pick<
   | "explorerCollapsed"
   | "inspectorCollapsed"
   | "bottomCollapsed"
+  | "autoPanels"
   | "tabsCollapsed"
   | "topbarCollapsed"
   | "tablesCollapsed"
@@ -758,6 +786,7 @@ export function layoutOf(state: LayoutFields): Layout {
     tablesSize: state.tablesSize,
     ddlSize: state.ddlSize,
     pinned: state.explorer.pinned,
+    auto: state.autoPanels,
   };
 }
 

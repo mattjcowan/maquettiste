@@ -110,6 +110,11 @@ describe("context menus (1.8)", () => {
     );
     // Mapping happens on the Storage tab and through those actions only: no Map to database… anywhere.
     expect(ids([{ type: "domain", kind: "package", element: true }])).not.toContain("map-to-database");
+    // The domain menu is in groups: Open, then the New kinds, rename and move, storage, rows and bulk, Delete.
+    const domain = menuFor([{ type: "domain", kind: "package", element: true }]);
+    expect(domain.filter((i) => i.separator).map((i) => i.id)).toEqual(["new:entity", "rename", "storage:entities-from-tables", "export-seeds"]);
+    expect(domain[0].id).toBe("open");
+    expect(domain.at(-1)?.id).toBe("delete");
     expect(menuFor([entity]).find((i) => i.id === "favorite")?.label).toBe("Add to favorites");
     expect(menuFor([{ ...entity, favorite: true }]).find((i) => i.id === "favorite")?.label).toBe("Remove from favorites");
     expect(ids([{ type: "folder", kind: "entity", element: false }])).toEqual(["new:entity", "open-as-table", "select-all", "expand-all"]);

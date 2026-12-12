@@ -17,6 +17,8 @@ export interface RowMenuItem<Id extends string = string> {
   disabled?: boolean;
   /** A separator comes before the item. */
   separator?: boolean;
+  /** A test id for the item. */
+  testId?: string;
 }
 
 export interface RowMenuState<Item extends RowMenuItem = MenuItem> {
@@ -56,6 +58,7 @@ export function RowMenu<Id extends string = MenuActionId>({
                 className={item.danger ? "text-danger" : undefined}
                 disabled={!!item.disabledNote || !!item.disabled}
                 title={item.disabledNote}
+                data-testid={item.testId}
                 onSelect={() => onRun(item.id)}
               >
                 {item.label}

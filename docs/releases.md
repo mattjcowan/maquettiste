@@ -5,6 +5,29 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
+## 0.32.0 (not released yet)
+
+- **Quieter first load.** The inspector and the bottom panel start closed. The inspector opens the first time you select
+  something. Problems opens once if the first check finds anything; a clean model leaves it closed, and a later problem only
+  shows on the badge. Once you open or close a panel, or open it by a tab, References or a diff, it stays as you left it.
+  Reset layout brings this first-load state back.
+- **Right-click menus on the Domain model diagram.** A card has Open editor, Used, Remove from diagram (on a diagram you
+  built yourself) and Delete. A relation line has Open editor, Used and Delete. The empty canvas has New entity, Fit view
+  and Auto-layout.
+- **Recent elements in Ctrl+K.** With nothing typed, the palette lists the elements you opened last, then the commands.
+- **A grouped domain menu.** The right-click menu of a domain is in groups: Open, New, Rename and Move, storage, rows and
+  seed data, then Delete.
+- **Layout fixes.**
+  - A tall editor header scrolls inside its own area, so the tabs and the grid below stay in view in a short window.
+  - The editor tab strip is no longer clipped by its scrollbar.
+  - The planned files list on Generate has more room for the file path.
+  - The explorer header shows the first count and puts all the totals in a tooltip.
+  - The inspector hides Open editor when that element's editor is already showing.
+  - A double click on a table card on the Databases diagram opens its table editor.
+  - Before a plan, Explain on Generate offers the project's packs.
+  - Delete on a diagram (the Delete key on the Databases diagram, Delete… in the new menus) works while the explorer is
+    folded away. Before, nothing happened until the explorer was shown again.
+
 ## 0.31.0 (2026-12-12)
 
 - **Bulk changes as rows.** Take the elements of one kind, or the items of one list inside them (an entity's attributes, an
