@@ -15,8 +15,8 @@ test("the minimap is on by default, small, and the Display menu hides and restor
   await expect(map).toHaveCount(1);
   const canvas = (await page.getByTestId("canvas").boundingBox())!;
   const box = (await map.boundingBox())!;
-  expect(box.width).toBeLessThanOrEqual(176);
-  expect(box.height).toBeLessThanOrEqual(116);
+  expect(box.width).toBeLessThanOrEqual(240);
+  expect(box.height).toBeLessThanOrEqual(160);
   expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width);
   expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height);
 

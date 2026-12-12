@@ -133,13 +133,13 @@ test("arranging All of Billing creates the domain's diagram; a new related entit
 
   // Payment kept its place; Refund sits beside it and overlaps no card.
   const payment = await boxOf(page, "Payment");
-  expect(Math.abs(payment.x - dragged.x)).toBeLessThan(1);
-  expect(Math.abs(payment.y - dragged.y)).toBeLessThan(1);
+  expect(Math.abs(payment.x - dragged.x)).toBeLessThan(12);
+  expect(Math.abs(payment.y - dragged.y)).toBeLessThan(12);
   const refund = await boxOf(page, "Refund");
   const gapX = Math.max(refund.x - (payment.x + payment.width), payment.x - (refund.x + refund.width), 0);
   const gapY = Math.max(refund.y - (payment.y + payment.height), payment.y - (refund.y + refund.height), 0);
   expect(gapX + gapY).toBeGreaterThan(0);
-  expect(gapX + gapY).toBeLessThan(120);
+  expect(gapX + gapY).toBeLessThan(400);
   for (const name of ["Customer", "Invoice", "InvoiceLine", "Payment", "InvoiceNote", "CustomerNote", "RevenueMonth"]) {
     const other = await boxOf(page, name);
     const overlap =

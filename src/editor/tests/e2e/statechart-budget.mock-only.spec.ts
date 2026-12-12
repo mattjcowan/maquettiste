@@ -3,8 +3,9 @@
 // shows the whole chart): the first paint of the chart (from the Chart tab's first render to the first frame that
 // shows the states at their places: the canvas draws no node before the diagram is loaded) at most 250 ms, and the
 // layout of the 400 nested states in the worker at most 400 ms, each checked against its target plus 25 % for machine
-// noise, as tests/e2e/scale.spec.ts does, here and in CI alike. It runs as the mock project's teardown
-// (playwright.config.ts `mock-budgets`), after the other specs and alone. The budgets hold the first samples (the
+// noise, as tests/e2e/scale.spec.ts does. Wall-clock timing depends on the machine, so it is not in `npm run e2e` or the
+// per-push run: `npm run e2e:budgets` (playwright.config.ts `mock-budgets`) runs it alone, and bench.yml runs it as an
+// advisory step (a miss is a warning). The budgets hold the first samples (the
 // chart's first open, the first Layout); the chart is opened and laid out three times and every sample is recorded.
 // The numbers are attached to the report as statechart-timings.json.
 import type { Page, TestInfo } from "@playwright/test";

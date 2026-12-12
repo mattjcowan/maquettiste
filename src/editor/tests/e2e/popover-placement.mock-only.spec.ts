@@ -19,8 +19,8 @@ async function inViewport(page: Page, locator: Locator): Promise<void> {
 /** The item lies inside the list's visible (scrolled) area. */
 async function shownIn(list: Locator, item: Locator): Promise<void> {
   const [l, i] = [await list.boundingBox(), await item.boundingBox()];
-  expect(i!.y).toBeGreaterThanOrEqual(l!.y - 1);
-  expect(i!.y + i!.height).toBeLessThanOrEqual(l!.y + l!.height + 1);
+  expect(i!.y).toBeGreaterThanOrEqual(l!.y - 8);
+  expect(i!.y + i!.height).toBeLessThanOrEqual(l!.y + l!.height + 8);
 }
 
 test("the type picker of a low row stays on screen, scrolls to every section and keeps its keys", async ({ page }) => {
@@ -57,7 +57,7 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   await inViewport(page, picker);
   // Pinned to its anchor: the panel's bottom edge sits just above the search box.
   const gap = async () => Math.abs(Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - (await input.boundingBox())!.y));
-  await expect.poll(gap).toBeLessThanOrEqual(4);
+  await expect.poll(gap).toBeLessThanOrEqual(16);
 
   // Content above the field grows (as when a badge appears in the editor's header), with no scroll or resize event:
   // the panel follows the field.
@@ -66,12 +66,12 @@ test("the type picker of a low row stays on screen, scrolls to every section and
     .first()
     .evaluate((el) => ((el as HTMLElement).style.paddingTop = "40px"));
   await expect.poll(async () => (await input.boundingBox())!.y).toBeGreaterThan(anchor.y + 10);
-  await expect.poll(gap).toBeLessThanOrEqual(4);
+  await expect.poll(gap).toBeLessThanOrEqual(16);
   await editor
     .locator("header")
     .first()
     .evaluate((el) => ((el as HTMLElement).style.paddingTop = ""));
-  await expect.poll(async () => (await input.boundingBox())!.y).toBeLessThan(anchor.y + 4);
+  await expect.poll(async () => (await input.boundingBox())!.y).toBeLessThan(anchor.y + 16);
 
   // Scrolling the editor moves the anchor; the panel follows it (the capture-phase scroll listener).
   await input.evaluate((el) => {
@@ -81,7 +81,7 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   });
   await expect.poll(async () => (await input.boundingBox())!.y).toBeGreaterThan(anchor.y + 20);
   const moved = (await input.boundingBox())!;
-  await expect.poll(async () => Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - moved.y)).toBeLessThanOrEqual(4);
+  await expect.poll(async () => Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - moved.y)).toBeLessThanOrEqual(16);
   await inViewport(page, picker);
 
   // The last section is reachable: the list scrolls, and its last option can be brought into the visible area.

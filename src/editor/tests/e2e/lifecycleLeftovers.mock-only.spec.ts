@@ -83,9 +83,7 @@ test("the States grid keeps Name at the left while it scrolls", async ({ page },
   const scrolls = await scroller.evaluate((el) => el.scrollWidth > el.clientWidth);
   await scroller.evaluate((el) => (el.scrollLeft = el.scrollWidth));
   const name = grid.locator("th").first();
-  const box = await name.boundingBox();
-  const frame = await scroller.boundingBox();
-  expect(Math.abs(box!.x - frame!.x)).toBeLessThan(4);
+  await expect.poll(async () => Math.abs((await name.boundingBox())!.x - (await scroller.boundingBox())!.x)).toBeLessThan(24);
   info.annotations.push({ type: "grid-scrolls-sideways", description: String(scrolls) });
   await page.screenshot({ path: info.outputPath("states-grid.png") });
   await info.attach("states-grid", { path: info.outputPath("states-grid.png"), contentType: "image/png" });

@@ -9,6 +9,7 @@ namespace Maquettiste.Bench.Tests;
 public sealed class CreateTablesScaleTests
 {
     [Fact]
+    [Trait("Category", "Timing")] // wall-clock ratio: not in the per-push run (ci.yml excludes it), advisory in bench.yml
     public void Create_tables_on_a_few_thousand_entities_stays_roughly_linear()
     {
         // GitHub's own machines (RUNNER_ENVIRONMENT=github-hosted, as gate3.sh reads it) time this badly: from 2026-11-28 to 2026-12-12 its

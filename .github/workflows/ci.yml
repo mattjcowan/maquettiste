@@ -5,7 +5,9 @@ name: ci
 # - build (ubuntu, macos): restore and build the solution (warnings are errors); on ubuntu the functions are also compiled with the
 #   host's default imports. The bin/Release folders go to the other jobs as one artifact per OS.
 # - test (OS x part): the .NET suites in five parts per OS, so the slowest part sets the time. A part's tests are a project, or one
-#   half of one: each "b" filter is the exact complement of its "a" filter, so no test is left out or run twice. The functions'
+#   half of one: each "b" filter is the exact complement of its "a" filter, so no test is left out or run twice. Tests
+#   with the xunit trait Category=Timing (wall-clock ratios; they fail on a slow machine, not on a bug) are left out of every
+#   filter and run in bench.yml, advisory. The functions'
 #   tests run in the functions job.
 # - functions (OS), typescript pack, determinism (OS): on the same build.
 # - image: the editor image, built once (Docker's layer cache kept in GitHub's cache, so an unchanged base and its packages are not
@@ -95,19 +97,19 @@ jobs:
         include:
           - part: engine-a
             projects: tests/Maquettiste.Engine.Tests/Maquettiste.Engine.Tests.csproj
-            filter: FullyQualifiedName~Maquettiste.Engine.Tests.Integration.|FullyQualifiedName~Maquettiste.Engine.Tests.Editor.|FullyQualifiedName~Maquettiste.Engine.Tests.Store.
+            filter: (FullyQualifiedName~Maquettiste.Engine.Tests.Integration.|FullyQualifiedName~Maquettiste.Engine.Tests.Editor.|FullyQualifiedName~Maquettiste.Engine.Tests.Store.)&Category!=Timing
           - part: engine-b
             projects: tests/Maquettiste.Engine.Tests/Maquettiste.Engine.Tests.csproj
-            filter: FullyQualifiedName!~Maquettiste.Engine.Tests.Integration.&FullyQualifiedName!~Maquettiste.Engine.Tests.Editor.&FullyQualifiedName!~Maquettiste.Engine.Tests.Store.
+            filter: FullyQualifiedName!~Maquettiste.Engine.Tests.Integration.&FullyQualifiedName!~Maquettiste.Engine.Tests.Editor.&FullyQualifiedName!~Maquettiste.Engine.Tests.Store.&Category!=Timing
           - part: cli-a
             projects: tests/Maquettiste.Cli.Tests/Maquettiste.Cli.Tests.csproj
-            filter: FullyQualifiedName~Maquettiste.Cli.Tests.BenchTests.|FullyQualifiedName~Maquettiste.Cli.Tests.McpReadTests.|FullyQualifiedName~Maquettiste.Cli.Tests.McpWriteTests.
+            filter: (FullyQualifiedName~Maquettiste.Cli.Tests.BenchTests.|FullyQualifiedName~Maquettiste.Cli.Tests.McpReadTests.|FullyQualifiedName~Maquettiste.Cli.Tests.McpWriteTests.)&Category!=Timing
           - part: cli-b
             projects: tests/Maquettiste.Cli.Tests/Maquettiste.Cli.Tests.csproj
-            filter: FullyQualifiedName!~Maquettiste.Cli.Tests.BenchTests.&FullyQualifiedName!~Maquettiste.Cli.Tests.McpReadTests.&FullyQualifiedName!~Maquettiste.Cli.Tests.McpWriteTests.
+            filter: FullyQualifiedName!~Maquettiste.Cli.Tests.BenchTests.&FullyQualifiedName!~Maquettiste.Cli.Tests.McpReadTests.&FullyQualifiedName!~Maquettiste.Cli.Tests.McpWriteTests.&Category!=Timing
           - part: packs
             projects: tests/Maquettiste.Packs.Tests/Maquettiste.Packs.Tests.csproj tests/Maquettiste.Bench.Tests/Maquettiste.Bench.Tests.csproj
-            filter: ""
+            filter: Category!=Timing
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -212,6 +212,7 @@ public sealed class PartsAndCopyTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")] // wall-clock ratio: not in the per-push run (ci.yml excludes it), advisory in bench.yml
     public void Parts_that_multiply_are_ordered_in_time_linear_in_their_number()
     {
         // Each level owns two parts of the next through two compositions (MQ3016, but such a model loads), and each part points at its owner's
