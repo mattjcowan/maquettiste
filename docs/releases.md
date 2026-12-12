@@ -58,6 +58,32 @@ Smaller editor fixes:
 - **The type picker and other pop-up lists stay against their field** when something above it on the page changes size,
   such as a warning badge appearing in the editor's header. Before, the list could be left 24 pixels away.
 
+Fixes to the bulk changes and the grids:
+
+- **Undo works after Fix all**, and after any change that cleared an error: putting back an element that had an error
+  before is no longer refused. Undo and redo send `POST /api/model/batch?restore=true`, which reports errors on the elements
+  it puts back, and their duplicate names with other elements, without refusing; any other error still refuses it.
+- **Undo after a bad paste** in a grid drops the open element's unsaved, refused edit first ("Discarded the unsaved change to …") and
+  keeps your last saved change.
+- **Add to all** on a stereotype is turned off, with the reason, when the stereotype does not apply to every selected kind.
+- **Open as table** on a domain includes the domains under it, as Find and replace does.
+- **An open table follows the model**: after Undo, Redo or another change it reads its rows again in place, keeping the
+  pages read and the scroll; when it has edits not applied yet, it keeps them and says the model changed.
+- **The table's toolbar wraps** instead of squeezing the Kind and List lists, and its first view leaves out the second
+  name column.
+- **Export rows…, Import rows… and Find and replace… for the whole model** are in the Domain model explorer's "…" menu and
+  in Ctrl+K.
+- **Export rows and Import rows start on Entity**, and lists show plain names ("Alternate keys").
+- **The panel for many elements** shows plain field names, and Export rows of these says how many files it downloaded.
+- **Fix all lists the elements** it will change.
+- **The attribute grid's hint line** names Space and Ctrl+C/V; the column grid marks its selected rows for screen readers.
+
+Other editor fixes:
+
+- **The path above the screen** names Databases or Reference data when nothing is picked there, instead of the element
+  picked on another screen.
+- **Opening the editor's address after Generate** shows the Domain model explorer again, not the Generate sidebar.
+
 ## 0.30.0 (2026-11-28)
 
 Edits in a large model cost much less in a host that stays running: the editor, `maquettiste watch` and the agent server

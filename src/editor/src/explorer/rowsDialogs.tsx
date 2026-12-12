@@ -4,7 +4,7 @@ import { useServices } from "@/app/context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
-import { KIND_LABELS } from "@/model/labels";
+import { fieldWords, KIND_LABELS } from "@/model/labels";
 import type { ElementKind } from "@/api/types";
 import {
   applyRows,
@@ -20,6 +20,9 @@ import {
 } from "./rows";
 
 const kindLabel = (kind: string) => KIND_LABELS[kind as ElementKind] ?? kind;
+
+/** The kind the dialogs start on: Entity when there are entities, else the first. */
+export const firstKind = (kinds: readonly string[]): string => (kinds.includes("entity") ? "entity" : (kinds[0] ?? ""));
 
 function KindAndList({
   idBase,
@@ -59,7 +62,7 @@ function KindAndList({
           <option value="">The elements themselves</option>
           {listsOf(kind).map((l) => (
             <option key={l} value={l}>
-              {l}
+              {fieldWords(l)}
             </option>
           ))}
         </Select>
@@ -71,7 +74,7 @@ function KindAndList({
 /** Export rows…: one kind, or one of its lists, as a CSV file; from a domain's menu only that domain's elements. */
 export function ExportRowsDialog({ kinds, domain, onClose }: { kinds: readonly string[]; domain: { id: string; name: string } | null; onClose(): void }) {
   const { store } = useServices();
-  const [kind, setKind] = useState(kinds[0] ?? "");
+  const [kind, setKind] = useState(firstKind(kinds));
   const [list, setList] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +127,7 @@ export function ExportRowsDialog({ kinds, domain, onClose }: { kinds: readonly s
 /** Import rows…: paste or choose a CSV file, preview what it changes, then apply it all as one change that undo reverses. */
 export function ImportRowsDialog({ kinds, onClose }: { kinds: readonly string[]; onClose(): void }) {
   const services = useServices();
-  const [kind, setKind] = useState(kinds[0] ?? "");
+  const [kind, setKind] = useState(firstKind(kinds));
   const [list, setList] = useState("");
   const [pasted, setPasted] = useState("");
   // A picked file's text is kept, never rendered: a large file in a text box would freeze the page.

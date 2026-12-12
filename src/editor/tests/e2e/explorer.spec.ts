@@ -38,6 +38,9 @@ test("the rail shows one explorer at a time, under a header with its totals", as
   await expect(side.getByRole("tree")).toHaveCount(1);
   await expect(side.getByRole("tree", { name: "Databases" }).getByTestId("explorer-folder-main")).toBeVisible();
   await expect(side.getByRole("tree", { name: "Domain model" })).toHaveCount(0);
+  // The path above the screen names the screen, not the element picked on another one.
+  await expect(page.getByTestId("breadcrumbs")).toContainText("Databases");
+  await expect(page.getByTestId("breadcrumbs")).not.toContainText("Invoice");
 
   // Back to Domain model: its expansion was kept, and the selection outlived the switch.
   await workspace(page, "Domain model");

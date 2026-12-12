@@ -25,6 +25,7 @@ import { Tier, bestTier } from "@/search/rank";
 import { CREATE_LABELS, startDomain } from "@/explorer/create";
 import { useCurrentDomain } from "@/explorer/NewElementDialog";
 import { DATABASE_ELEMENT_KINDS, DATABASE_CREATE_LABELS } from "@/explorer/databaseCreate";
+import { WHOLE_MODEL_ACTIONS, WHOLE_MODEL_LABELS } from "@/explorer/menus";
 
 const itemClass =
   "flex h-[var(--mq-row-h)] cursor-pointer items-center gap-2 rounded-[6px] px-2 text-[13px] text-primary data-[selected=true]:bg-accent-subtle";
@@ -141,6 +142,18 @@ function useCommands(close: () => void): LocalItem[] {
             run: run(() => s().requestNewDatabaseObject({ kind, database })),
           }))
         : []),
+      // The whole model's Find and replace, Export rows and Import rows: the Domain model explorer runs them, so it is shown.
+      ...WHOLE_MODEL_ACTIONS.map((action) => ({
+        value: `cmd:${action}`,
+        label: WHOLE_MODEL_LABELS[action],
+        alias: "whole model rows csv",
+        run: run(() => {
+          openWorkspace("entities");
+          s().toggle("explorer", false);
+          s().setSidebar("domain-model");
+          s().requestCommand(action);
+        }),
+      })),
       { value: "cmd:quick-open", label: "Quick open", alias: "Go to file", run: run(() => s().setQuickOpen(true)) },
       ...PANELS.map((panel) => ({
         value: `cmd:${panel}`,

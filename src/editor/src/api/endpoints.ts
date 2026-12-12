@@ -186,8 +186,12 @@ export async function getBulkDeletePlan(ids: string[], resolution: DeleteResolut
   return must(data, response);
 }
 
-export async function applyBatch(batch: BatchRequest): Promise<BatchResult | BatchParseResult> {
-  const { data, error, response } = await api().POST("/api/model/batch", { body: batch as components["schemas"]["batch"] });
+/** Applies a batch all or nothing. `restore` (undo and redo): errors on the documents it puts back do not refuse it. */
+export async function applyBatch(batch: BatchRequest, options: { restore?: boolean } = {}): Promise<BatchResult | BatchParseResult> {
+  const { data, error, response } = await api().POST("/api/model/batch", {
+    params: options.restore ? { query: { restore: true } } : {},
+    body: batch as components["schemas"]["batch"],
+  });
   return record<BatchResult | BatchParseResult>(data as BatchResult | undefined, error, response);
 }
 

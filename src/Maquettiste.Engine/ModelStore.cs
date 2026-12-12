@@ -377,7 +377,7 @@ public sealed partial class ModelStore : IAsyncDisposable
 
         var result = schemaOps ? await ApplyWithSchemasAsync(batch, changes, invalid, source, preview, ct).ConfigureAwait(false)
             : changes.Count == 0 ? new BatchResult(SaveOutcome.Saved, [], ChangeSet.Empty(source)) { Facts = [] }
-            : await ExecuteAsync(changes, source, ct, preview).ConfigureAwait(false);
+            : await ExecuteAsync(changes, source, ct, preview, restore: batch.Restore).ConfigureAwait(false);
         return result.Outcome == SaveOutcome.Saved ? result with { Ids = resolved.Ids } : result;
 
         static BatchResult Invalid(ModelBatch batch, SaveResult?[] invalid) => new(SaveOutcome.Invalid,
@@ -846,7 +846,7 @@ public sealed partial class ModelStore : IAsyncDisposable
     }
 
     private async Task<BatchResult> ExecuteAsync(IReadOnlyList<PlannedChange> changes, ChangeSource source, CancellationToken ct, BatchPreviewSink? preview = null,
-        IReadOnlyList<MaterializeResult>? materialized = null, IReadOnlyList<CodeMap>? codeMaps = null)
+        IReadOnlyList<MaterializeResult>? materialized = null, IReadOnlyList<CodeMap>? codeMaps = null, bool restore = false)
     {
         await LoadedAsync(ct).ConfigureAwait(false);
         var notifications = new List<ChangeSet>();
@@ -856,7 +856,7 @@ public sealed partial class ModelStore : IAsyncDisposable
             await _gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                result = await ExecuteCoreAsync(changes, source, notifications, preview, materialized ?? [], codeMaps ?? [], ct).ConfigureAwait(false);
+                result = await ExecuteCoreAsync(changes, source, notifications, preview, materialized ?? [], codeMaps ?? [], restore, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -878,7 +878,7 @@ public sealed partial class ModelStore : IAsyncDisposable
     }
 
     private async Task<BatchResult> ExecuteCoreAsync(IReadOnlyList<PlannedChange> changes, ChangeSource source, List<ChangeSet> notifications,
-        BatchPreviewSink? preview, IReadOnlyList<MaterializeResult> materialized, IReadOnlyList<CodeMap> codeMaps, CancellationToken ct)
+        BatchPreviewSink? preview, IReadOnlyList<MaterializeResult> materialized, IReadOnlyList<CodeMap> codeMaps, bool restore, CancellationToken ct)
     {
         if (IsReadOnly && preview is null)
         {
@@ -909,7 +909,7 @@ public sealed partial class ModelStore : IAsyncDisposable
         if (plan.Failed)
             return Failed(plan);
 
-        var errors = await ValidateAsync(plan, snapshot, preview, ct).ConfigureAwait(false);
+        var errors = await ValidateAsync(plan, snapshot, preview, restore, ct).ConfigureAwait(false);
         if (plan.Failed)
             return Failed(plan);
 
@@ -925,7 +925,7 @@ public sealed partial class ModelStore : IAsyncDisposable
             snapshot = _current!;
             plan = Plan(snapshot, changes, ct);
             if (!plan.Failed)
-                errors = await ValidateAsync(plan, snapshot, preview, ct).ConfigureAwait(false);
+                errors = await ValidateAsync(plan, snapshot, preview, restore, ct).ConfigureAwait(false);
             if (plan.Failed)
                 return Failed(plan);
             recording = await RecordAsync().ConfigureAwait(false);
@@ -1188,7 +1188,7 @@ public sealed partial class ModelStore : IAsyncDisposable
     /// </summary>
     /// <returns>The errors of the validation, before the change and after it (the recording of migration facts leaves out the
     /// objects their elements own).</returns>
-    private Task<IReadOnlyList<Diagnostic>> ValidateAsync(ChangePlan plan, ModelSnapshot before, CancellationToken ct) => ValidateAsync(plan, before, null, ct);
+    private Task<IReadOnlyList<Diagnostic>> ValidateAsync(ChangePlan plan, ModelSnapshot before, CancellationToken ct) => ValidateAsync(plan, before, null, false, ct);
 
     /// <summary><see cref="ValidateAsync(ChangePlan, ModelSnapshot, CancellationToken)"/>, collecting a dry run's diagnostics delta.</summary>
     /// <remarks>
@@ -1197,10 +1197,14 @@ public sealed partial class ModelStore : IAsyncDisposable
     /// that the model had. Each side then validates the documents only the other side's run reached and that it has (peers are
     /// worked out on each model), so both cover the same documents. The two reports, compared as multisets keyed like
     /// <see cref="ErrorKey"/> (every severity), give the diagnostics the change adds and removes (next-phase-1-design.md section
-    /// 5.1). The scope is the apply's, never the whole model, and the refusals do not change.
+    /// 5.1). The scope is the apply's, never the whole model, and the refusals do not change. With <paramref name="restore"/> (an undo or
+    /// redo putting back earlier documents, <see cref="ModelBatch.Restore"/>), an error is reported but never refuses when it is on a
+    /// document the batch's operations name, or on another document that is in conflict with one of them (the validator's conflict
+    /// peers: a duplicate name is reported on the file that sorts later). Any other error, such as one on a referrer a delete rewrote,
+    /// still refuses.
     /// </remarks>
     /// <returns>The errors of the validation, before the change and after it.</returns>
-    private async Task<IReadOnlyList<Diagnostic>> ValidateAsync(ChangePlan plan, ModelSnapshot before, BatchPreviewSink? preview, CancellationToken ct)
+    private async Task<IReadOnlyList<Diagnostic>> ValidateAsync(ChangePlan plan, ModelSnapshot before, BatchPreviewSink? preview, bool restore, CancellationToken ct)
     {
         if (preview is not null)
         {
@@ -1254,13 +1258,17 @@ public sealed partial class ModelStore : IAsyncDisposable
             .GroupBy(ErrorKey, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         var byPath = candidate.Documents.ToDictionary(d => d.Path, d => d.Element.Id, StringComparer.Ordinal);
+        HashSet<string>? restored = null;
 
         foreach (var diagnostic in report.Diagnostics)
         {
-            var outcome = plan.Outcomes[ChangeIndexOf(diagnostic, candidate, plan, byPath)];
+            var owner = OwnerOf(diagnostic, candidate, byPath);
+            var outcome = plan.Outcomes[ChangeIndexOf(owner, candidate, plan)];
             outcome.Diagnostics.Add(diagnostic);
             if (diagnostic.Severity != DiagnosticSeverity.Error || RuleCatalog.IsReplayFinding(diagnostic.Rule))
                 continue;
+            if (restore && owner is not null && (restored ??= RestoredDocuments(plan, candidate)).Contains(owner))
+                continue; // a put-back document's own error, or its conflict with another: it was there before the step undone or redone
             var key = ErrorKey(diagnostic);
             if (known.TryGetValue(key, out var count) && count > 0)
                 known[key] = count - 1;
@@ -1540,13 +1548,26 @@ public sealed partial class ModelStore : IAsyncDisposable
         }
     }
 
-    private static int ChangeIndexOf(Diagnostic diagnostic, ModelSnapshot candidate, ChangePlan plan, Dictionary<string, string> byPath)
+    /// <summary>
+    /// The documents whose errors a restore batch accepts: those its operations name (not the referrers a delete rewrote) and their
+    /// conflict peers in the candidate.
+    /// </summary>
+    private static HashSet<string> RestoredDocuments(ChangePlan plan, ModelSnapshot candidate)
     {
-        string? owner = null;
+        var named = plan.Outcomes.Select(o => o.Id).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        named.UnionWith(Validation.ModelValidator.ConflictPeerIds(candidate, named));
+        return named;
+    }
+
+    private static string? OwnerOf(Diagnostic diagnostic, ModelSnapshot candidate, Dictionary<string, string> byPath)
+    {
         if (diagnostic.ElementId is { } id)
-            owner = candidate.TryGetEntry(id, out var entry) ? entry.OwnerId : id;
-        else if (diagnostic.FilePath is { } path)
-            owner = byPath.GetValueOrDefault(path);
+            return candidate.TryGetEntry(id, out var entry) ? entry.OwnerId : id;
+        return diagnostic.FilePath is { } path ? byPath.GetValueOrDefault(path) : null;
+    }
+
+    private static int ChangeIndexOf(string? owner, ModelSnapshot candidate, ChangePlan plan)
+    {
         if (owner is null)
             return 0;
         if (plan.ChangeByElement.TryGetValue(owner, out var index))
@@ -2038,7 +2059,10 @@ public sealed record BatchOperation(
 
 /// <summary>An atomic batch of operations.</summary>
 /// <param name="Operations">The operations, applied in order.</param>
-public sealed record ModelBatch(IReadOnlyList<BatchOperation> Operations);
+/// <param name="Restore">The batch puts back earlier versions of documents (an editor's undo or redo; the engine does not check that they
+/// are earlier versions): an error on a document its operations name, or on another document in conflict with one of them (a duplicate
+/// name), is reported but does not refuse the batch; any other error still refuses it. Absent means false.</param>
+public sealed record ModelBatch(IReadOnlyList<BatchOperation> Operations, bool Restore = false);
 
 /// <summary>The result of parsing a batch.</summary>
 /// <param name="Batch">The batch, or <see langword="null"/> when invalid.</param>

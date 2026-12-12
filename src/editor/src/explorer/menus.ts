@@ -239,6 +239,15 @@ function single(t: MenuTarget): MenuItem[] {
 }
 
 /** The element kinds that have rows (rows-design.md): the kinds of the model's files, seeds aside (they have their own CSV). */
+/** The Domain model's actions over the whole model, in its header's "..." menu and in Ctrl+K. */
+export const WHOLE_MODEL_ACTIONS = ["find-replace", "export-rows", "import-rows"] as const;
+export type WholeModelAction = (typeof WHOLE_MODEL_ACTIONS)[number];
+export const WHOLE_MODEL_LABELS: Record<WholeModelAction, string> = {
+  "find-replace": "Find and replace…",
+  "export-rows": "Export rows…",
+  "import-rows": "Import rows…",
+};
+
 export const ROW_KINDS: ReadonlySet<string> = new Set(Object.keys(KIND_FIELDS).filter((k) => k !== "seed" && k !== "locale-shard"));
 
 /** A kind folder whose elements open as a table. */

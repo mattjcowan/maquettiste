@@ -620,7 +620,8 @@ export function AttributeGrid({
           <Plus /> Add attribute
         </Button>
         <span className="text-11 text-secondary">
-          Enter edits · Tab moves · Shift selects rows · Ctrl+Enter adds · Ctrl+D duplicates · Alt+Up/Down moves · Ctrl+Delete removes
+          Enter edits · Tab moves · Shift selects rows · Space toggles a check box · Ctrl+C/V copy and paste · Ctrl+Enter adds · Ctrl+D duplicates · Alt+Up/Down
+          moves · Ctrl+Delete removes
         </span>
       </div>
     </div>
