@@ -11,6 +11,9 @@ name: ci
 # - image: the editor image, built once (Docker's layer cache kept in GitHub's cache, so an unchanged base and its packages are not
 #   fetched again) and passed on as an artifact; smoke, upgrade, gate2 and gate3 load it. The upgrade check builds a second image
 #   on purpose: one with a changed engine.
+# - macOS: a pull request builds and tests on ubuntu only; a push to main or phase-* and a dispatch also run every build, test,
+#   functions and determinism job on macos, and compare the two listings (the owner, 2026-12-12: it saves a pull request about
+#   34 runner-minutes and its slowest job; a macOS-only problem shows on main instead).
 # - gate2, gate3: on a pull request into main only when their inputs changed; always on main, phase-* and a dispatch. Their
 #   browser walk runs in Microsoft's Playwright image (the version editor.yml checks), so no job installs a browser.
 
@@ -42,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
         part: [engine-a, engine-b, cli-a, cli-b, packs]
         include:
           - part: engine-a
@@ -180,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -213,7 +216,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -282,6 +285,7 @@ jobs:
   determinism-compare:
     name: determinism (ubuntu = macos)
     needs: determinism
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
