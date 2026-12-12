@@ -369,10 +369,12 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     /// <param name="category">Only elements in this category.</param>
     /// <param name="stereotype">Only elements with this stereotype.</param>
     /// <param name="query">Only elements whose name contains this text.</param>
+    /// <param name="limit">For a paged JSON export, the most elements per page.</param>
+    /// <param name="cursor">For a paged JSON export, the previous page's next.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The CSV or JSON text.</returns>
     [McpServerTool(Name = "export_rows", Title = "Export rows", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The elements of one kind (element rows), or the items of one of its lists (list rows: list attributes, members, columns...; the items of that top-level array, each with an id), as flat rows to edit in bulk and give back to import_rows. Columns: @id, @parent (list rows: the element holding the item), @hash (the element's hash when exported; import refuses the row as a conflict when the element changed since), then field paths joined by dots (name, key.strategy, properties.owner); without fields, the leaves of every exported document or item (plain objects walked; lists, kind, $schema and ids left out), top-level members in the schema's order. Cells hold ids for references. CSV (the default): UTF-8, LF, RFC 4180 quoting; a quoted cell is text, an unquoted cell is a number, true, false, an array or an object when it reads as one, else text; an empty unquoted cell is no value. format json: {kind, list, columns, rows: [{\"@id\", \"@hash\", \"<path>\": value}]}, a missing path being no value. The filters (package, tag, category, stereotype, query, ids) narrow the elements as get_elements does; rows come by kind, name and id, items in list order. An unknown kind or list, or a bad field path, is bad-request.")]
+    [Description("The elements of one kind (element rows), or the items of one of its lists (list rows: list attributes, members, columns...; the items of that top-level array, each with an id), as flat rows to edit in bulk and give back to import_rows. Columns: @id, @parent (list rows: the element holding the item), @hash (the element's hash when exported; import refuses the row as a conflict when the element changed since), then field paths joined by dots (name, key.strategy, properties.owner); without fields, the leaves of every exported document or item (plain objects walked; lists, kind, $schema and ids left out), top-level members in the schema's order. Cells hold ids for references. CSV (the default): UTF-8, LF, RFC 4180 quoting; a quoted cell is text, an unquoted cell is a number, true, false, an array or an object when it reads as one, else text; an empty unquoted cell is no value. format json: {kind, list, columns, rows: [{\"@id\", \"@hash\", \"<path>\": value}]}, a missing path being no value. The filters (package, tag, category, stereotype, query, ids) narrow the elements as get_elements does; rows come by kind, name and id, items in list order. Paging (format json only): limit (1 to 1000) and cursor page by elements, a page holding the rows of up to limit elements (every item of them for list rows); the answer ends with next, the cursor of the next page, null on the last; without fields every page has the columns of the whole row set. An unknown kind or list, a bad field path, a bad limit or cursor, or paging with csv is bad-request.")]
     public Task<CallToolResult> ExportRows(
         [Description("The kind: entity, enum, table, reference-type..., or custom:<type>; required.")] string? kind = null,
         [Description("For list rows: a top-level list of the kind, such as attributes or members.")] string? list = null,
@@ -384,12 +386,15 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         [Description("Only elements in this category (its id).")] string? category = null,
         [Description("Only elements with this stereotype.")] string? stereotype = null,
         [Description("Only elements whose name contains this text, ignoring case.")] string? query = null,
+        [Description("format json only: page the rows, at most this many elements per page (1 to 1000; 100 when only cursor is given).")] int? limit = null,
+        [Description("format json only: the next of the previous page.")] string? cursor = null,
         CancellationToken ct = default) => GuardAsync(async () =>
     {
         try
         {
             var rows = await _generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, fields,
-                new ElementFilter(null, package, tag, category, stereotype, query), ids is { Length: > 0 } ? ids : null), string.IsNullOrEmpty(format) ? "csv" : format, ct).ConfigureAwait(false);
+                new ElementFilter(null, package, tag, category, stereotype, query), ids is { Length: > 0 } ? ids : null,
+                string.IsNullOrEmpty(cursor) ? null : cursor, limit), string.IsNullOrEmpty(format) ? "csv" : format, ct).ConfigureAwait(false);
             return Text(rows.Content, isError: false);
         }
         catch (FormatException ex)
@@ -403,28 +408,66 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     /// <param name="list">For list rows, the list.</param>
     /// <param name="csv">The CSV text.</param>
     /// <param name="rows">The JSON row set.</param>
+    /// <param name="sets">Several row sets for one batch.</param>
     /// <param name="dryRun">Only preview.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The comparison and the batch's dry run or result.</returns>
     [McpServerTool(Name = "import_rows", Title = "Import rows", Destructive = true, OpenWorld = false)]
-    [Description("Imports rows from export_rows, edited: compares each row with the model and runs every change as one batch, all or nothing, as apply_batch runs it. Per row: @id names an element of the kind (list rows: an item of the @parent element's list), or is empty or an unused id for a new one (a new item is appended to the list; an element row with an unused id and a @hash is not-found: deleted since the export); a non-empty @hash that differs from the element's hash refuses the row (conflict: export again); a cell with no value removes the member, a value sets it, a value equal to the current one changes nothing. Rows never delete elements or items. Two rows for one element or item (duplicate), an id of another kind (invalid) and a @parent that names nothing (not-found) refuse their row; any refused row means nothing is written. Send csv (the text) or rows (the JSON form). dryRun true (the default) answers {outcome, added, changed, unchanged, refused, rows: [{row, id, outcome: added|changed|refused, paths, parent, name, code, message}], preview}, preview being apply_batch's dry run (files with diffs, diagnosticsAdded, diagnosticsRemoved, impact); dryRun false applies it and answers result (the batch result; new rows carry the ids minted). A bad header (no @id, list rows without @parent, a column id, kind or $schema, a path through an array, a list of the kind, a repeated column) or a malformed file is bad-request.")]
+    [Description("Imports rows from export_rows, edited: compares each row with the model and runs every change as one batch, all or nothing, as apply_batch runs it. Per row: @id names an element of the kind (list rows: an item of the @parent element's list), or is empty or an unused id for a new one (a new item is appended to the list; an element row with an unused id and a @hash is not-found: deleted since the export); a non-empty @hash that differs from the element's hash refuses the row (conflict: export again); a cell with no value removes the member, a value sets it, a value equal to the current one changes nothing. Rows never delete elements or items. Two rows for one element or item (duplicate), an id of another kind (invalid) and a @parent that names nothing (not-found) refuse their row; any refused row means nothing is written. Send csv (the text) or rows (the JSON form). dryRun true (the default) answers {outcome, added, changed, unchanged, refused, rows: [{row, id, outcome: added|changed|refused, paths, parent, name, code, message}], preview}, preview being apply_batch's dry run (files with diffs, diagnosticsAdded, diagnosticsRemoved, impact); dryRun false applies it and answers result (the batch result; new rows carry the ids minted). A bad header (no @id, list rows without @parent, a column id, kind or $schema, a path through an array, a list of the kind, a repeated column) or a malformed file is bad-request. Several row sets in one batch (an entity's element rows and its attribute rows, say): send sets, an array of 1 to 100 sets, each {kind, list, content: <CSV text>} or a JSON row set {kind, list, columns, rows}, and no kind, list, csv or rows. The sets are compared in order against one working copy, so a later set sees what earlier sets changed; every @hash is compared with the model before the import; a list row's @parent must exist before the import; the batch holds one update per changed element with its final document. The counts are summed and each answer row adds set, its set's index (0 first; row counts within the set); a bad header of any set is bad-request naming sets[i].")]
     public Task<CallToolResult> ImportRows(
-        [Description("The kind of the row set; required.")] string? kind = null,
+        [Description("The kind of the row set; required unless sets is sent.")] string? kind = null,
         [Description("For list rows, the list.")] string? list = null,
         [Description("The CSV text, with its header line; or send rows.")] string? csv = null,
         [Description("The JSON row set {columns, rows}, as export_rows with format json gives it; or send csv.")] JsonElement? rows = null,
+        [Description("Several row sets for one batch: [{kind, list, content: <CSV text>} or {kind, list, columns, rows}, ...], 1 to 100; then send no kind, list, csv or rows.")] JsonElement? sets = null,
         [Description("true (default): compare and preview only; false: apply.")] bool? dryRun = null,
         CancellationToken ct = default) => GuardAsync(async () =>
     {
-        if ((csv is null) == (rows is not { ValueKind: JsonValueKind.Object or JsonValueKind.String }))
-            return BadRequest("Send csv (the CSV text) or rows (the JSON row set), one of them.");
-        var (content, format) = csv is not null ? (csv, "csv")
-            : (rows!.Value.ValueKind == JsonValueKind.String ? rows.Value.GetString() ?? "" : rows.Value.GetRawText(), "json");
+        IReadOnlyList<RowImportSet>? many = null;
+        if (sets is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } given)
+        {
+            if (!string.IsNullOrEmpty(kind) || !string.IsNullOrEmpty(list) || csv is not null || rows is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })
+                return BadRequest("With sets, each set names its kind and list and holds its rows; send no kind, list, csv or rows.");
+            try
+            {
+                if (given.ValueKind == JsonValueKind.String)
+                {
+                    using var parsed = JsonDocument.Parse(given.GetString() ?? "");
+                    many = ModelRows.ReadSets(parsed.RootElement);
+                }
+                else
+                {
+                    many = ModelRows.ReadSets(given);
+                }
+            }
+            catch (JsonException ex)
+            {
+                return BadRequest("sets is not JSON: " + ex.Message);
+            }
+            catch (FormatException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+        else if ((csv is null) == (rows is not { ValueKind: JsonValueKind.Object or JsonValueKind.String }))
+        {
+            return BadRequest("Send csv (the CSV text) or rows (the JSON row set), one of them; or sets for several.");
+        }
+
         RowImportResult result;
         try
         {
-            result = await _generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != false),
-                ChangeSource.Cli, ct).ConfigureAwait(false);
+            if (many is not null)
+            {
+                result = await _generation.ImportRowsAsync(many, dryRun != false, ChangeSource.Cli, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var (content, format) = csv is not null ? (csv, "csv")
+                    : (rows!.Value.ValueKind == JsonValueKind.String ? rows.Value.GetString() ?? "" : rows.Value.GetRawText(), "json");
+                result = await _generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != false),
+                    ChangeSource.Cli, ct).ConfigureAwait(false);
+            }
         }
         catch (FormatException ex)
         {

@@ -5,7 +5,7 @@
 // address, which still carries the screen, the diagram or database, the Settings tab and the active selection.
 import { local } from "@/lib/storage";
 import type { ExplorerId } from "@/explorer/tree";
-import { EDITOR_KINDS, type EditorKind, type EditorTab, type EditorTabsState } from "@/editors/tabs";
+import { EDITOR_KINDS, TAB_KINDS, type EditorKind, type EditorTab, type EditorTabsState, type TabKind } from "@/editors/tabs";
 import { LEGACY_EXPLORER_KEYS, SIDEBAR_VIEWS, type EditorState, type EditorStore, type SidebarView, type Workspace } from "./store";
 
 export interface PageState {
@@ -55,9 +55,9 @@ function readTabs(value: unknown): EditorTabsState {
   const tabs: EditorTab[] = [];
   for (const t of Array.isArray(raw.tabs) ? raw.tabs.slice(0, TAB_LIMIT) : []) {
     const tab = record(t);
-    if (typeof tab.key !== "string" || typeof tab.id !== "string" || !(EDITOR_KINDS as readonly string[]).includes(String(tab.kind))) continue;
+    if (typeof tab.key !== "string" || typeof tab.id !== "string" || !(TAB_KINDS as readonly string[]).includes(String(tab.kind))) continue;
     if (tabs.some((x) => x.key === tab.key)) continue;
-    tabs.push({ key: tab.key, id: tab.id, kind: tab.kind as EditorKind, pinned: tab.pinned === true, follow: tab.follow === true });
+    tabs.push({ key: tab.key, id: tab.id, kind: tab.kind as TabKind, pinned: tab.pinned === true, follow: tab.follow === true });
   }
   const active = typeof raw.active === "string" && tabs.some((t) => t.key === raw.active) ? raw.active : null;
   const view: EditorTabsState["view"] = {};

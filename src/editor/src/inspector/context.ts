@@ -28,7 +28,8 @@ export type ContextInput = Pick<EditorState, "workspace" | "editors" | "generati
 
 export function inspectorContext(s: ContextInput): InspectorContext {
   const tab = activeTab(s.editors as EditorTabsState);
-  if (tab) return { mode: "element", ids: [tab.id], source: "editor" };
+  // A table view (bulk-editing-design.md) shows no one element: the inspector follows the selection.
+  if (tab && tab.kind !== "rows") return { mode: "element", ids: [tab.id], source: "editor" };
   if (s.workspace === "settings" || s.workspace === "reference-data") return { mode: "none" };
   if (s.workspace === "generate") {
     const pack = s.generation.packTab;

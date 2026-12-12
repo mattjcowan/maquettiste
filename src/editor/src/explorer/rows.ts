@@ -3,7 +3,7 @@
 import type { AppServices } from "@/app/context";
 import type { ElementDocument, ModelJson, RowImportResult } from "@/api/types";
 import * as endpoints from "@/api/endpoints";
-import { applyBatchResult, keys, loadElement } from "@/api/queries";
+import { applyBatchResult, keys } from "@/api/queries";
 import { clone } from "@/lib/json";
 
 /** The top-level lists of each kind whose items carry ids; the server refuses any other. */
@@ -32,10 +32,15 @@ export const rowsFileName = (kind: string, list: string): string => `${kind.repl
 /** Downloads the rows of a kind (or one of its lists), limited to a domain when one is given. */
 export async function exportRowsFile(kind: string, list: string, domain: string | null): Promise<void> {
   const text = await endpoints.exportRows(kind, { ...(list ? { list } : {}), ...(domain ? { package: domain } : {}) });
+  downloadCsv(text, rowsFileName(kind, list));
+}
+
+/** Saves CSV text as a file. */
+export function downloadCsv(text: string, name: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = rowsFileName(kind, list);
+  a.download = name;
   a.hidden = true;
   document.body.append(a);
   a.click();
@@ -93,13 +98,57 @@ export async function previewRows(kind: string, list: string, content: string): 
 }
 
 /** The current documents of these elements, read in chunks the element read takes. */
-async function readCurrent(ids: readonly string[]): Promise<Map<string, ElementDocument>> {
+export async function readCurrent(ids: readonly string[]): Promise<Map<string, ElementDocument>> {
   const docs = new Map<string, ElementDocument>();
   for (let i = 0; i < ids.length; i += endpoints.MAX_READ_IDS) {
     const read = await endpoints.readElements(ids.slice(i, i + endpoints.MAX_READ_IDS));
     for (const doc of read.elements) docs.set(String((doc.json as { id?: unknown }).id), doc);
   }
   return docs;
+}
+
+export type ApplyOutcome = { ok: true; summary: string; answer: RowImportResult } | { ok: false; reason: string };
+
+/**
+ * Runs a row import for real (all or nothing) as one change that undo reverts: the drafts of the elements it changes are saved
+ * first, their documents read just before, and the documents after read in chunks once it is applied. `changing` are the
+ * existing elements the preview said it changes (`existingOf`); undo deletes the elements it adds.
+ */
+export async function commitImport(
+  services: AppServices,
+  label: string,
+  changing: readonly string[],
+  run: () => Promise<RowImportResult & { status: number }>,
+): Promise<ApplyOutcome> {
+  const { queryClient, store, drafts } = services;
+  for (const id of changing) await drafts.flush(id);
+  const before = await readCurrent(changing);
+  const answer = await run();
+  if (answer.status === 409) return { ok: false, reason: "An element changed since it was read. Read the rows again, then try again." };
+  if (answer.outcome !== "saved" || !answer.result) {
+    const refused = answer.rows.find((r) => r.outcome === "refused");
+    const diagnostic = answer.result?.items.flatMap((i) => i.diagnostics)[0];
+    return { ok: false, reason: refused?.message ?? diagnostic?.message ?? "The rows were not applied." };
+  }
+  applyBatchResult(queryClient, answer.result);
+  const ids = answer.result.items.map((i) => String(i.id));
+  const read = await readCurrent(ids);
+  const after = ids.map((id) => read.get(id)!).filter(Boolean);
+  for (const doc of after) queryClient.setQueryData(keys.element(String((doc.json as { id?: unknown }).id)), doc);
+  void queryClient.invalidateQueries({ queryKey: keys.index });
+  void queryClient.invalidateQueries({ queryKey: keys.validation });
+  const kept = ids.filter((id) => read.has(id));
+  store.getState().pushUndo({
+    label,
+    ids: kept,
+    before: kept.map((id) => {
+      const doc = before.get(id);
+      return doc ? clone(doc.json as ModelJson) : null;
+    }),
+    after: after.map((d) => clone(d.json as ModelJson)),
+    afterHashes: after.map((d) => d.hash),
+  });
+  return { ok: true, summary: countsText(answer), answer };
 }
 
 /**
@@ -113,31 +162,12 @@ export async function applyRows(
   content: string,
   preview: RowsPreview,
 ): Promise<{ ok: true; summary: string } | { ok: false; reason: string }> {
-  const { queryClient, store, drafts } = services;
-  for (const id of preview.changing) await drafts.flush(id);
-  const before = await readCurrent(preview.changing);
-  const answer = await endpoints.importRows(kind, list || undefined, content, { dryRun: false });
-  if (answer.status === 409) return { ok: false, reason: "An element changed since the export or the preview. Export again, or preview the rows again." };
-  if (answer.outcome !== "saved" || !answer.result) {
-    const refused = answer.rows.find((r) => r.outcome === "refused");
-    const diagnostic = answer.result?.items.flatMap((i) => i.diagnostics)[0];
-    return { ok: false, reason: refused?.message ?? diagnostic?.message ?? "The rows were not applied." };
-  }
-  applyBatchResult(queryClient, answer.result);
-  const ids = answer.result.items.map((i) => String(i.id));
-  const after = await Promise.all(ids.map((id) => queryClient.fetchQuery({ queryKey: keys.element(id), queryFn: () => loadElement(id), staleTime: 0 })));
-  void queryClient.invalidateQueries({ queryKey: keys.index });
-  store.getState().pushUndo({
-    label: "Import rows",
-    ids,
-    before: ids.map((id) => {
-      const doc = before.get(id);
-      return doc ? clone(doc.json as ModelJson) : null;
-    }),
-    after: after.map((d) => clone(d.json as ModelJson)),
-    afterHashes: after.map((d) => d.hash),
-  });
-  return { ok: true, summary: countsText(answer) };
+  const outcome = await commitImport(services, "Import rows", preview.changing, () =>
+    endpoints.importRows(kind, list || undefined, content, { dryRun: false }),
+  );
+  if (!outcome.ok && outcome.reason.startsWith("An element changed"))
+    return { ok: false, reason: "An element changed since the export or the preview. Export again, or preview the rows again." };
+  return outcome;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

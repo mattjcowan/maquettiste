@@ -81,7 +81,7 @@ function useContextInput(): ContextInput {
   const validation = useValidation();
   return useMemo(() => {
     const lookup = indexLookup(index.data);
-    const id = tab?.id ?? selection[0] ?? null;
+    const id = (tab && tab.kind !== "rows" ? tab.id : undefined) ?? selection[0] ?? null;
     const row = id ? lookup.byId.get(id) : undefined;
     const report = validation.data;
     return {

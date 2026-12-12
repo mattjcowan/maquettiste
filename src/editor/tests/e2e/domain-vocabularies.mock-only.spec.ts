@@ -14,7 +14,7 @@ test("a domain's own tag, its picker entry and filter chip, and MQ3021 with Go t
 
   // The domain editor's Tags tab: none of its own, the global ones inherited; the first tag creates the vocabulary.
   await billing.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open", exact: true }).click();
   const editor = page.getByTestId("element-editor");
   await expect(editor).toHaveAttribute("data-kind", "package");
   await editor.getByRole("tab", { name: "Tags" }).click();
@@ -48,7 +48,7 @@ test("a domain's own tag, its picker entry and filter chip, and MQ3021 with Go t
 
   // A domain tag key the global vocabulary declares is MQ3021; Go to opens the domain's Tags tab.
   await billing.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open", exact: true }).click();
   await expect(editor).toHaveAttribute("data-kind", "package");
   await editor.getByRole("tab", { name: "General" }).click();
   await editor.getByRole("tab", { name: "Tags" }).click();

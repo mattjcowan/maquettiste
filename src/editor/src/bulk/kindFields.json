@@ -1,0 +1,1838 @@
+{
+  "actor": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "type",
+        "type": "choice",
+        "values": [
+          "person",
+          "role",
+          "group",
+          "organization",
+          "external-system",
+          "system"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "category-tree": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "constraint": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "message",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "custom": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "database": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "dialect",
+        "type": "choice",
+        "values": [
+          "postgresql",
+          "sqlserver",
+          "mysql",
+          "sqlite",
+          "oracle"
+        ]
+      },
+      {
+        "name": "version",
+        "type": "text"
+      },
+      {
+        "name": "defaultSchema",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "quoting",
+        "type": "choice",
+        "values": [
+          "always",
+          "reserved",
+          "never"
+        ]
+      },
+      {
+        "name": "maxIdentifierLength",
+        "type": "number"
+      },
+      {
+        "name": "byConvention",
+        "type": "choice",
+        "values": [
+          "none"
+        ]
+      }
+    ]
+  },
+  "database-type": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "typeKind",
+        "type": "choice",
+        "values": [
+          "domain",
+          "composite",
+          "enum",
+          "range"
+        ]
+      },
+      {
+        "name": "base",
+        "type": "choice",
+        "values": [
+          "string",
+          "text",
+          "bool",
+          "int16",
+          "int32",
+          "int64",
+          "decimal",
+          "float",
+          "double",
+          "date",
+          "time",
+          "datetime",
+          "datetimeoffset",
+          "duration",
+          "uuid",
+          "ulid",
+          "binary",
+          "json"
+        ]
+      },
+      {
+        "name": "length",
+        "type": "number"
+      },
+      {
+        "name": "precision",
+        "type": "number"
+      },
+      {
+        "name": "scale",
+        "type": "number"
+      },
+      {
+        "name": "check",
+        "type": "text"
+      },
+      {
+        "name": "subtype",
+        "type": "choice",
+        "values": [
+          "string",
+          "text",
+          "bool",
+          "int16",
+          "int32",
+          "int64",
+          "decimal",
+          "float",
+          "double",
+          "date",
+          "time",
+          "datetime",
+          "datetimeoffset",
+          "duration",
+          "uuid",
+          "ulid",
+          "binary",
+          "json"
+        ]
+      },
+      {
+        "name": "nativeName",
+        "type": "text"
+      },
+      {
+        "name": "comment",
+        "type": "text"
+      }
+    ]
+  },
+  "diagram": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "process",
+        "type": "ref"
+      },
+      {
+        "name": "membership",
+        "type": "choice",
+        "values": [
+          "explicit",
+          "package"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "entity": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "abstract",
+        "type": "boolean"
+      },
+      {
+        "name": "base",
+        "type": "ref"
+      },
+      {
+        "name": "lifecycle",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "enum": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "flags",
+        "type": "boolean"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "locale-shard": {
+    "tags": false,
+    "stereotypes": false,
+    "fields": [
+      {
+        "name": "locale",
+        "type": "text"
+      }
+    ]
+  },
+  "mapping": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "relation",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "shape",
+        "type": "choice",
+        "values": [
+          "foreign-key",
+          "junction"
+        ]
+      },
+      {
+        "name": "foreignKeyEnd",
+        "type": "ref"
+      },
+      {
+        "name": "foreignKey",
+        "type": "ref"
+      },
+      {
+        "name": "junctionTable",
+        "type": "ref"
+      }
+    ]
+  },
+  "migration": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "fact",
+        "type": "choice",
+        "values": [
+          "rename",
+          "rekey",
+          "change-type",
+          "drop",
+          "adopt",
+          "baseline",
+          "backfill",
+          "raw",
+          "value-map",
+          "state-map"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "acknowledge",
+        "type": "text"
+      },
+      {
+        "name": "phase",
+        "type": "choice",
+        "values": [
+          "before",
+          "after"
+        ]
+      },
+      {
+        "name": "environment",
+        "type": "text"
+      },
+      {
+        "name": "referenceType",
+        "type": "ref"
+      },
+      {
+        "name": "fromReferenceType",
+        "type": "ref"
+      },
+      {
+        "name": "process",
+        "type": "ref"
+      },
+      {
+        "name": "held",
+        "type": "boolean"
+      },
+      {
+        "name": "released",
+        "type": "boolean"
+      }
+    ]
+  },
+  "operation": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "subject",
+        "type": "ref"
+      },
+      {
+        "name": "level",
+        "type": "choice",
+        "values": [
+          "record",
+          "collection"
+        ]
+      },
+      {
+        "name": "effect",
+        "type": "choice",
+        "values": [
+          "read",
+          "change"
+        ]
+      },
+      {
+        "name": "defaultOutcome",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "package": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "parent",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "process": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "use",
+        "type": "choice",
+        "values": [
+          "lifecycle",
+          "orchestration",
+          "library"
+        ]
+      },
+      {
+        "name": "subject",
+        "type": "ref"
+      },
+      {
+        "name": "boundAttribute",
+        "type": "ref"
+      },
+      {
+        "name": "rightsDefault",
+        "type": "choice",
+        "values": [
+          "allow",
+          "deny"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "initial",
+        "type": "ref"
+      }
+    ]
+  },
+  "query": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "distinct",
+        "type": "boolean"
+      }
+    ]
+  },
+  "reference-type": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "relation": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "inverseName",
+        "type": "text"
+      },
+      {
+        "name": "relationKind",
+        "type": "choice",
+        "values": [
+          "association",
+          "aggregation",
+          "composition",
+          "n-ary"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "allowDuplicates",
+        "type": "boolean"
+      }
+    ]
+  },
+  "right": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "routine": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "routineKind",
+        "type": "choice",
+        "values": [
+          "function",
+          "procedure"
+        ]
+      },
+      {
+        "name": "language",
+        "type": "text"
+      },
+      {
+        "name": "deterministic",
+        "type": "boolean"
+      },
+      {
+        "name": "volatility",
+        "type": "choice",
+        "values": [
+          "volatile",
+          "stable",
+          "immutable"
+        ]
+      },
+      {
+        "name": "security",
+        "type": "choice",
+        "values": [
+          "invoker",
+          "definer"
+        ]
+      },
+      {
+        "name": "comment",
+        "type": "text"
+      }
+    ]
+  },
+  "scalar-type": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "base",
+        "type": "choice",
+        "values": [
+          "string",
+          "text",
+          "bool",
+          "int16",
+          "int32",
+          "int64",
+          "decimal",
+          "float",
+          "double",
+          "date",
+          "time",
+          "datetime",
+          "datetimeoffset",
+          "duration",
+          "uuid",
+          "ulid",
+          "binary",
+          "json"
+        ]
+      },
+      {
+        "name": "length",
+        "type": "number"
+      },
+      {
+        "name": "precision",
+        "type": "number"
+      },
+      {
+        "name": "scale",
+        "type": "number"
+      }
+    ]
+  },
+  "scenario": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "process",
+        "type": "ref"
+      },
+      {
+        "name": "subject",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "outcome",
+        "type": "choice",
+        "values": [
+          "final",
+          "active"
+        ]
+      }
+    ]
+  },
+  "seed": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "target",
+        "type": "ref"
+      },
+      {
+        "name": "apply",
+        "type": "choice",
+        "values": [
+          "once",
+          "converge"
+        ]
+      },
+      {
+        "name": "delete",
+        "type": "boolean"
+      }
+    ]
+  },
+  "sequence": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "type",
+        "type": "choice",
+        "values": [
+          "int16",
+          "int32",
+          "int64"
+        ]
+      },
+      {
+        "name": "start",
+        "type": "number"
+      },
+      {
+        "name": "increment",
+        "type": "number"
+      },
+      {
+        "name": "min",
+        "type": "number"
+      },
+      {
+        "name": "max",
+        "type": "number"
+      },
+      {
+        "name": "cycle",
+        "type": "boolean"
+      },
+      {
+        "name": "cache",
+        "type": "number"
+      }
+    ]
+  },
+  "sql-object": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "objectKind",
+        "type": "text"
+      },
+      {
+        "name": "phase",
+        "type": "choice",
+        "values": [
+          "before",
+          "after"
+        ]
+      },
+      {
+        "name": "apply",
+        "type": "choice",
+        "values": [
+          "converge",
+          "once"
+        ]
+      }
+    ]
+  },
+  "stereotype": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "key",
+        "type": "text"
+      },
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "group",
+        "type": "text"
+      },
+      {
+        "name": "icon",
+        "type": "text"
+      },
+      {
+        "name": "color",
+        "type": "text"
+      }
+    ]
+  },
+  "table": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "comment",
+        "type": "text"
+      }
+    ]
+  },
+  "tag-vocabulary": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "strict",
+        "type": "boolean"
+      }
+    ]
+  },
+  "trigger-point": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "value-object": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "verb-vocabulary": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      }
+    ]
+  },
+  "view": {
+    "tags": true,
+    "stereotypes": true,
+    "fields": [
+      {
+        "name": "displayName",
+        "type": "text"
+      },
+      {
+        "name": "pluralName",
+        "type": "text"
+      },
+      {
+        "name": "database",
+        "type": "ref"
+      },
+      {
+        "name": "schema",
+        "type": "ref"
+      },
+      {
+        "name": "description",
+        "type": "text"
+      },
+      {
+        "name": "rationale",
+        "type": "text"
+      },
+      {
+        "name": "decision",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "choice",
+        "values": [
+          "proposed",
+          "approved",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "name": "category",
+        "type": "ref"
+      },
+      {
+        "name": "columnList",
+        "type": "boolean"
+      },
+      {
+        "name": "withCheckOption",
+        "type": "boolean"
+      },
+      {
+        "name": "materialized",
+        "type": "boolean"
+      },
+      {
+        "name": "securityInvoker",
+        "type": "boolean"
+      },
+      {
+        "name": "securityBarrier",
+        "type": "boolean"
+      },
+      {
+        "name": "comment",
+        "type": "text"
+      }
+    ]
+  }
+}

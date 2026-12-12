@@ -332,6 +332,45 @@ public sealed class ModelWriteTests
     }
 
     [Fact]
+    public async Task A_batch_dry_run_previews_with_diffs_and_impact_and_writes_nothing()
+    {
+        await using var host = EditorHost.Create();
+        var document = (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(EditorHost.CustomerId)!;
+        var element = JsonNode.Parse(document.Json.GetRawText())!.AsObject();
+        element["description"] = "Someone we invoice.";
+        var body = new JsonObject
+        {
+            ["operations"] = new JsonArray(new JsonObject { ["op"] = "update", ["id"] = EditorHost.CustomerId, ["expectedHash"] = document.Hash, ["element"] = element }),
+        };
+
+        var preview = await host.SendJsonAsync("POST", "/api/model/batch?dryRun=true", body);
+
+        Assert.Equal(200, preview.Status);
+        Contract.AssertResponse(preview, "/api/model/batch");
+        Assert.Equal("saved", preview.Json["outcome"]!.GetValue<string>());
+        var file = preview.Json["files"]!.AsArray().Single()!;
+        Assert.Contains("+  \"description\": \"Someone we invoice.\",", file["diff"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Null(file["before"]);
+        Assert.Null(file["after"]);
+        Assert.NotNull(preview.Json["impact"]);
+        Assert.NotNull(preview.Json["diagnosticsAdded"]);
+        Assert.Equal(document.Hash, (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(EditorHost.CustomerId)!.Hash);
+
+        // An invalid batch previews with its outcome and diagnostics, with the status the outcome gives (as the rows import's dry run); one that does not parse is 422 as before.
+        var invalid = await host.SendJsonAsync("POST", "/api/model/batch?dryRun=true", """{ "operations": [ { "op": "create", "element": { "kind": "entity", "name": "Shipment" } } ] }""");
+        Assert.Equal(422, invalid.Status);
+        Contract.AssertResponse(invalid, "/api/model/batch");
+        Assert.Equal("invalid", invalid.Json["outcome"]!.GetValue<string>());
+        Assert.False(Directory.EnumerateFiles(host.PathOf(".maquettiste/model/entities"), "shipment*").Any());
+        Assert.Equal(422, (await host.SendJsonAsync("POST", "/api/model/batch?dryRun=true", """{ "operations": [ { "op": "rename" } ] }""")).Status);
+        Assert.Equal(400, (await host.SendJsonAsync("POST", "/api/model/batch?dryRun=maybe", body)).Status);
+
+        var applied = await host.SendJsonAsync("POST", "/api/model/batch?dryRun=false", body);
+        Assert.Equal(200, applied.Status);
+        Assert.NotEqual(document.Hash, (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(EditorHost.CustomerId)!.Hash);
+    }
+
+    [Fact]
     public async Task Validate_takes_no_body_a_scope_or_answers_400()
     {
         await using var host = EditorHost.Create();

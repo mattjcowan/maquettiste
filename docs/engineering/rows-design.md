@@ -127,7 +127,8 @@ Answer: `added`, `changed`, `unchanged` counts; per refused or changed row its r
 - Names instead of ids in reference cells.
 - Creating elements and their lists in one import (a new entity with its key attributes, say), which today takes the
   editor or a batch first.
-- The editor's bulk table view, paste into grids and find-and-replace, built on the same row form.
+- The editor's bulk table view, paste into grids and find-and-replace, built on the same row form (built 2026-12-11:
+  [bulk-editing-design.md](bulk-editing-design.md)).
 
 ## 9. Decisions made during the build
 

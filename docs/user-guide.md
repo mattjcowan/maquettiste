@@ -6199,6 +6199,39 @@ Both rows change one file, so the import is one update of Customer. The agent se
 (docs/mcp.md) and the editor's API (`GET` and `POST /api/model/rows`, docs/api/openapi.yaml) do the same. Seeds keep their
 own CSV (Import CSV and Export CSV on a seed); rows are for the elements themselves.
 
+For scripts on a large model, the JSON export can be read in pages (`limit` and `cursor`, then the `next` it answers), and
+one import can carry several row sets (`{ "sets": [...] }`, or `sets` on `import_rows`), say an entity's rows and its
+attributes' rows, as one change.
+
+### Bulk editing in the editor
+
+The editor changes many elements at once through the same rows, so every bulk change is previewed and applied as one
+change that Undo takes back. Nothing reads the whole model on its own: lists are read in pages as you scroll or search.
+
+- **Select across kinds.** In the explorer, Ctrl+click (Cmd+click) adds or removes an element, Shift+click and
+  Shift+arrows select a range. Entities, enums, processes and any other elements can be selected together; the right-click
+  menu then offers what all of them offer.
+- **The panel for many elements.** With several elements selected, the inspector shows how many of each kind there are,
+  their stereotypes and tags (a solid chip is on all of them, a dashed one on some, with a button to add it to all), the
+  plain fields every selected kind has (Mixed when they differ), **Export rows of these** and **Delete**. A stereotype or
+  tag change leaves out the kinds that cannot carry it, and says how many. Emptying a Mixed field changes nothing; the
+  clear button beside a field removes its value on all of them.
+- **Open as table.** On a kind folder or a domain, **Open as table** shows the elements of that kind (or the items of one
+  of their lists, such as attributes) as rows in an editor tab. **Columns** picks the columns. Type in a cell, paste a block
+  from a spreadsheet, or fill down with Ctrl+D (Cmd+D); edited cells wait until **Review changes**, which shows what the
+  import would do, then **Apply**. Only the cells you edited are sent. A row whose element changed since it was read is
+  refused: **Read again** reads the rows anew and keeps your edits over them. Closing the tab with edits not applied asks
+  first.
+- **Find and replace.** On the Domain model root (the whole model), a domain (with the domains under it) or a selection
+  (**Find and replace in these…**): the text to find (Match case, Whole word), the columns to search (name, description,
+  any other text columns), the kinds and, if you want, their lists. **Find** lists every change (element, column, before
+  and after) with the import's preview; **Replace all** applies them as one change. Renaming is safe: elements point at
+  each other by id, never by name, so no reference breaks. Ids and references are never changed.
+- **Fix all.** When the Problems panel shows two or more findings of one rule whose quick fix needs no choice, a **Fix
+  all** button for that rule (named in plain words, the rule id in its tooltip) fixes them together: it shows how many
+  elements change and which problems go away or appear, then applies them as one change. Findings whose fix needs a
+  choice, or cannot be worked out, are skipped and counted.
+
 ## Extending the model and the generation
 
 Four kinds of files let a project add to what Maquettiste knows, without changing Maquettiste itself. All four are plain

@@ -18,6 +18,21 @@ one.
   - **Agents:** the MCP tools `export_rows` and `import_rows`.
   - **API:** `GET` and `POST /api/model/rows`.
   - Rows use the seed CSV file's cell rules (now shared code); seed CSV files are written and read exactly as before.
+- **Bulk editing.** The editor changes many elements at once through the same rows; each change is previewed and applied as
+  one change that Undo takes back. See the [user guide](user-guide.md#bulk-editing-in-the-editor).
+  - **Select across kinds** in the explorer (Ctrl or Cmd+click, Shift+click, Shift+arrows); the menu offers what every
+    selected element offers.
+  - **A full panel for many selected elements**: counts per kind, stereotypes and tags on all or some of them (add to all,
+    remove from all), the fields every selected kind shares, Export rows of these, and Delete.
+  - **Open as table** on a kind folder or a domain: the elements of one kind, or one of their lists, as rows in an editor
+    tab, read in pages; pick the columns, type, paste from a spreadsheet, fill down, then Review changes and Apply.
+  - **Find and replace** in the whole model, a domain or a selection, over names, descriptions and other text columns; ids
+    and references never change, so renaming breaks no link.
+  - **Fix all** in the Problems panel: every finding of one rule whose quick fix needs no choice, fixed together after a
+    preview.
+  - **API and agents:** the JSON rows export reads in pages (`limit`, `cursor`, `next`; MCP `export_rows` too), one rows import
+    carries several row sets (`sets`; MCP `import_rows` too), and `POST /api/model/batch?dryRun=true` previews a batch: 200
+    when it would save, else 409, 404 or 422 with the same preview, as the rows import's dry run answers.
 
 Smaller editor fixes:
 

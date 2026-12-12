@@ -1,5 +1,5 @@
 // The explorer's context menus (explorer-redesign.md 1.8), as data: which actions a row, or a multi-selection of
-// rows of one kind, offers. RowMenu.tsx renders them; Explorer.tsx runs them. Only actions this editor can run are
+// rows (of any kinds since 2026-12-11, bulk-editing-design.md), offers. RowMenu.tsx renders them; Explorer.tsx runs them. Only actions this editor can run are
 // listed; the rest of section 1.8's table arrives with the features they need.
 import { placementOf, PROCESS_LABELS, USED_LABEL } from "@/model/labels";
 import type { ExplorerId, NodeType } from "./tree";
@@ -9,6 +9,7 @@ import { DATABASE_CREATE, DATABASE_CREATE_LABELS, databaseFolderCreate, SCHEMA_E
 import { TYPE_MENU, type TypeActionId } from "@/workspaces/reference-data/typeMenu";
 import { storageMenuItems, type StorageActionId } from "@/editors/storage/menuItems";
 import type { TablePartKind } from "@/workspaces/database/tableParts";
+import { KIND_FIELDS } from "@/bulk/kindFields";
 
 export type MenuActionId =
   | "open"
@@ -41,6 +42,8 @@ export type MenuActionId =
   | "import-seeds"
   | "export-rows"
   | "import-rows"
+  | "open-as-table"
+  | "find-replace"
   | "rename"
   | "delete"
   | "open-new-tab"
@@ -154,7 +157,7 @@ function single(t: MenuTarget): MenuItem[] {
     const made = folderCreate(t.kind);
     const news = made ? [create(made)] : [];
     return t.kind && t.kind !== "package"
-      ? [...news, item("select-all", "Select all"), item("expand-all", "Expand all")]
+      ? [...news, ...(tableKind(t) ? [item("open-as-table", "Open as table")] : []), item("select-all", "Select all"), item("expand-all", "Expand all")]
       : [...news, item("expand-all", "Expand all")];
   }
   if (t.type === "domain")
@@ -169,6 +172,8 @@ function single(t: MenuTarget): MenuItem[] {
           ...storageMenuItems(t),
           item("export-seeds", "Export this domain's seed data"),
           item("import-seeds", "Import seed data…"),
+          item("open-as-table", "Open as table"),
+          item("find-replace", "Find and replace…"),
           item("export-rows", "Export rows…"),
           item("import-rows", "Import rows…"),
           item("delete", "Delete", false, true),
@@ -185,7 +190,12 @@ function single(t: MenuTarget): MenuItem[] {
   // A schema holds everything but queries, which have no schema (they show under the default one, and the database row adds them).
   if (t.type === "schema") return [...SCHEMA_ELEMENT_KINDS.map(createInDatabase), item("expand-all", "Expand all")];
   if (t.type === "root" && t.home === "domain-model")
-    return [item("expand-all", "Expand all"), item("export-rows", "Export rows…"), item("import-rows", "Import rows…")];
+    return [
+      item("expand-all", "Expand all"),
+      item("find-replace", "Find and replace…"),
+      item("export-rows", "Export rows…"),
+      item("import-rows", "Import rows…"),
+    ];
   if (t.type === "group" || t.type === "root") return [item("expand-all", "Expand all")];
   // A table: its New part actions and Rename; a table file also Favorite, Used and Delete (its delete plan).
   if (t.type === "table")
@@ -228,14 +238,28 @@ function single(t: MenuTarget): MenuItem[] {
   return out;
 }
 
-/** The menu for a selection: one row's actions, or those valid for every row of a multi-selection. */
+/** The element kinds that have rows (rows-design.md): the kinds of the model's files, seeds aside (they have their own CSV). */
+export const ROW_KINDS: ReadonlySet<string> = new Set(Object.keys(KIND_FIELDS).filter((k) => k !== "seed" && k !== "locale-shard"));
+
+/** A kind folder whose elements open as a table. */
+function tableKind(t: MenuTarget): boolean {
+  return t.home !== "databases" && !t.part && !!t.kind && ROW_KINDS.has(t.kind);
+}
+
+/**
+ * The menu for a selection: one row's actions, or those valid for every row of a multi-selection. Rows of different kinds may
+ * be selected together (the owner, 2026-12-11); the menu then offers what every row offers. A selection of elements also
+ * offers Find and replace in these… (bulk-editing-design.md).
+ */
 export function menuFor(targets: readonly MenuTarget[]): MenuItem[] {
   if (targets.length === 0) return [];
   const first = single(targets[0]);
   if (targets.length === 1) return first;
-  const kind = targets[0].kind;
-  if (targets.some((t) => t.kind !== kind || t.type !== targets[0].type)) return [];
-  return first.filter((i) => i.multi && targets.every((t) => single(t).some((o) => o.id === i.id)));
+  const shared = first.filter((i) => i.multi && targets.every((t) => single(t).some((o) => o.id === i.id)));
+  if (!targets.every((t) => t.element && t.type === "element" && !!t.kind && ROW_KINDS.has(t.kind))) return shared;
+  const at = shared.findIndex((i) => i.danger);
+  const find = item("find-replace", "Find and replace in these…", true);
+  return at < 0 ? [...shared, find] : [...shared.slice(0, at), find, ...shared.slice(at)];
 }
 
 /** The explorer header's menu (1.8): the explorers the current one can be pinned beside. */

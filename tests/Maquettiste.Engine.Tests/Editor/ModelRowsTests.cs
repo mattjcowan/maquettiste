@@ -471,6 +471,192 @@ public sealed class ModelRowsTests
         Assert.Contains("semicolons", semicolons.Message, StringComparison.Ordinal);
     }
 
+    private static async Task<List<JsonNode>> PagesAsync(EditorRepo repo, string kind, string? list, int? limit, IReadOnlyList<string>? fields = null)
+    {
+        var pages = new List<JsonNode>();
+        string? cursor = null;
+        do
+        {
+            var export = await repo.Service.ExportRowsAsync(new RowSetQuery(kind, list, fields, Cursor: cursor, Limit: limit), "json", Ct);
+            var page = JsonNode.Parse(export.Content)!;
+            Assert.Equal(export.Next, (string?)page["next"]);
+            Assert.True(page.AsObject().ContainsKey("next"));
+            Assert.Equal("next", page.AsObject().Last().Key); // written after rows
+            pages.Add(page);
+            cursor = export.Next;
+        }
+        while (cursor is not null);
+        return pages;
+    }
+
+    [Fact]
+    public async Task Paged_default_columns_are_kept_per_snapshot_and_follow_a_changed_model()
+    {
+        await using var repo = EditorRepo.Create(packs: false);
+        var before = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Limit: 1), "json", Ct);
+        Assert.DoesNotContain("rationale", before.Columns);
+        var second = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Cursor: before.Next, Limit: 1), "json", Ct);
+        Assert.Equal(before.Columns, second.Columns);
+
+        // A change makes a new snapshot: the next page's columns are worked out again and hold the new member.
+        var applied = await ImportAsync(repo, "entity", null, $"@id,@hash,rationale\n{Invoice},{Hash(repo, Invoice)},Why it exists.\n", dryRun: false);
+        Assert.True(applied.Outcome == SaveOutcome.Saved, Failures(applied));
+        var after = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Cursor: second.Next, Limit: 1), "json", Ct);
+        Assert.Contains("rationale", after.Columns);
+
+        // Another filter is another entry: a domain with no entity has only the system columns.
+        var none = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Filter: new ElementFilter(Package: "NoSuchDomain"), Limit: 1), "json", Ct);
+        Assert.Equal(["@id", "@hash"], none.Columns);
+    }
+
+    [Fact]
+    public async Task Paged_json_pages_concatenate_to_the_whole_export_with_the_same_columns()
+    {
+        await using var repo = EditorRepo.Create(packs: false);
+        var whole = JsonNode.Parse(await ExportAsync(repo, "entity", format: "json"))!;
+        Assert.False(whole.AsObject().ContainsKey("next")); // an unpaged export is unchanged
+
+        var pages = await PagesAsync(repo, "entity", null, 3);
+        Assert.Equal([3, 3, 2], pages.Select(p => p["rows"]!.AsArray().Count));
+        Assert.All(pages, p => Assert.Equal(whole["columns"]!.ToJsonString(), p["columns"]!.ToJsonString()));
+        Assert.Null((string?)pages[^1]["next"]);
+        Assert.Equal(whole["rows"]!.ToJsonString(), new JsonArray([.. pages.SelectMany(p => p["rows"]!.AsArray()).Select(r => r!.DeepClone())]).ToJsonString());
+
+        // Columns come from the whole row set: one element's page still has every default column.
+        var one = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Limit: 1), "json", Ct);
+        Assert.Equal(whole["columns"]!.AsArray().Select(c => (string)c!), one.Columns);
+        Assert.Equal(1, one.Rows);
+        var rest = await repo.Service.ExportRowsAsync(new RowSetQuery("entity", Cursor: one.Next), "json", Ct);
+        Assert.Equal((7, (string?)null), (rest.Rows, rest.Next)); // only a cursor: pages of 100
+
+        // List rows page by element: a page holds every item of its elements.
+        var wholeItems = JsonNode.Parse(await ExportAsync(repo, "entity", "attributes", "json"))!;
+        var itemPages = await PagesAsync(repo, "entity", "attributes", 2);
+        Assert.Equal(4, itemPages.Count);
+        Assert.All(itemPages, p => Assert.True(p["rows"]!.AsArray().Select(r => (string)r!["@parent"]!).Distinct().Count() <= 2));
+        Assert.Contains(itemPages, p => p["rows"]!.AsArray().Count > 2);
+        Assert.All(itemPages, p => Assert.Equal(wholeItems["columns"]!.ToJsonString(), p["columns"]!.ToJsonString()));
+        Assert.Equal(wholeItems["rows"]!.ToJsonString(), new JsonArray([.. itemPages.SelectMany(p => p["rows"]!.AsArray()).Select(r => r!.DeepClone())]).ToJsonString());
+
+        var named = await PagesAsync(repo, "entity", null, 5, ["name"]);
+        Assert.All(named, p => Assert.Equal("""["@id","@hash","name"]""", p["columns"]!.ToJsonString()));
+
+        var csv = await Assert.ThrowsAsync<FormatException>(() => repo.Service.ExportRowsAsync(new RowSetQuery("entity", Limit: 2), "csv", Ct));
+        Assert.Equal("Paging (limit, cursor) needs format=json; a CSV export is whole.", csv.Message);
+        await Assert.ThrowsAsync<FormatException>(() => repo.Service.ExportRowsAsync(new RowSetQuery("entity", Cursor: one.Next), "csv", Ct));
+        await Assert.ThrowsAsync<FormatException>(() => repo.Service.ExportRowsAsync(new RowSetQuery("entity", Cursor: "not-a-cursor"), "json", Ct));
+        await Assert.ThrowsAsync<FormatException>(() => repo.Service.ExportRowsAsync(new RowSetQuery("entity", Limit: 0), "json", Ct));
+        await Assert.ThrowsAsync<FormatException>(() => repo.Service.ExportRowsAsync(new RowSetQuery("entity", Limit: 1001), "json", Ct));
+    }
+
+    private static Task<RowImportResult> ImportSetsAsync(EditorRepo repo, bool dryRun, params RowImportSet[] sets) =>
+        repo.Service.ImportRowsAsync(sets, dryRun, ChangeSource.Editor, Ct);
+
+    [Fact]
+    public async Task Sets_change_an_element_and_its_list_items_in_one_batch()
+    {
+        await using var repo = EditorRepo.Create(packs: false);
+        var hash = Hash(repo, Customer);
+        var elements = $"@id,@hash,description\n{Customer},{hash},Someone we invoice.\n";
+        var attributes = $"@id,@parent,@hash,name,type,length\n{CustomerName},{Customer},{hash},name,string,200\n,{Customer},{hash},nickname,string,40\n";
+        var files = repo.Files();
+
+        var preview = await ImportSetsAsync(repo, true, new RowImportSet("entity", null, elements), new RowImportSet("entity", "attributes", attributes));
+
+        Assert.True(preview.Outcome == SaveOutcome.Saved, Failures(preview));
+        Assert.Equal((1, 2, 0, 0), (preview.Added, preview.Changed, preview.Unchanged, preview.Refused));
+        Assert.Equal([(0, 1, "changed"), (1, 1, "changed"), (1, 2, "added")], preview.Rows.Select(r => (r.Set!.Value, r.Row, r.Outcome)));
+        var file = Assert.Single(preview.Preview!.Files); // one update for the entity, both changes in it
+        Assert.Contains("+  \"description\": \"Someone we invoice.\",", file.Diff, StringComparison.Ordinal);
+        Assert.Contains("\"length\": 200", file.Diff, StringComparison.Ordinal);
+        Assert.Contains("nickname", file.Diff, StringComparison.Ordinal);
+        Assert.Single(preview.Preview.Items);
+        Assert.Equal(files, repo.Files());
+        Assert.StartsWith("{\"set\":0,\"row\":1,", JsonSerializer.Serialize(preview.Rows[0], JsonSerializerOptions.Web), StringComparison.Ordinal);
+
+        var single = await ImportAsync(repo, "entity", null, elements);
+        Assert.Null(single.Rows[0].Set);
+        Assert.DoesNotContain("\"set\"", JsonSerializer.Serialize(single, JsonSerializerOptions.Web), StringComparison.Ordinal);
+
+        var applied = await ImportSetsAsync(repo, false, new RowImportSet("entity", null, elements), new RowImportSet("entity", "attributes", attributes));
+        Assert.True(applied.Outcome == SaveOutcome.Saved, Failures(applied));
+        Assert.Single(applied.Result!.Items);
+        var customer = repo.Store.Current!.GetDocument(Customer)!.Json;
+        Assert.Equal("Someone we invoice.", customer.GetProperty("description").GetString());
+        var nickname = customer.GetProperty("attributes").EnumerateArray().Single(a => a.GetProperty("name").GetString() == "nickname");
+        Assert.Equal(nickname.GetProperty("id").GetString(), applied.Rows[2].Id); // the minted id, reported on its row
+        Assert.Equal(200, customer.GetProperty("attributes").EnumerateArray().Single(a => a.GetProperty("id").GetString() == CustomerName).GetProperty("length").GetInt32());
+    }
+
+    [Fact]
+    public async Task Later_sets_see_earlier_changes_but_list_rows_need_an_element_that_exists_before()
+    {
+        await using var repo = EditorRepo.Create(packs: false);
+        var hash = Hash(repo, Customer);
+
+        // The same element in two sets: applied in order, one update with the final document; both rows keep the hash from before.
+        var twice = await ImportSetsAsync(repo, true,
+            new RowImportSet("entity", null, $"@id,@hash,description\n{Customer},{hash},First.\n"),
+            new RowImportSet("entity", null, $"@id,@hash,description\n{Customer},{hash},Second.\n"));
+        Assert.True(twice.Outcome == SaveOutcome.Saved, Failures(twice));
+        Assert.Equal(2, twice.Changed);
+        var diff = Assert.Single(twice.Preview!.Files).Diff;
+        Assert.Contains("Second.", diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("First.", diff, StringComparison.Ordinal);
+
+        // A later set restoring the value changes it against the working copy; nothing is left to run.
+        var restored = await ImportSetsAsync(repo, true,
+            new RowImportSet("entity", null, $"@id,@hash,description\n{Customer},{hash},First.\n"),
+            new RowImportSet("entity", null, $"@id,@hash,description\n{Customer},{hash},Someone we bill.\n"));
+        Assert.Equal((SaveOutcome.Saved, 2), (restored.Outcome, restored.Changed));
+        Assert.Null(restored.Preview);
+
+        // A list row cannot fill an element an earlier set adds.
+        var orphan = await ImportSetsAsync(repo, true,
+            new RowImportSet("enum", null, $"@id,@hash,name,package\n{Fresh},,Voucher,{Billing}\n"),
+            new RowImportSet("enum", "members", $"@id,@parent,@hash,name,value\n,{Fresh},,Paper,1\n"));
+        Assert.Equal((SaveOutcome.Invalid, 1, 1), (orphan.Outcome, orphan.Added, orphan.Refused));
+        var refused = orphan.Rows.Single(r => r.Outcome == "refused");
+        Assert.Equal((1, 1, "not-found"), (refused.Set!.Value, refused.Row, refused.Code));
+        Assert.Contains("earlier set adds it", refused.Message, StringComparison.Ordinal);
+        Assert.Null(orphan.Preview);
+
+        // An id one set adds cannot be added again by another; a duplicate within a set is refused as before.
+        var again = await ImportSetsAsync(repo, true,
+            new RowImportSet("enum", null, $"@id,@hash,name,package\n{Fresh},,Voucher,{Billing}\n"),
+            new RowImportSet("enum", null, $"@id,@hash,name,package\n{Fresh},,Coupon,{Billing}\n"));
+        Assert.Equal("duplicate", again.Rows.Single(r => r.Outcome == "refused").Code);
+
+        // A stale hash in any set refuses the whole import as a conflict.
+        var stale = await ImportSetsAsync(repo, false,
+            new RowImportSet("entity", null, $"@id,@hash,description\n{Customer},{hash},Fine.\n"),
+            new RowImportSet("entity", "attributes", $"@id,@parent,@hash,length\n{CustomerName},{Customer},{new string('0', 64)},200\n"));
+        Assert.Equal(SaveOutcome.Conflict, stale.Outcome);
+        Assert.Equal(hash, Hash(repo, Customer));
+
+        var header = await Assert.ThrowsAsync<FormatException>(() => ImportSetsAsync(repo, true,
+            new RowImportSet("entity", null, "@id,name\n"), new RowImportSet("entity", "attributes", "@id,name\n")));
+        Assert.StartsWith("sets[1]: ", header.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<FormatException>(() => ImportSetsAsync(repo, true));
+        await Assert.ThrowsAsync<FormatException>(() => ImportSetsAsync(repo, true, [.. Enumerable.Repeat(new RowImportSet("entity", null, "@id\n"), 101)]));
+    }
+
+    [Fact]
+    public void Sets_read_from_json_take_csv_content_or_a_json_row_set()
+    {
+        var sets = ModelRows.ReadSets(Json($$"""
+            [ { "kind": "entity", "content": "@id\n" },
+              { "kind": "entity", "list": "attributes", "columns": ["@id", "@parent"], "rows": [] } ]
+            """));
+        Assert.Equal([("entity", null, "csv"), ("entity", "attributes", "json")], sets.Select(s => (s.Kind, s.List, s.Format)));
+        Assert.Contains("\"columns\"", sets[1].Content, StringComparison.Ordinal);
+        Assert.Throws<FormatException>(() => ModelRows.ReadSets(Json("[]")));
+        Assert.Throws<FormatException>(() => ModelRows.ReadSets(Json("{}")));
+        Assert.Contains("sets[0]", Assert.Throws<FormatException>(() => ModelRows.ReadSets(Json("""[ { "kind": "entity" } ]"""))).Message, StringComparison.Ordinal);
+        Assert.Throws<FormatException>(() => ModelRows.ReadSets(Json("""[ 1 ]""")));
+        Assert.Throws<FormatException>(() => ModelRows.ReadSets(Json("""[ { "kind": "entity", "list": 3, "content": "@id\n" } ]""")));
+    }
+
     private static void EditJson(EditorRepo repo, string path, Action<JsonObject> change)
     {
         var node = JsonNode.Parse(File.ReadAllText(repo.Repo.PathOf(path)))!.AsObject();

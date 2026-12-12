@@ -73,4 +73,42 @@ public sealed class RowCommandTests
         Assert.Equal("bad-request", (await session.ErrorAsync("import_rows", new { kind = "entity", csv = "name\n" })).Code);
         Assert.Equal("bad-request", (await session.ErrorAsync("export_rows", new { kind = "nope" })).Code);
     }
+
+    [Fact]
+    public async Task The_mcp_tools_page_an_export_and_import_several_sets_in_one_batch()
+    {
+        await using var session = await McpSession.StartAsync(ct: TestContext.Current.CancellationToken);
+
+        var first = await session.OkAsync("export_rows", new { kind = "entity", fields = new[] { "name" }, format = "json", limit = 5 });
+        Assert.Equal(5, first["rows"]!.AsArray().Count);
+        var cursor = (string)first["next"]!;
+        var last = await session.OkAsync("export_rows", new { kind = "entity", fields = new[] { "name" }, format = "json", cursor });
+        Assert.Equal(3, last["rows"]!.AsArray().Count);
+        Assert.Null(last["next"]);
+        Assert.Equal("bad-request", (await session.ErrorAsync("export_rows", new { kind = "entity", limit = 5 })).Code);
+        Assert.Equal("bad-request", (await session.ErrorAsync("export_rows", new { kind = "entity", format = "json", cursor = "nope" })).Code);
+
+        var hash = (string)(await session.OkAsync("export_rows", new { kind = "entity", ids = new[] { Customer }, fields = new[] { "name" }, format = "json" }))["rows"]![0]!["@hash"]!;
+        var sets = new object[]
+        {
+            new { kind = "entity", content = $"@id,@hash,description\n{Customer},{hash},Someone we invoice.\n" },
+            new
+            {
+                kind = "entity", list = "attributes", columns = new[] { "@id", "@parent", "@hash", "name", "length" },
+                rows = new[] { new Dictionary<string, object> { ["@id"] = "01J92P0V0MS09YFZHX07JQ3KMN", ["@parent"] = Customer, ["@hash"] = hash, ["name"] = "name", ["length"] = 200 } },
+            },
+        };
+        var preview = await session.OkAsync("import_rows", new { sets });
+        Assert.Equal(2, (int)preview["changed"]!);
+        Assert.Equal([0, 1], preview["rows"]!.AsArray().Select(r => (int)r!["set"]!));
+        Assert.Single(preview["preview"]!["files"]!.AsArray());
+
+        var applied = await session.OkAsync("import_rows", new { sets, dryRun = false });
+        Assert.Equal("saved", (string)applied["result"]!["outcome"]!);
+        Assert.Single(applied["result"]!["items"]!.AsArray());
+
+        Assert.Equal("bad-request", (await session.ErrorAsync("import_rows", new { kind = "entity", sets })).Code);
+        Assert.Equal("bad-request", (await session.ErrorAsync("import_rows", new { sets = Array.Empty<object>() })).Code);
+        Assert.Equal("bad-request", (await session.ErrorAsync("import_rows", new { sets = new[] { new { kind = "entity" } } })).Code);
+    }
 }

@@ -44,6 +44,7 @@ import type {
   EditorHealth,
   ImportPreview,
   RowImportResult,
+  RowImportPreview,
   ReferenceTypeUsage,
   RuleCatalogEntry,
   PackRenameResult,
@@ -187,7 +188,16 @@ export async function getBulkDeletePlan(ids: string[], resolution: DeleteResolut
 
 export async function applyBatch(batch: BatchRequest): Promise<BatchResult | BatchParseResult> {
   const { data, error, response } = await api().POST("/api/model/batch", { body: batch as components["schemas"]["batch"] });
-  return record<BatchResult | BatchParseResult>(data, error, response);
+  return record<BatchResult | BatchParseResult>(data as BatchResult | undefined, error, response);
+}
+
+/** A batch's dry run (`?dryRun=true`): the files it would write with their diffs and the findings it adds and removes; nothing is written. */
+export async function previewBatch(batch: BatchRequest): Promise<RowImportPreview | BatchParseResult> {
+  const { data, error, response } = await api().POST("/api/model/batch", {
+    params: { query: { dryRun: true } },
+    body: batch as components["schemas"]["batch"],
+  });
+  return record<RowImportPreview | BatchParseResult>(data as never, error, response);
 }
 
 export function isBatchResult(value: BatchResult | BatchParseResult): value is BatchResult {
@@ -550,12 +560,64 @@ export async function importSeedCsv(
 }
 
 /** The rows of one kind (or one of its lists) as CSV text; `package` limits them to a domain (rows-design.md section 6). */
-export async function exportRows(kind: string, options: { list?: string; fields?: string[]; package?: string } = {}): Promise<string> {
+export async function exportRows(
+  kind: string,
+  options: { list?: string; fields?: readonly string[]; package?: string; ids?: readonly string[] } = {},
+): Promise<string> {
   const { data, response } = await api().GET("/api/model/rows", {
-    params: { query: { kind, list: options.list, fields: options.fields?.join(","), package: options.package, format: "csv" } },
+    params: { query: { kind, list: options.list, fields: options.fields?.join(","), package: options.package, ids: options.ids?.join(","), format: "csv" } },
     parseAs: "text",
   });
   return must(data as string | undefined, response);
+}
+
+/** A JSON row set (rows-design.md section 4); a page of one carries `next` (bulk-editing-design.md). */
+export interface RowSetJson {
+  kind: string;
+  list?: string;
+  columns: string[];
+  rows: Record<string, unknown>[];
+  next?: string | null;
+}
+
+/** The filters of a row read: the element-page filters and the columns. */
+export interface RowReadQuery {
+  list?: string;
+  fields?: readonly string[];
+  package?: string;
+  ids?: readonly string[];
+}
+
+/** One page of a row set as JSON: the rows of up to `limit` elements after `cursor`; `next` is null on the last page. */
+export async function exportRowsPage(kind: string, query: RowReadQuery, cursor: string | null, limit: number): Promise<RowSetJson> {
+  const { data, response } = await api().GET("/api/model/rows", {
+    params: {
+      query: {
+        kind,
+        list: query.list,
+        fields: query.fields?.join(","),
+        package: query.package,
+        ids: query.ids?.join(","),
+        format: "json",
+        limit,
+        ...(cursor ? { cursor } : {}),
+      } as never,
+    },
+    parseAs: "json",
+  });
+  return must(data as unknown as RowSetJson | undefined, response);
+}
+
+/**
+ * Previews (`dryRun`, the default) or applies several row sets as one batch (bulk-editing-design.md): a later set sees what the
+ * earlier ones changed. 409 and 422 come back as the answer; a request the server cannot read throws.
+ */
+export async function importRowSets(sets: readonly RowSetJson[], options: { dryRun?: boolean } = {}): Promise<RowImportResult & { status: number }> {
+  const { data, error, response } = await api().POST("/api/model/rows", {
+    params: { query: { dryRun: options.dryRun ?? true } as never },
+    body: { sets } as never,
+  });
+  return { ...record<RowImportResult>(data, error, response), status: response.status };
 }
 
 /**

@@ -96,7 +96,7 @@ describe("the explorer's entries", () => {
     const domain = menuFor([{ type: "domain", kind: "package", element: true }]).map((i) => i.label);
     expect(domain).toEqual(expect.arrayContaining(["Export rows…", "Import rows…"]));
     const root = menuFor([{ type: "root", element: false, home: "domain-model" }]).map((i) => i.label);
-    expect(root).toEqual(["Expand all", "Export rows…", "Import rows…"]);
+    expect(root).toEqual(["Expand all", "Find and replace…", "Export rows…", "Import rows…"]);
     expect(menuFor([{ type: "root", element: false, home: "databases" }]).map((i) => i.label)).toEqual(["Expand all"]);
   });
 

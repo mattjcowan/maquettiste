@@ -151,6 +151,8 @@ The counts on collapsed Databases rows come from the index (databases, views, se
 
 *New 2026-09-28.* Every row has a context menu (right click, the context-menu key or Shift+F10). Multi-selection (Ctrl or Cmd+click, Shift+click, Shift+arrows, Space) is limited to rows of one kind: a Ctrl+click on a row of another kind starts a new selection. Menus then stay predictable, and SPEC §14's bulk edits ("apply a stereotype to 50 entities") are per kind anyway. The menu for a selection offers only the actions valid for every selected row.
 
+*Revised 2026-12-11 (the owner allowed it for bulk editing, bulk-editing-design.md decision 1).* Rows of different kinds may be selected together: Ctrl or Cmd+click adds a row of any kind, and Shift+click or Shift+arrows select the element rows of a range (never mixing them with the domains, folders or databases between them). The menu still offers only the actions valid for every selected row, plus Find and replace in these… when every row is an element with rows.
+
 | Row | Menu (multi-selection support marked ✱) |
 | --- | --- |
 | Explorer header (*revised 2026-09-28*: the Project node is gone) | Collapse all, Pin beside…, Highlight related elements |
@@ -353,7 +355,7 @@ Active filters show a count on the filter button, and counts in the tree reflect
   - Home and End go to the first and last row. PageUp and PageDown move by one viewport.
   - `*` expands all siblings.
   - Typing letters jumps to the next visible row that starts with them.
-  - Enter opens the row. Space toggles it in the selection. Shift+arrows extend the selection (same kind only, §1.8).
+  - Enter opens the row. Space toggles it in the selection. Shift+arrows extend the selection (rows of one type; element rows of any kind since 2026-12-11, §1.8).
   - The context-menu key, or Shift+F10, opens the row menu.
   - F6 still cycles the shell regions (phase2-design §4.8).
 
@@ -645,7 +647,7 @@ Steps 3 to 5 and 7 come first (the tree and search); steps 8 to 14 and 16 can ru
   - Index patching from `ModelChangedEvent` summaries and from `ChangeSet.deleted`.
   - Table summaries on an invalid model: the tree shows the last good tables with the stale badge.
   - Mock contract suite extended to E5f.
-- **Component tests:** the tree's ARIA attributes (`aria-level`, `aria-setsize`, `aria-posinset`, `aria-multiselectable`) on rendered rows after scrolling; every key in §3.4; multi-selection refuses a second kind; each row menu of §1.8 offers only valid actions for a multi-selection; the entity editor's Inheritance tab is disabled outside a hierarchy; General mode keeps the current tab when the selection moves; presence avatars on element rows and the "n people here" roll-up on a collapsed domain and folder.
+- **Component tests:** the tree's ARIA attributes (`aria-level`, `aria-setsize`, `aria-posinset`, `aria-multiselectable`) on rendered rows after scrolling; every key in §3.4; multi-selection takes rows of several kinds (revised 2026-12-11, §1.8); each row menu of §1.8 offers only valid actions for a multi-selection; the entity editor's Inheritance tab is disabled outside a hierarchy; General mode keeps the current tab when the selection moves; presence avatars on element rows and the "n people here" roll-up on a collapsed domain and folder.
 - **Playwright on the mock billing model** (every push):
   - The rail lists Domain model, Reference data, Databases, Diagrams, Generate, then Settings and the account menu at its foot; the gear opens Settings with its seven tabs as built (§1.6).
   - The Domain model explorer shows Billing › Catalog, and Billing › Entities › Invoice.
@@ -692,7 +694,7 @@ Steps 3 to 5 and 7 come first (the tree and search); steps 8 to 14 and 16 can ru
 | ORM designers, model explorer | Model View definitions outside the groups, because they span groups (still inside the Entity Model root) | The Diagrams root (§1.5), lifted to a root because SPEC §5 keeps the view layer apart |
 | ORM designers, catalog explorer | Catalog › Schema (or Default) › Table, View, Sequence › Field, Foreign Key Constraint, Unique Constraint; reverse engineer, copy select query, bulk reverse engineer | The Databases root, Default schema, table children, "Create entity from table", "Copy SELECT" (§1.3) |
 | ORM designers, both explorers | Search box with `*` contains (default), `^` starts with, `~` like with `%`, `=` equals; case-insensitive; non-matching nodes hidden | The tree filter (§3.1), also accepted by quick open and the Reference data list |
-| ORM designers, both explorers | A context menu on every node; multi-selection of nodes of one type | §1.8 |
+| ORM designers, both explorers | A context menu on every node; multi-selection of nodes of one type | §1.8 (kinds mix since 2026-12-11) |
 | ORM designers, model explorer | Related elements highlighted on selection, switchable | Related-element highlighting (§1.9) |
 | ORM designers, catalog explorer | Project elements mapped onto the selected catalog element highlighted in the Project Explorer | "Mapped by" (§1.3) |
 | ORM designers, entity editor | Top controls (name, group, identifying fields with Edit…, subtype, is abstract) over tabs (Fields, Field Mappings, Inheritance Info disabled outside a hierarchy, Code Generation Info); a General Entity Editor that keeps the sub-tab while the selection moves | The element editors and General mode (§3.6) |

@@ -93,7 +93,7 @@ import { schemasOf } from "@/model/databaseSchemas";
 import { soleSubject } from "@/model/process";
 import { TreeRow } from "./TreeRow";
 import { RowMenu, type RowMenuState } from "./RowMenu";
-import { menuFor, isMovable, isRenamable, type MenuActionId, type MenuTarget } from "./menus";
+import { menuFor, ROW_KINDS, isMovable, isRenamable, type MenuActionId, type MenuTarget } from "./menus";
 import { useTreeKeyboard, type KeyRow, type TreeAction } from "./useTreeKeyboard";
 import { useExplorerActions } from "./actions";
 import { loadTableExtras, useTableRowActions } from "./tableRows";
@@ -107,6 +107,7 @@ import { focusProcess, tabOfRow } from "@/app/processFocus";
 import { requestSimulation } from "@/editors/process/simulation/requests";
 import { DATABASE_CREATE, DATABASE_CREATE_LABELS, type DatabaseObjectKind } from "./databaseCreate";
 import { MarkDialog, PromoteDialog } from "./markDialogs";
+import { rangeKeys, toggleSelected } from "./selectionRules";
 import type { MarkKind } from "./marks";
 import { ImportCsvDialog, ImportSeedsDialog } from "@/workspaces/reference-data/dialogs";
 import { exportAllSeeds } from "@/workspaces/reference-data/seedBundle";
@@ -114,6 +115,9 @@ import { createTargetSeed } from "@/workspaces/reference-data/seedTargets";
 import { CREATE_LABELS, domainOfKey, EXPLORER_CREATE, processOfKey, startDomain, type CreateKind } from "./create";
 import { CreateButtons } from "./NewElementDialog";
 import { ExportRowsDialog, ImportRowsDialog } from "./rowsDialogs";
+import { openTableTarget } from "@/bulk/table";
+import { rowKindOf } from "@/bulk/rows";
+import { FindReplaceDialog, type FindScope } from "@/bulk/FindReplaceDialog";
 import { isStorageAction, runStorageAction } from "@/editors/storage/menuItems";
 import { useStorageChipIds } from "@/editors/storage/useStorage";
 import { StorageNewMenuItems } from "@/editors/storage/StorageNewMenu";
@@ -441,6 +445,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
   const select = useCallback((ids: string[]) => selectIn(ids, null, pinned ? id : undefined), [selectIn, pinned, id]);
   const [importingSeeds, setImportingSeeds] = useState(false);
   const [rowsDialog, setRowsDialog] = useState<{ mode: "export" | "import"; domain: string | null } | null>(null);
+  const [finding, setFinding] = useState<FindScope | null>(null);
   const [importingCsv, setImportingCsv] = useState<{ id: string; name: string } | null>(null);
   const exportSeeds = (domain?: { id: string; name: string }) =>
     void exportAllSeeds(services, domain)
@@ -822,7 +827,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
     rebuild();
   }, [view, rebuild]);
 
-  // ------------------------------------------------------------------ selection (1.8: one kind at a time)
+  // ------------------------------------------------------------------ selection (1.8; kinds mix since 2026-12-11)
   const kindOf = useCallback((key: string) => (forest ? nodeOf(forest, key)?.kind : undefined), [forest]);
   const idOf = useCallback(
     (key: string) => {
@@ -1017,19 +1022,14 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       if (!node) return;
       const elementId = idOf(key);
       if ((e.ctrlKey || e.metaKey) && elementId) {
-        const sameKind = own.every((s) => forest.byId.get(s)?.kind === node.kind);
-        select(sameKind ? (selected.has(elementId) ? own.filter((x) => x !== elementId) : [...own, elementId]) : [elementId]);
+        select(toggleSelected(own, elementId));
         setAnchorKey(key);
         return;
       }
       if (e.shiftKey && elementId && anchorKey) {
         const from = keyIndex.get(anchorKey) ?? 0;
         const to = keyIndex.get(key) ?? 0;
-        const range = cache.current.rows
-          .slice(Math.min(from, to), Math.max(from, to) + 1)
-          .map((r) => r.key)
-          .filter((k) => kindOf(k) === node.kind);
-        selectKeys(range);
+        selectKeys(rangeKeys(cache.current.rows, from, to, (r) => nodeOf(forest, r.key)?.type));
         return;
       }
       setAnchorKey(key);
@@ -1039,7 +1039,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
         if (elementId) select([elementId]);
       } else openRow(key);
     },
-    [forest, id, idOf, own, selected, select, anchorKey, keyIndex, kindOf, selectKeys, toggle, openRow, doubleClickRow, awaitsSecondClick],
+    [forest, id, idOf, own, select, anchorKey, keyIndex, selectKeys, toggle, openRow, doubleClickRow, awaitsSecondClick],
   );
 
   // ------------------------------------------------------------------ menus
@@ -1267,6 +1267,32 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       case "import-rows":
         setRowsDialog({ mode: action === "export-rows" ? "export" : "import", domain: node?.type === "domain" && node.id ? node.id : null });
         break;
+      case "open-as-table": {
+        // A kind folder opens its kind in its domain; a domain opens its most common kind (the table's Kind list changes it).
+        const domain = node?.type === "domain" && node.id ? node.id : domainOfKey(forest, key);
+        const members = [...forest.byId.values()].filter((r) => (!domain || r.package === domain) && ROW_KINDS.has(r.kind));
+        const first =
+          node?.type === "folder"
+            ? childKeys(forest, key)
+                .map((k) => nodeOf(forest, k)?.id)
+                .find((id) => id && forest.byId.has(id))
+            : undefined;
+        const counts = new Map<string, number>();
+        for (const r of members) counts.set(rowKindOf(r), (counts.get(rowKindOf(r)) ?? 0) + 1);
+        const common = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+        const kind = first ? rowKindOf(forest.byId.get(first) as ElementSummary) : node?.type === "folder" && node.kind ? node.kind : common;
+        if (kind) store.getState().updateEditors((e) => openTab(e, openTableTarget({ domain, kind, list: "" }), { pin: true }));
+        break;
+      }
+      case "find-replace":
+        setFinding(
+          node?.type === "root"
+            ? { scope: "model" }
+            : node?.type === "domain" && node.id && ids.length <= 1
+              ? { scope: "domain", domain: node.id }
+              : { scope: "selection", ids },
+        );
+        break;
       case "rename":
         setRenaming(key);
         break;
@@ -1377,13 +1403,8 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       if (!key) return;
       setActiveKey(key);
       if (a.extend) {
-        const kind = kindOf(key);
         const from = keyIndex.get(anchorKey ?? activeKey ?? key) ?? a.index;
-        const range = list
-          .slice(Math.min(from, a.index), Math.max(from, a.index) + 1)
-          .map((r) => r.key)
-          .filter((k) => kindOf(k) === kind);
-        selectKeys(range);
+        selectKeys(rangeKeys(list, from, a.index, (r) => (forest ? nodeOf(forest, r.key)?.type : undefined)));
       } else setAnchorKey(key);
       return;
     }
@@ -1398,9 +1419,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
     else if (a.type === "toggle-select" && key) {
       const id = idOf(key);
       if (!id) return;
-      const kind = kindOf(key);
-      const same = own.every((s) => forest?.byId.get(s)?.kind === kind);
-      select(same ? (selected.has(id) ? own.filter((x) => x !== id) : [...own, id]) : [id]);
+      select(toggleSelected(own, id));
     } else if (a.type === "rename" && key && isRenamable(kindOf(key), forest?.nodes.get(key)?.explorer) && idOf(key)) setRenaming(key);
     else if (a.type === "rename" && key && forest?.nodes.get(key)?.part && forest.nodes.get(key)?.type === "item" && !forest.nodes.get(key)?.partTable)
       setRenaming(key);
@@ -1665,6 +1684,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
         <>
           <ImportSeedsDialog open={importingSeeds} onOpenChange={setImportingSeeds} />
           {rowsDialog ? <RowsDialogs forest={forest} request={rowsDialog} onClose={() => setRowsDialog(null)} /> : null}
+          {finding ? <FindReplaceDialog scope={finding} onClose={() => setFinding(null)} /> : null}
           {importingCsv ? <ImportCsvDialog open onOpenChange={(o) => !o && setImportingCsv(null)} seed={importingCsv} /> : null}
           {marking ? <MarkDialog forest={forest} request={marking} onClose={() => setMarking(null)} /> : null}
           {promoting ? (

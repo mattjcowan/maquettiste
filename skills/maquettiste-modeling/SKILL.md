@@ -68,7 +68,8 @@ clobber a concurrent edit or leave a dangling id.
    - To change many elements of one kind the same way, `export_rows` (`kind`, and `list` for the items of one list such as
      `attributes`) gives them as CSV or JSON rows: `@id`, `@parent`, `@hash`, then field paths (`name`, `key.strategy`). Edit
      the cells and send the rows to `import_rows`: it previews the change as one batch, and `dryRun: false` applies it. An
-     empty `@id` adds an element or item; rows never delete; a row whose `@hash` is stale is refused (export again).
+     empty `@id` adds an element or item; rows never delete; a row whose `@hash` is stale is refused (export again). To
+     change elements and their list items together, send both row sets in one `import_rows` call as `sets`.
    - To change part of a large element, `patch_element` takes its `id` (an id, never a name), an RFC 6902 `patch` over
      the document `get_element` returned and the same `expectedHash`, so you do not send the whole document back.
      Put a `test` before a `replace` to check you change what you read: `[{"op":"test","path":"/columns/3/name",

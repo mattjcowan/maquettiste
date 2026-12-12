@@ -112,7 +112,7 @@ describe("Apply stereotype…, Tag… and Set category…", () => {
     expect(markLabel({ kind: "category", id: "c1" }, "Finance")).toBe("Set category Finance");
   });
 
-  it("are menu items on one row and on a multi-selection of one kind", () => {
+  it("are menu items on one row and on a multi-selection, of one kind or several", () => {
     const entity = { type: "element" as const, kind: "entity", element: true };
     const multi = menuFor([entity, entity]).map((i) => i.id);
     for (const id of ["apply-stereotype", "tag", "set-category"] as const) {
@@ -120,6 +120,8 @@ describe("Apply stereotype…, Tag… and Set category…", () => {
       expect(multi).toContain(id);
     }
     expect(menuFor([{ type: "element", kind: "diagram", element: true }]).map((i) => i.id)).not.toContain("tag");
+    const mixed = menuFor([entity, { type: "element", kind: "enum", element: true }]).map((i) => i.id);
+    for (const id of ["apply-stereotype", "tag"] as const) expect(mixed).toContain(id);
   });
 });
 

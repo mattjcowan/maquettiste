@@ -4,7 +4,7 @@
 import { newId } from "@/lib/ids";
 import type { ElementSummary } from "@/api/types";
 import { isUlid } from "../wire";
-import { filterRows, type Filter } from "./bulk";
+import { BAD_CURSOR, filterRows, page, type Filter } from "./bulk";
 import { unifiedDiff } from "./diff";
 import type { MockModel } from "./store";
 import { serialize } from "./store";
@@ -214,22 +214,42 @@ function checkList(query: RowsQuery, kindDocs: Json[]): void {
     );
 }
 
-/** GET /api/model/rows: the CSV text, or the JSON row set. */
+/** A page of a row set (bulk-editing-design.md): `limit` elements after `cursor`, in the row order. */
+export interface RowsPage {
+  cursor: string | null;
+  limit: number;
+}
+
+/** GET /api/model/rows: the CSV text, or the JSON row set (with `next` when paged). */
 export function exportRows(
   model: MockModel,
   query: RowsQuery,
   format: "csv" | "json",
-): string | { kind: string; list?: string; columns: string[]; rows: Json[] } {
+  paging: RowsPage | null = null,
+): string | { kind: string; list?: string; columns: string[]; rows: Json[]; next?: string | null } {
   checkKind(query);
+  if (paging && format !== "json") throw new RowsError("Paging (limit, cursor) needs format=json; a CSV export is whole.");
   const { sources, kindDocs } = selected(model, query);
   checkList(query, kindDocs);
-  const rows: Source[] = query.list
-    ? sources.flatMap((s) => ((s.element[query.list!] as Json[] | undefined) ?? []).map((item) => ({ ...s, doc: item, parent: String(s.element.id) })))
-    : sources;
+  const itemsOf = (list: Source[]): Source[] =>
+    query.list
+      ? list.flatMap((s) => ((s.element[query.list!] as Json[] | undefined) ?? []).map((item) => ({ ...s, doc: item, parent: String(s.element.id) })))
+      : list;
+  const all = itemsOf(sources);
+  let next: string | null = null;
+  let rows = all;
+  if (paging) {
+    const keyOf = (s: Source): [string, string, string] => [String(s.element.kind), String(s.element.name ?? ""), String(s.element.id)];
+    const paged = page(sources, keyOf, paging.cursor, paging.limit);
+    if (!paged) throw new RowsError(BAD_CURSOR);
+    rows = itemsOf(paged.items);
+    next = paged.next;
+  }
   const fields = query.fields ? query.fields.split(",").filter(Boolean) : null;
   const paths: string[] = [];
   if (fields) paths.push(...fields);
-  else for (const r of rows) leaves(r.doc, "", !query.list, paths);
+  // The default columns are those of the whole row set, so every page has the same columns.
+  else for (const r of all) leaves(r.doc, "", !query.list, paths);
   if (!fields && !query.list) for (const l of listsOf(kindDocs)) if (paths.includes(l)) paths.splice(paths.indexOf(l), 1);
   const columns = [...(query.list ? SYSTEM : ["@id", "@hash"]), ...paths];
   const cellOf = (r: Source, c: string): unknown => {
@@ -245,6 +265,7 @@ export function exportRows(
       ...(query.list ? { list: query.list } : {}),
       columns,
       rows: rows.map((r) => Object.fromEntries(columns.map((c) => [c, cellOf(r, c)]).filter(([, v]) => v !== undefined && v !== null))),
+      ...(paging ? { next } : {}),
     };
   return [columns.map(writeCell).join(","), ...rows.map((r) => columns.map((c) => writeCell(cellOf(r, c))).join(","))].map((l) => `${l}\n`).join("");
 }
@@ -260,6 +281,8 @@ interface RowAnswer {
   name?: string;
   code?: "conflict" | "not-found" | "invalid" | "duplicate";
   message?: string;
+  /** The 0-based set of a sets import. */
+  set?: number;
 }
 
 export interface RowsImportBody {
@@ -316,8 +339,40 @@ function parseBody(body: Json, query: RowsQuery): Parsed {
   throw new RowsError("The body needs content (the CSV text) or the row set's columns and rows.");
 }
 
+/** What the sets of one import share: the answers, the working documents and the unchanged count. */
+interface ImportState {
+  answers: RowAnswer[];
+  touched: Map<string, { before: Json | null; after: Json; hash: string | null }>;
+  unchanged: number;
+}
+
 /** POST /api/model/rows: compares the rows with the model and previews or applies them as one batch. */
 export function importRows(model: MockModel, body: Json, query: RowsQuery, dryRun: boolean): RowsImportBody {
+  const state: ImportState = { answers: [], touched: new Map(), unchanged: 0 };
+  planRows(model, body, query, state, undefined);
+  return finish(model, state, dryRun);
+}
+
+/**
+ * POST /api/model/rows with `{ sets }` (bulk-editing-design.md): the sets are compared in order against one working copy (a
+ * later set sees what earlier ones changed), every @hash against the model before the import, and the changes run as one batch.
+ */
+export function importRowSets(model: MockModel, sets: unknown, dryRun: boolean): RowsImportBody {
+  if (!Array.isArray(sets) || sets.length === 0 || sets.length > 100) throw new RowsError("sets must list 1 to 100 row sets.");
+  const state: ImportState = { answers: [], touched: new Map(), unchanged: 0 };
+  sets.forEach((set, i) => {
+    if (!isObject(set) || typeof set.kind !== "string") throw new RowsError(`sets[${i}]: kind is text, such as entity.`);
+    const list = typeof set.list === "string" && set.list ? set.list : null;
+    try {
+      planRows(model, set, { kind: set.kind, list, filter: {} }, state, i);
+    } catch (error) {
+      throw new RowsError(`sets[${i}]: ${(error as Error).message}`);
+    }
+  });
+  return finish(model, state, dryRun);
+}
+
+function planRows(model: MockModel, body: Json, query: RowsQuery, state: ImportState, set: number | undefined): void {
   checkKind(query);
   const { kindDocs } = selected(model, { ...query, filter: {} });
   checkList(query, kindDocs);
@@ -337,10 +392,9 @@ export function importRows(model: MockModel, body: Json, query: RowsQuery, dryRu
     if (!query.list && lists.includes(f)) throw new RowsError(`${f} is a list of ${query.kind}: it has its own rows (list=${f}).`);
   }
 
-  const answers: RowAnswer[] = [];
-  const touched = new Map<string, { before: Json | null; after: Json; hash: string | null }>();
+  const { touched } = state;
+  const answers = { push: (a: RowAnswer) => state.answers.push(set === undefined ? a : { ...a, set }) };
   const named = new Set<string>();
-  let unchanged = 0;
   const cellOf = (row: Parsed["rows"][number], c: string) => row.cells.get(c) ?? { present: false, value: null, quoted: false, text: undefined };
 
   parsed.rows.forEach((row, at) => {
@@ -419,14 +473,18 @@ export function importRows(model: MockModel, body: Json, query: RowsQuery, dryRu
     const name = String(target.name ?? element.name ?? "");
     const base: Partial<RowAnswer> = { name, ...(query.list ? { parent: parentId } : {}) };
     if (!isNew && changed.length === 0) {
-      unchanged++;
+      state.unchanged++;
       return;
     }
     const entry = touched.get(parentId);
     touched.set(parentId, { before: entry ? entry.before : (holder?.json ?? null), after: element, hash: holder?.hash ?? null });
     answers.push({ row: number, id, outcome: isNew ? "added" : "changed", paths: isNew ? fields.filter((f) => cellOf(row, f).present) : changed, ...base });
   });
+}
 
+/** The answer of an import: refused rows stop it; otherwise one batch, previewed or applied. */
+function finish(model: MockModel, state: ImportState, dryRun: boolean): RowsImportBody {
+  const { answers, touched, unchanged } = state;
   const count = (o: RowAnswer["outcome"]) => answers.filter((a) => a.outcome === o).length;
   const head = { added: count("added"), changed: count("changed"), unchanged, refused: count("refused"), rows: answers };
   if (head.refused) {

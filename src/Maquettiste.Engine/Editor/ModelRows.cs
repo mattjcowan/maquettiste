@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -17,13 +19,25 @@ namespace Maquettiste.Engine;
 /// <param name="Fields">The field columns, paths joined by <c>.</c>, in order; <see langword="null"/> or empty for the default columns.</param>
 /// <param name="Filter">The element-page filters (its kind is replaced by <paramref name="Kind"/>).</param>
 /// <param name="Ids">Only these elements (or the elements holding these sub-elements); <see langword="null"/> for every one.</param>
-public sealed record RowSetQuery(string Kind, string? List = null, IReadOnlyList<string>? Fields = null, ElementFilter? Filter = null, IReadOnlyList<string>? Ids = null);
+/// <param name="Cursor">For a paged export, the previous page's <see cref="RowExport.Next"/>; <see langword="null"/> for the first page.
+/// Paging needs the JSON form.</param>
+/// <param name="Limit">For a paged export, the most elements a page holds the rows of, 1 to <see cref="ModelPages.MaxLimit"/>
+/// (<see cref="ModelPages.DefaultLimit"/> when only <paramref name="Cursor"/> is given); <see langword="null"/> with no cursor for the
+/// whole row set. A page holds every item of its elements, so list rows may outnumber the limit.</param>
+public sealed record RowSetQuery(string Kind, string? List = null, IReadOnlyList<string>? Fields = null, ElementFilter? Filter = null, IReadOnlyList<string>? Ids = null,
+    string? Cursor = null, int? Limit = null)
+{
+    /// <summary>Whether the export is paged (<see cref="Cursor"/> or <see cref="Limit"/> given).</summary>
+    public bool Paged => Cursor is not null || Limit is not null;
+}
 
 /// <summary>An exported row set.</summary>
 /// <param name="Content">The CSV or JSON text.</param>
 /// <param name="Rows">The number of rows.</param>
 /// <param name="Columns">Every column, system columns first, as the CSV header names them.</param>
-public sealed record RowExport(string Content, int Rows, IReadOnlyList<string> Columns);
+/// <param name="Next">For a paged export, the cursor of the next page (also the JSON's <c>next</c>), or <see langword="null"/> on the last
+/// page and for a whole export.</param>
+public sealed record RowExport(string Content, int Rows, IReadOnlyList<string> Columns, string? Next = null);
 
 /// <summary>A row-set import (docs/engineering/rows-design.md section 5).</summary>
 /// <param name="Kind">The row set's kind.</param>
@@ -32,6 +46,13 @@ public sealed record RowExport(string Content, int Rows, IReadOnlyList<string> C
 /// <param name="Format"><c>csv</c> or <c>json</c>.</param>
 /// <param name="DryRun">Only preview (the default).</param>
 public sealed record RowImportRequest(string Kind, string? List, string Content, string Format = "csv", bool DryRun = true);
+
+/// <summary>One row set of an import of several (<see cref="GenerationService.ImportRowsAsync(IReadOnlyList{RowImportSet}, bool, ChangeSource, CancellationToken)"/>).</summary>
+/// <param name="Kind">The row set's kind.</param>
+/// <param name="List">The row set's list, or <see langword="null"/> for element rows.</param>
+/// <param name="Content">The CSV or JSON text.</param>
+/// <param name="Format"><c>csv</c> or <c>json</c>.</param>
+public sealed record RowImportSet(string Kind, string? List, string Content, string Format = "csv");
 
 /// <summary>The answer of a row-set import.</summary>
 /// <param name="Outcome">Saved when the import was previewed or applied (or changed nothing); conflict when a row's <c>@hash</c> is stale;
@@ -60,6 +81,12 @@ public sealed record RowImportResult(SaveOutcome Outcome, int Added, int Changed
 /// <param name="Paths">The field columns whose value it changes (or sets, when added), in column order.</param>
 public sealed record RowImportRow(int Row, string? Id, string Outcome, IReadOnlyList<string> Paths)
 {
+    /// <summary>In an import of several row sets, the index of the row's set (0 for the first); <see langword="null"/> (not written) for
+    /// an import of one. <see cref="Row"/> counts within the set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(-1)]
+    public int? Set { get; init; }
+
     /// <summary>For list rows, the <c>@parent</c> as given.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Parent { get; init; }
@@ -96,6 +123,15 @@ public static class ModelRows
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>
+    /// The default columns of a paged read without fields, per model snapshot and query (kind, list, ids, filter): working them out
+    /// walks every element the query matches, so it is done once per snapshot, not once per page. A changed model is a new snapshot.
+    /// </summary>
+    private static readonly ConditionalWeakTable<ModelSnapshot, ConcurrentDictionary<string, IReadOnlyList<string>>> PagedColumns = new();
+
+    /// <summary>Queries whose columns one snapshot keeps (a guard against unbounded growth; past it, columns are worked out again).</summary>
+    private const int MaxPagedColumnSets = 64;
+
     /// <summary>The kind of a row set as the model knows it.</summary>
     private sealed record Target(string Kind, string SchemaFile, string? CustomType, ObjectLayout Layout, IReadOnlyList<string> Lists);
 
@@ -111,13 +147,13 @@ public static class ModelRows
     /// <summary>One data row as read.</summary>
     private sealed record InputRow(int Number, string? Id, string? Parent, string? Hash, Cell[] Cells);
 
-    /// <summary>The row set of a query, as CSV or JSON text.</summary>
+    /// <summary>The row set of a query, as CSV or JSON text; paged (JSON only) when the query has a limit or a cursor.</summary>
     /// <param name="snapshot">The model.</param>
     /// <param name="schemas">The schemas (member order and lists).</param>
     /// <param name="query">The query.</param>
     /// <param name="format"><c>csv</c> or <c>json</c>.</param>
-    /// <returns>The text, the row count and the columns.</returns>
-    /// <exception cref="FormatException">An unknown kind or list, a bad field path or format.</exception>
+    /// <returns>The text, the row count, the columns and, paged, the next page's cursor.</returns>
+    /// <exception cref="FormatException">An unknown kind or list, a bad field path or format, a bad limit or cursor, or paging with CSV.</exception>
     public static RowExport Export(ModelSnapshot snapshot, ISchemaRegistry schemas, RowSetQuery query, string format)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -133,41 +169,90 @@ public static class ModelRows
         if (query.Ids is { Count: > ModelPages.MaxLimit } many)
             throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"At most {ModelPages.MaxLimit} ids can be read at once; {many.Count} were given."));
 
+        if (query.Paged && format != "json")
+            throw new FormatException("Paging (limit, cursor) needs format=json; a CSV export is whole.");
+        if (query.Limit is { } limit && limit is < 1 or > ModelPages.MaxLimit)
+            throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"limit must be a whole number from 1 to {ModelPages.MaxLimit}, not '{limit}'."));
+
         var filter = (query.Filter ?? new ElementFilter()) with { Kind = query.Kind };
-        var sources = new List<Source>();
-        string? cursor = null;
-        do
+        List<Source>? all = null;
+        List<Source> sources;
+        string? next = null;
+        if (query.Paged)
         {
-            var page = ModelPages.ReadElements(snapshot, query.Ids, filter, null, cursor, ModelPages.MaxLimit);
-            foreach (var item in page.Items)
-            {
-                if (query.List is null)
-                {
-                    sources.Add(new Source(item.Id, null, item.Hash, item.Json));
-                    continue;
-                }
-
-                if (!item.Json.TryGetProperty(query.List, out var list) || list.ValueKind != JsonValueKind.Array)
-                    continue;
-                foreach (var entry in list.EnumerateArray())
-                {
-                    if (entry.ValueKind == JsonValueKind.Object)
-                        sources.Add(new Source(entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString()! : "", item.Id, item.Hash, entry));
-                }
-            }
-
-            cursor = page.Next;
+            // A page holds the rows of up to limit elements; without fields, its columns are those of the whole row set, so every page has the same.
+            var page = ModelPages.ReadElements(snapshot, query.Ids, filter, null, query.Cursor, query.Limit ?? ModelPages.DefaultLimit);
+            sources = [];
+            AddSources(sources, page.Items, query.List);
+            next = page.Next;
         }
-        while (cursor is not null);
+        else
+        {
+            sources = all = ReadSources(snapshot, query.Ids, filter, query.List);
+        }
 
-        var columns = fields ?? DefaultColumns(sources, query.List is null ? target.Layout : itemLayout!, query.List is null ? target.Lists : []);
+        var layout = query.List is null ? target.Layout : itemLayout!;
+        var lists = query.List is null ? target.Lists : [];
+        IReadOnlyList<string> columns = fields
+            ?? (all is not null ? DefaultColumns(all, layout, lists) : PagedDefaultColumns(snapshot, query, filter, layout, lists));
         var paths = columns.Select(c => c.Split('.')).ToArray();
         var system = query.List is null ? new[] { IdColumn, HashColumn } : [IdColumn, ParentColumn, HashColumn];
         var header = (IReadOnlyList<string>)[.. system, .. columns];
         var parents = ParentColumns(columns);
         var cells = sources.Select(s => Cells(s.Object, paths, parents)).ToList();
-        var content = format == "csv" ? WriteCsv(header, sources, cells, query.List is not null) : WriteJson(target.Kind, query.List, header, columns, sources, cells);
-        return new RowExport(content, sources.Count, header);
+        var content = format == "csv" ? WriteCsv(header, sources, cells, query.List is not null)
+            : WriteJson(target.Kind, query.List, header, columns, sources, cells, query.Paged, next);
+        return new RowExport(content, sources.Count, header, next);
+    }
+
+    /// <summary>The default columns of a paged read: those of the whole row set, worked out once per snapshot and query.</summary>
+    private static IReadOnlyList<string> PagedDefaultColumns(ModelSnapshot snapshot, RowSetQuery query, ElementFilter filter, ObjectLayout layout, IReadOnlyList<string> lists)
+    {
+        var cache = PagedColumns.GetValue(snapshot, _ => new ConcurrentDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
+        var key = string.Join('\u001f', query.Kind, query.List ?? "", string.Join(',', query.Ids ?? []), filter.Package ?? "", filter.Tag ?? "",
+            filter.Category ?? "", filter.Stereotype ?? "", filter.Query ?? "");
+        if (cache.TryGetValue(key, out var known))
+            return known;
+        var columns = DefaultColumns(ReadSources(snapshot, query.Ids, filter, query.List), layout, lists);
+        if (cache.Count < MaxPagedColumnSets)
+            cache.TryAdd(key, columns);
+        return columns;
+    }
+
+    /// <summary>The rows of every element a filter matches, in page order.</summary>
+    private static List<Source> ReadSources(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, string? list)
+    {
+        var sources = new List<Source>();
+        string? cursor = null;
+        do
+        {
+            var page = ModelPages.ReadElements(snapshot, ids, filter, null, cursor, ModelPages.MaxLimit);
+            AddSources(sources, page.Items, list);
+            cursor = page.Next;
+        }
+        while (cursor is not null);
+        return sources;
+    }
+
+    /// <summary>The rows of some elements: one per element, or one per item of their list.</summary>
+    private static void AddSources(List<Source> sources, IReadOnlyList<ElementPageItem> items, string? list)
+    {
+        foreach (var item in items)
+        {
+            if (list is null)
+            {
+                sources.Add(new Source(item.Id, null, item.Hash, item.Json));
+                continue;
+            }
+
+            if (!item.Json.TryGetProperty(list, out var array) || array.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var entry in array.EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.Object)
+                    sources.Add(new Source(entry.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString()! : "", item.Id, item.Hash, entry));
+            }
+        }
     }
 
     /// <summary>The kind a row set names: an element kind, <c>custom</c> or a declared <c>custom:&lt;type&gt;</c>.</summary>
@@ -378,7 +463,7 @@ public static class ModelRows
     }
 
     private static string WriteJson(string kind, string? list, IReadOnlyList<string> header, IReadOnlyList<string> columns, IReadOnlyList<Source> sources,
-        IReadOnlyList<JsonElement?[]> cells)
+        IReadOnlyList<JsonElement?[]> cells, bool paged, string? next)
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
@@ -411,6 +496,8 @@ public static class ModelRows
             }
 
             writer.WriteEndArray();
+            if (paged)
+                writer.WriteString("next", next);
             writer.WriteEndObject();
         }
 
@@ -419,12 +506,108 @@ public static class ModelRows
 
     // ---- Import -------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The most row sets one import takes.</summary>
+    public const int MaxSets = 100;
+
     /// <summary>An import worked out against one model: the answer's rows and counts, and the batch when every row was accepted.</summary>
     /// <param name="Result">The answer without the batch's preview or result.</param>
     /// <param name="Batch">The batch, or <see langword="null"/> when a row was refused or nothing changes.</param>
     /// <param name="NewRows">For each operation of the batch that adds something, the answer row index and the JSON pointer of the new
     /// object in the operation's element, so the ids an apply mints can be reported.</param>
     internal sealed record ImportPlan(RowImportResult Result, ModelBatch? Batch, IReadOnlyList<(int Operation, string Pointer, int Row)> NewRows);
+
+    /// <summary>A row set as read, after its header checks.</summary>
+    private sealed record ReadSet(Target Target, string? List, IReadOnlyList<string> Columns, string[][] Paths, IReadOnlyList<InputRow> Rows);
+
+    /// <summary>An element an import changes or adds: its document before the import (<see langword="null"/> for a new element), that
+    /// document as a tree, and the working copy each row set changes in turn.</summary>
+    private sealed class WorkingElement(ElementDocument? document, JsonObject node)
+    {
+        public ElementDocument? Document { get; } = document;
+
+        public JsonNode? Original { get; } = document is null ? null : node.DeepClone();
+
+        public JsonObject Node { get; set; } = node;
+    }
+
+    /// <summary>
+    /// What an import threads through its row sets: one working copy of the model (a later set sees what earlier sets changed), the
+    /// elements in order of first appearance, the ids the rows add, and the answer's rows and counts.
+    /// </summary>
+    private sealed class Planner(ModelSnapshot snapshot)
+    {
+        private readonly Dictionary<string, WorkingElement> _existing = new(StringComparer.Ordinal);
+
+        public ModelSnapshot Snapshot { get; } = snapshot;
+
+        public Dictionary<string, ElementSummary> Summaries { get; } = snapshot.Summaries().ToDictionary(s => s.Id, StringComparer.Ordinal);
+
+        public List<WorkingElement> Order { get; } = [];
+
+        /// <summary>The ids rows give to new elements and items, each with the index of the set that adds it.</summary>
+        public Dictionary<string, int> NewIds { get; } = new(StringComparer.Ordinal);
+
+        public List<RowImportRow> Answers { get; } = [];
+
+        public List<(WorkingElement Element, string Pointer, int Row)> NewRows { get; } = [];
+
+        public int Set { get; set; }
+
+        public int Added { get; set; }
+
+        public int Changed { get; set; }
+
+        public int Unchanged { get; set; }
+
+        public int Refused { get; set; }
+
+        public int Conflicts { get; set; }
+
+        /// <summary>The working copy of an element that exists before the import, made on first use.</summary>
+        public WorkingElement Working(ElementDocument document)
+        {
+            if (!_existing.TryGetValue(document.Element.Id, out var working))
+            {
+                working = new WorkingElement(document, JsonNode.Parse(document.Json.GetRawText())!.AsObject());
+                _existing[document.Element.Id] = working;
+                Order.Add(working);
+            }
+
+            return working;
+        }
+
+        /// <summary>A new element.</summary>
+        public WorkingElement Add(JsonObject node)
+        {
+            var working = new WorkingElement(null, node);
+            Order.Add(working);
+            return working;
+        }
+
+        /// <summary>
+        /// The answer and the batch: an <c>update</c> per element whose working copy differs from its document before the import (its
+        /// final document, the hash before the import expected) and a <c>create</c> per new element, in order of first appearance.
+        /// </summary>
+        public ImportPlan Finish()
+        {
+            var operations = new List<BatchOperation>();
+            var operationOf = new Dictionary<WorkingElement, int>();
+            foreach (var element in Order)
+            {
+                if (element.Document is not null && JsonNode.DeepEquals(element.Original, element.Node))
+                    continue;
+                operationOf[element] = operations.Count;
+                operations.Add(element.Document is { } before
+                    ? new BatchOperation(BatchOp.Update, before.Element.Id, before.Hash, JsonSerializer.SerializeToElement(element.Node))
+                    : new BatchOperation(BatchOp.Create, null, null, JsonSerializer.SerializeToElement(element.Node)));
+            }
+
+            var newRows = NewRows.Where(n => operationOf.ContainsKey(n.Element)).Select(n => (operationOf[n.Element], n.Pointer, n.Row)).ToList();
+            var outcome = Refused == 0 ? SaveOutcome.Saved : Conflicts > 0 ? SaveOutcome.Conflict : SaveOutcome.Invalid;
+            var result = new RowImportResult(outcome, Added, Changed, Unchanged, Refused, Answers);
+            return new ImportPlan(result, Refused == 0 && operations.Count > 0 ? new ModelBatch(operations) : null, newRows);
+        }
+    }
 
     /// <summary>Compares the rows of an import with the model (section 5) and builds the batch.</summary>
     /// <param name="snapshot">The model.</param>
@@ -437,34 +620,135 @@ public static class ModelRows
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(schemas);
         ArgumentNullException.ThrowIfNull(request);
-        var target = Resolve(snapshot, schemas, request.Kind);
-        var itemLayout = ListLayout(target, request.List);
-        var (columns, rows) = request.Format switch
-        {
-            "csv" => ReadCsv(request.Content, request.List is not null),
-            "json" => ReadJson(request.Content, target.Kind, request.List),
-            _ => throw new FormatException($"format must be csv or json, not '{request.Format}'."),
-        };
-        CheckColumns(target, request.List, itemLayout, columns);
-        var paths = columns.Select(c => c.Split('.')).ToArray();
-        return request.List is null ? PlanElements(snapshot, target, columns, paths, rows) : PlanItems(snapshot, target, request.List, columns, paths, rows);
+        var set = Read(snapshot, schemas, new RowImportSet(request.Kind, request.List, request.Content, request.Format));
+        var planner = new Planner(snapshot);
+        Plan(planner, set);
+        return planner.Finish();
     }
 
-    private static ImportPlan PlanElements(ModelSnapshot snapshot, Target target, IReadOnlyList<string> columns, string[][] paths, IReadOnlyList<InputRow> rows)
+    /// <summary>
+    /// Compares the rows of several row sets with the model, in order, against one working copy: a later set sees what earlier sets
+    /// changed, every <c>@hash</c> is compared with the model before the import, and each row of the answer names its set. One batch
+    /// holds every change.
+    /// </summary>
+    /// <param name="snapshot">The model.</param>
+    /// <param name="schemas">The schemas.</param>
+    /// <param name="sets">The row sets, 1 to <see cref="MaxSets"/>.</param>
+    /// <returns>The plan.</returns>
+    /// <exception cref="FormatException">No set or too many, or a set's file or header is refused (the message names the set).</exception>
+    internal static ImportPlan PlanImport(ModelSnapshot snapshot, ISchemaRegistry schemas, IReadOnlyList<RowImportSet> sets)
     {
-        var summaries = snapshot.Summaries().ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var answers = new List<RowImportRow>();
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(schemas);
+        ArgumentNullException.ThrowIfNull(sets);
+        CheckSetCount(sets.Count);
+        var read = new List<ReadSet>(sets.Count);
+        for (var i = 0; i < sets.Count; i++)
+        {
+            try
+            {
+                read.Add(Read(snapshot, schemas, sets[i] ?? throw new FormatException("The set is null.")));
+            }
+            catch (FormatException ex)
+            {
+                throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"sets[{i}]: {ex.Message}"), ex);
+            }
+        }
+
+        var planner = new Planner(snapshot);
+        for (var i = 0; i < read.Count; i++)
+        {
+            planner.Set = i;
+            var start = planner.Answers.Count;
+            Plan(planner, read[i]);
+            for (var a = start; a < planner.Answers.Count; a++)
+                planner.Answers[a] = planner.Answers[a] with { Set = i };
+        }
+
+        return planner.Finish();
+    }
+
+    /// <summary>
+    /// Reads the row sets of an import of several from JSON: an array of 1 to <see cref="MaxSets"/> sets, each
+    /// <c>{ "kind", "list", "content": "&lt;CSV text&gt;" }</c> or a JSON row set <c>{ "kind", "list", "columns", "rows" }</c>.
+    /// </summary>
+    /// <param name="sets">The array.</param>
+    /// <returns>The sets, in order.</returns>
+    /// <exception cref="FormatException">Not an array, no set or too many, or a set that is neither form.</exception>
+    public static IReadOnlyList<RowImportSet> ReadSets(JsonElement sets)
+    {
+        const string Forms = "{ \"kind\", \"list\", \"content\": \"<CSV text>\" } or a JSON row set { \"kind\", \"list\", \"columns\", \"rows\" }";
+        if (sets.ValueKind != JsonValueKind.Array)
+            throw new FormatException("sets is an array of row sets, each " + Forms + ".");
+        CheckSetCount(sets.GetArrayLength());
+        var result = new List<RowImportSet>();
+        var i = 0;
+        foreach (var set in sets.EnumerateArray())
+        {
+            string Where() => string.Create(CultureInfo.InvariantCulture, $"sets[{i}]");
+            if (set.ValueKind != JsonValueKind.Object)
+                throw new FormatException($"{Where()} is not an object: each set is {Forms}.");
+            var kind = "";
+            if (set.TryGetProperty("kind", out var k) && k.ValueKind != JsonValueKind.Null)
+                kind = k.ValueKind == JsonValueKind.String ? k.GetString()! : throw new FormatException($"{Where()}: kind is text, such as entity.");
+            string? list = null;
+            if (set.TryGetProperty("list", out var l) && l.ValueKind != JsonValueKind.Null)
+                list = l.ValueKind == JsonValueKind.String ? l.GetString() : throw new FormatException($"{Where()}: list is text, such as attributes.");
+            if (set.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                result.Add(new RowImportSet(kind, Empty(list), content.GetString()!));
+            else if (set.TryGetProperty("columns", out _))
+                result.Add(new RowImportSet(kind, Empty(list), set.GetRawText(), "json"));
+            else
+                throw new FormatException($"{Where()} is neither form: each set is {Forms}.");
+            i++;
+        }
+
+        return result;
+    }
+
+    private static void CheckSetCount(int count)
+    {
+        if (count == 0)
+            throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"sets is empty: give 1 to {MaxSets} row sets."));
+        if (count > MaxSets)
+            throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"At most {MaxSets} row sets can be imported at once; {count} were given."));
+    }
+
+    /// <summary>Reads a row set and runs its header checks.</summary>
+    private static ReadSet Read(ModelSnapshot snapshot, ISchemaRegistry schemas, RowImportSet set)
+    {
+        var target = Resolve(snapshot, schemas, set.Kind);
+        var itemLayout = ListLayout(target, set.List);
+        var (columns, rows) = set.Format switch
+        {
+            "csv" => ReadCsv(set.Content, set.List is not null),
+            "json" => ReadJson(set.Content, target.Kind, set.List),
+            _ => throw new FormatException($"format must be csv or json, not '{set.Format}'."),
+        };
+        CheckColumns(target, set.List, itemLayout, columns);
+        return new ReadSet(target, set.List, columns, [.. columns.Select(c => c.Split('.'))], rows);
+    }
+
+    private static void Plan(Planner planner, ReadSet set)
+    {
+        if (set.List is null)
+            PlanElements(planner, set.Target, set.Columns, set.Paths, set.Rows);
+        else
+            PlanItems(planner, set.Target, set.List, set.Columns, set.Paths, set.Rows);
+    }
+
+    private static void PlanElements(Planner planner, Target target, IReadOnlyList<string> columns, string[][] paths, IReadOnlyList<InputRow> rows)
+    {
+        var snapshot = planner.Snapshot;
+        var answers = planner.Answers;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var operations = new List<BatchOperation>();
-        var newRows = new List<(int, string, int)>();
-        int added = 0, changed = 0, unchanged = 0, refused = 0, conflicts = 0;
         foreach (var row in rows)
         {
             RowImportRow Refuse(string code, string message, string? name = null)
             {
-                refused++;
+                planner.Refused++;
                 if (code == "conflict")
-                    conflicts++;
+                    planner.Conflicts++;
                 return new RowImportRow(row.Number, Empty(row.Id), "refused", []) { Code = code, Message = message, Name = name };
             }
 
@@ -474,7 +758,7 @@ public static class ModelRows
             {
                 if (snapshot.TryGetEntry(id, out var entry))
                 {
-                    if (entry.OwnerId != id || !summaries.TryGetValue(id, out var summary))
+                    if (entry.OwnerId != id || !planner.Summaries.TryGetValue(id, out var summary))
                     {
                         answers.Add(Refuse("invalid", $"{id} is a {entry.Kind} inside another element, not a {target.Kind} element."));
                         continue;
@@ -505,6 +789,12 @@ public static class ModelRows
                     answers.Add(Refuse("duplicate", $"An earlier row already names {id}.", document is null ? null : Name(document.Json)));
                     continue;
                 }
+
+                if (document is null && planner.NewIds.TryGetValue(id, out var earlier))
+                {
+                    answers.Add(Refuse("duplicate", string.Create(CultureInfo.InvariantCulture, $"sets[{earlier}] already adds {id}; add it in one set.")));
+                    continue;
+                }
             }
 
             if (document is not null && Empty(row.Hash) is { } hash && !string.Equals(hash, document.Hash, StringComparison.Ordinal))
@@ -513,57 +803,51 @@ public static class ModelRows
                 continue;
             }
 
-            var node = document is not null ? JsonNode.Parse(document.Json.GetRawText())!.AsObject() : NewElement(target, id);
-            var before = node.DeepClone();
+            var working = document is null ? null : planner.Working(document);
+            var node = working is not null ? working.Node.DeepClone().AsObject() : NewElement(target, id);
             if (Apply(node, columns, paths, row.Cells) is { } problem)
             {
                 answers.Add(Refuse("invalid", problem, document is null ? null : Name(document.Json)));
                 continue;
             }
 
-            if (document is null)
+            if (working is null)
             {
-                added++;
-                newRows.Add((operations.Count, "", answers.Count));
+                planner.Added++;
+                if (id is not null)
+                    planner.NewIds[id] = planner.Set;
+                planner.NewRows.Add((planner.Add(node), "", answers.Count));
                 answers.Add(new RowImportRow(row.Number, id, "added", [.. columns.Where((_, c) => row.Cells[c].HasValue)]) { Name = Name(node) });
-                operations.Add(new BatchOperation(BatchOp.Create, null, null, JsonSerializer.SerializeToElement(node)));
                 continue;
             }
 
-            var differs = ChangedPaths(before, node, columns, paths);
-            if (JsonNode.DeepEquals(before, node))
+            if (JsonNode.DeepEquals(working.Node, node))
             {
-                unchanged++;
+                planner.Unchanged++;
                 continue;
             }
 
-            changed++;
+            var differs = ChangedPaths(working.Node, node, columns, paths);
+            working.Node = node;
+            planner.Changed++;
             answers.Add(new RowImportRow(row.Number, id, "changed", differs) { Name = Name(node) });
-            operations.Add(new BatchOperation(BatchOp.Update, document.Element.Id, document.Hash, JsonSerializer.SerializeToElement(node)));
         }
-
-        return Finish(answers, operations, newRows, added, changed, unchanged, refused, conflicts);
     }
 
-    private static ImportPlan PlanItems(ModelSnapshot snapshot, Target target, string list, IReadOnlyList<string> columns, string[][] paths, IReadOnlyList<InputRow> rows)
+    private static void PlanItems(Planner planner, Target target, string list, IReadOnlyList<string> columns, string[][] paths, IReadOnlyList<InputRow> rows)
     {
-        var summaries = snapshot.Summaries().ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var answers = new List<RowImportRow>();
+        var snapshot = planner.Snapshot;
+        var answers = planner.Answers;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var parents = new List<(ElementDocument Document, JsonObject Node)>();
-        var parentAt = new Dictionary<string, int>(StringComparer.Ordinal);
-        var touched = new HashSet<int>();
-        var newItems = new List<(int Parent, int Index, int Answer)>();
-        int added = 0, changed = 0, unchanged = 0, refused = 0, conflicts = 0;
         foreach (var row in rows)
         {
             var id = Empty(row.Id);
             var parentId = Empty(row.Parent);
             RowImportRow Refuse(string code, string message, string? name = null)
             {
-                refused++;
+                planner.Refused++;
                 if (code == "conflict")
-                    conflicts++;
+                    planner.Conflicts++;
                 return new RowImportRow(row.Number, id, "refused", []) { Parent = parentId, Code = code, Message = message, Name = name };
             }
 
@@ -575,31 +859,26 @@ public static class ModelRows
 
             if (!snapshot.TryGetEntry(parentId, out var parentEntry))
             {
-                answers.Add(Refuse("not-found", $"No element has the id {parentId}."));
+                answers.Add(Refuse("not-found", planner.NewIds.ContainsKey(parentId)
+                    ? $"No element has the id {parentId} before the import: an earlier set adds it, and list rows fill only elements that exist before the import."
+                    : $"No element has the id {parentId}."));
                 continue;
             }
 
-            if (parentEntry.OwnerId != parentId || !summaries.TryGetValue(parentId, out var parentSummary) || !ModelPages.MatchesKind(parentSummary, target.Kind))
+            if (parentEntry.OwnerId != parentId || !planner.Summaries.TryGetValue(parentId, out var parentSummary) || !ModelPages.MatchesKind(parentSummary, target.Kind))
             {
                 answers.Add(Refuse("invalid", $"@parent {parentId} is not a {target.Kind} element."));
                 continue;
             }
 
-            if (!parentAt.TryGetValue(parentId, out var p))
-            {
-                var parentDocument = snapshot.GetDocument(parentId)!;
-                p = parents.Count;
-                parents.Add((parentDocument, JsonNode.Parse(parentDocument.Json.GetRawText())!.AsObject()));
-                parentAt[parentId] = p;
-            }
-
-            var (document, node) = parents[p];
-            if (Empty(row.Hash) is { } hash && !string.Equals(hash, document.Hash, StringComparison.Ordinal))
+            var working = planner.Working(snapshot.GetDocument(parentId)!);
+            if (Empty(row.Hash) is { } hash && !string.Equals(hash, working.Document!.Hash, StringComparison.Ordinal))
             {
                 answers.Add(Refuse("conflict", $"{parentSummary.Name} changed after the export (its @hash differs); export it again."));
                 continue;
             }
 
+            var node = working.Node;
             var array = node[list] as JsonArray;
             JsonObject? item = null;
             if (id is not null)
@@ -622,10 +901,16 @@ public static class ModelRows
                     answers.Add(Refuse("duplicate", $"An earlier row already names {id}.", item is null ? null : Name(item)));
                     continue;
                 }
+
+                if (item is null && planner.NewIds.TryGetValue(id, out var earlier))
+                {
+                    answers.Add(Refuse("duplicate", string.Create(CultureInfo.InvariantCulture, $"sets[{earlier}] already adds {id}; add it in one set.")));
+                    continue;
+                }
             }
 
-            var working = item is not null ? item.DeepClone().AsObject() : id is null ? [] : new JsonObject { ["id"] = id };
-            if (Apply(working, columns, paths, row.Cells) is { } problem)
+            var copy = item is not null ? item.DeepClone().AsObject() : id is null ? [] : new JsonObject { ["id"] = id };
+            if (Apply(copy, columns, paths, row.Cells) is { } problem)
             {
                 answers.Add(Refuse("invalid", problem, item is null ? null : Name(item)));
                 continue;
@@ -635,50 +920,26 @@ public static class ModelRows
             {
                 if (array is null)
                     node[list] = array = [];
-                array.Add(working);
-                touched.Add(p);
-                added++;
-                newItems.Add((p, array.Count - 1, answers.Count));
-                answers.Add(new RowImportRow(row.Number, id, "added", [.. columns.Where((_, c) => row.Cells[c].HasValue)]) { Parent = parentId, Name = Name(working) });
+                array.Add(copy);
+                planner.Added++;
+                if (id is not null)
+                    planner.NewIds[id] = planner.Set;
+                planner.NewRows.Add((working, "/" + list + "/" + (array.Count - 1).ToString(CultureInfo.InvariantCulture), answers.Count));
+                answers.Add(new RowImportRow(row.Number, id, "added", [.. columns.Where((_, c) => row.Cells[c].HasValue)]) { Parent = parentId, Name = Name(copy) });
                 continue;
             }
 
-            if (JsonNode.DeepEquals(item, working))
+            if (JsonNode.DeepEquals(item, copy))
             {
-                unchanged++;
+                planner.Unchanged++;
                 continue;
             }
 
-            var differs = ChangedPaths(item, working, columns, paths);
-            array![array.IndexOf(item)] = working;
-            touched.Add(p);
-            changed++;
-            answers.Add(new RowImportRow(row.Number, id, "changed", differs) { Parent = parentId, Name = Name(working) });
+            var differs = ChangedPaths(item, copy, columns, paths);
+            array![array.IndexOf(item)] = copy;
+            planner.Changed++;
+            answers.Add(new RowImportRow(row.Number, id, "changed", differs) { Parent = parentId, Name = Name(copy) });
         }
-
-        var operations = new List<BatchOperation>();
-        var newRows = new List<(int, string, int)>();
-        var operationOf = new Dictionary<int, int>();
-        for (var p = 0; p < parents.Count; p++)
-        {
-            if (!touched.Contains(p))
-                continue;
-            operationOf[p] = operations.Count;
-            var (document, node) = parents[p];
-            operations.Add(new BatchOperation(BatchOp.Update, document.Element.Id, document.Hash, JsonSerializer.SerializeToElement(node)));
-        }
-
-        foreach (var (parent, index, answer) in newItems)
-            newRows.Add((operationOf[parent], "/" + list + "/" + index.ToString(CultureInfo.InvariantCulture), answer));
-        return Finish(answers, operations, newRows, added, changed, unchanged, refused, conflicts);
-    }
-
-    private static ImportPlan Finish(List<RowImportRow> answers, List<BatchOperation> operations, List<(int, string, int)> newRows,
-        int added, int changed, int unchanged, int refused, int conflicts)
-    {
-        var outcome = refused == 0 ? SaveOutcome.Saved : conflicts > 0 ? SaveOutcome.Conflict : SaveOutcome.Invalid;
-        var result = new RowImportResult(outcome, added, changed, unchanged, refused, answers);
-        return new ImportPlan(result, refused == 0 && operations.Count > 0 ? new ModelBatch(operations) : null, newRows);
     }
 
     /// <summary>A new element's document before its cells: the kind (and a custom kind's type) and the id given, if any.</summary>
