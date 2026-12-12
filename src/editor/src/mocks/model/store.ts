@@ -33,6 +33,7 @@ import type {
   ValidationScope,
 } from "@/api/types";
 import { sha256Hex } from "@/lib/sha256";
+import { unifiedDiff } from "./diff";
 import { clone, jsonEqual } from "@/lib/json";
 import { schemaValidator, describeErrors } from "../contract";
 import { referencesOf, rowResolverOf, subElementIds, type Ref } from "./refs";
@@ -955,7 +956,66 @@ export class MockModel {
     return { outcome: "saved", id, hash: null, current: null, diagnostics: [], referrers: [], changes };
   }
 
-  batch(body: unknown): { status: number; body: BatchResult | BatchParseResult } {
+  /**
+   * A batch's dry run (POST /api/model/batch?dryRun=true, bulk-editing-design.md): the files it would write with their diffs and the
+   * findings it adds and removes in the elements it touches, without writing.
+   */
+  private previewOf(candidate: Map<string, Entry>, items: SaveResult[], outcome: SaveResult["outcome"]) {
+    const files: Json[] = [];
+    const touched: string[] = [];
+    for (const [id, entry] of candidate) {
+      const old = this.entries.get(id);
+      if (old && old.hash === entry.hash && old.path === entry.path) continue;
+      touched.push(id);
+      const name = typeof entry.json.name === "string" ? entry.json.name : null;
+      files.push({
+        path: entry.path,
+        action: old ? "changed" : "created",
+        id,
+        kind: String(entry.json.kind),
+        name,
+        beforeHash: old?.hash ?? null,
+        before: null,
+        after: null,
+        diff: unifiedDiff(entry.path, old?.text ?? "", serialize(entry.json)),
+      });
+    }
+    for (const [id, old] of this.entries)
+      if (!candidate.has(id)) {
+        touched.push(id);
+        files.push({
+          path: old.path,
+          action: "deleted",
+          id,
+          kind: String(old.json.kind),
+          name: null,
+          beforeHash: old.hash,
+          before: null,
+          after: null,
+          diff: unifiedDiff(old.path, old.text, ""),
+        });
+      }
+    const index = this.derived();
+    const rules = this.rules();
+    const affected = index.sync(candidate);
+    for (const id of touched) affected.add(id);
+    const after = applyRules(index.diagnosticsFor(affected), rules);
+    index.sync(this.entries);
+    const before = applyRules(index.diagnosticsFor(affected), rules);
+    const afterKeys = new Set(after.map(diagnosticKey));
+    const beforeKeys = new Set(before.map(diagnosticKey));
+    return {
+      outcome,
+      items: items.map((i) => ({ ...i, hash: null, current: null })),
+      files,
+      ids: { names: {}, minted: [] },
+      diagnosticsAdded: after.filter((d) => !beforeKeys.has(diagnosticKey(d))),
+      diagnosticsRemoved: before.filter((d) => !afterKeys.has(diagnosticKey(d))),
+      facts: [],
+    };
+  }
+
+  batch(body: unknown, dryRun = false): { status: number; body: BatchResult | BatchParseResult } {
     const parse = schemaValidator("batch");
     if (!parse(body)) {
       return {
@@ -1383,13 +1443,15 @@ export class MockModel {
       }
     }
     const outcome = failure as SaveResult["outcome"] | null;
+    // A preview answers with the status its outcome gives, as an apply and the rows import's dry run do.
+    const status = !outcome ? 200 : outcome === "not-found" ? 404 : outcome === "invalid" ? 422 : 409;
+    if (dryRun) return { status, body: this.previewOf(candidate, items, outcome ?? "saved") as never };
     if (outcome) {
       const body: BatchResult = {
         outcome,
         items: items.map((i) => (i.outcome === "saved" ? { ...i, hash: null, current: null } : i)),
         changes: null,
       };
-      const status = outcome === "not-found" ? 404 : outcome === "invalid" ? 422 : 409;
       return { status, body };
     }
     const changes = this.commit(candidate);

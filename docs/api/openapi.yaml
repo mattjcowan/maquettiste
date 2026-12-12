@@ -2429,8 +2429,21 @@ paths:
         `schemas/v1/batch.json` before any disk access, then the whole batch is validated in memory, each expected hash
         is checked, and every file is staged and renamed into place; on any failure nothing is written. Failed items carry
         their outcome; the other items report `saved` with no hash.
+
+        With `dryRun=true` nothing is written: the batch is previewed as the MCP tool `apply_batch` with `dryRun` previews it, and
+        the answer is the preview (`RowImportPreview`, the schema the rows import's preview shares: outcome, items, files with their
+        diff but without their texts before and after, ids, diagnosticsAdded, diagnosticsRemoved, facts, impact). Its status follows
+        its outcome as an apply's would, and as the rows import's dry run does: 200 when it would save, 409 for `conflict` or
+        `referenced`, 404 for `not-found`, 422 for `invalid`. A batch that does not parse is 422 as without `dryRun`.
       x-maquettiste-role: editor
-      x-maquettiste-engine: ModelStore.ParseBatch then ModelStore.ApplyBatchAsync(batch, ChangeSource.Editor)
+      x-maquettiste-engine: ModelStore.ParseBatch then ModelStore.ApplyBatchAsync(batch, ChangeSource.Editor), or GenerationService.PreviewBatchAsync(batch) with dryRun
+      parameters:
+        - name: dryRun
+          in: query
+          description: '`true`: only preview, writing nothing. Default `false`: apply.'
+          schema:
+            type: boolean
+            default: false
       requestBody:
         required: true
         content:
@@ -2449,31 +2462,38 @@ paths:
                       package: 01J92P0V01KDRN8GX5PGYCNKSX
       responses:
         '200':
-          description: Every operation succeeded.
+          description: Every operation succeeded (`BatchResult`); or, with `dryRun=true`, the preview of a batch that would save (`RowImportPreview`).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BatchResult'
+                anyOf:
+                  - $ref: '#/components/schemas/BatchResult'
+                  - $ref: '#/components/schemas/RowImportPreview'
         '409':
-          description: An expected hash was stale (`conflict`) or a delete was refused (`referenced`); nothing was written.
+          description: An expected hash was stale (`conflict`) or a delete was refused (`referenced`); nothing was written. With `dryRun=true`, the preview (`RowImportPreview`).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BatchResult'
+                anyOf:
+                  - $ref: '#/components/schemas/BatchResult'
+                  - $ref: '#/components/schemas/RowImportPreview'
         '404':
-          description: An update or delete named an unknown id; nothing was written.
+          description: An update or delete named an unknown id; nothing was written. With `dryRun=true`, the preview (`RowImportPreview`).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BatchResult'
+                anyOf:
+                  - $ref: '#/components/schemas/BatchResult'
+                  - $ref: '#/components/schemas/RowImportPreview'
         '422':
-          description: The batch did not parse (`BatchParseResult`, `batch` null) or an operation is invalid (`BatchResult`); nothing was written.
+          description: The batch did not parse (`BatchParseResult`, `batch` null) or an operation is invalid (`BatchResult`; with `dryRun=true`, the preview, `RowImportPreview`); nothing was written.
           content:
             application/json:
               schema:
-                oneOf:
+                anyOf:
                   - $ref: '#/components/schemas/BatchResult'
                   - $ref: '#/components/schemas/BatchParseResult'
+                  - $ref: '#/components/schemas/RowImportPreview'
               examples:
                 invalidItem:
                   summary: A created entity without a key
@@ -2533,6 +2553,11 @@ paths:
         rules: a quoted cell is text, an unquoted cell is a number, `true`, `false`, an array or an object when it reads as one,
         else text, and an empty unquoted cell is no value. `format=json` answers `{ kind, list, columns, rows }`, each row an
         object of the cells that hold a value. The MCP tool `export_rows` and `maquettiste model export-rows` answer the same.
+
+        Paging (`format=json` only): `limit` and `cursor` page by elements in the row order. A page holds the rows of up to `limit`
+        elements; for list rows, every item of those elements, so a page may hold more rows than `limit`. A paged answer ends with
+        `next`, the cursor of the next page, or `null` on the last page; an unpaged answer has no `next`. Without `fields`, every page
+        has the columns of the whole row set. `limit` or `cursor` with CSV is refused (400): a CSV export is whole.
       x-maquettiste-role: viewer
       x-maquettiste-engine: GenerationService.ExportRowsAsync(query, format)
       parameters:
@@ -2571,6 +2596,21 @@ paths:
         - $ref: '#/components/parameters/FilterCategory'
         - $ref: '#/components/parameters/FilterStereotype'
         - $ref: '#/components/parameters/FilterQuery'
+        - name: limit
+          in: query
+          description: |
+            `format=json` only: page the rows, at most this many elements per page, 1 to 1000 (100 when only `cursor` is given).
+            Absent with no `cursor`: the whole row set.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+          example: 100
+        - name: cursor
+          in: query
+          description: '`format=json` only: the `next` of the previous page, as it was returned (opaque).'
+          schema:
+            type: string
       responses:
         '200':
           description: The rows.
@@ -2599,6 +2639,16 @@ paths:
                         name: Draft
                         value: 0
                         code: D
+                paged:
+                  summary: GET /api/model/rows?kind=entity&fields=name&format=json&limit=1 on the billing fixture (the first page)
+                  value:
+                    kind: entity
+                    columns: ['@id', '@hash', name]
+                    rows:
+                      - '@id': 01J92P0V0ETQKXXP951CMMNHH3
+                        '@hash': 99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99
+                        name: Customer
+                    next: cDEAZW50aXR5AEN1c3RvbWVyADAxSjkyUDBWMEVUUUtYWFA5NTFDTU1OSEgz
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
@@ -2627,6 +2677,15 @@ paths:
         `id`, `kind` or `$schema`, a path through an array, a list of the kind, a repeated column, a semicolon-separated file) and
         `kind=seed` (seeds have their own CSV, `/api/seeds/{id}/csv`) refuse the import (400).
 
+        Several row sets in one batch: the body `{ "sets": [ ... ] }` holds 1 to 100 sets, each `{ kind, list, content }` (CSV) or a
+        JSON row set, and the query then has no `kind` or `list`. The sets are compared in order against one working copy of the
+        model, so a later set sees what earlier sets changed (an entity's element rows, then its attribute rows); every `@hash` is
+        compared with the model before the import; a list row's `@parent` must name an element that exists before the import. Each
+        set keeps its own checks (a duplicate row within a set is refused; one element named in two sets is changed in order). The
+        batch holds one `update` per changed element, with its final document, and one `create` per new element. The counts are
+        summed, each answer row adds `set` (its set's index, 0 first; `row` counts within the set), and a bad header in any set
+        refuses the whole import (400, naming `sets[i]`).
+
         The body is at most 4 MB, as every request body of this API (400 `too-large` past it). For a bigger file, use the MCP tool
         `import_rows` or `maquettiste model import-rows`, which take the file directly, or split the rows by domain (`package`).
       x-maquettiste-role: editor
@@ -2634,12 +2693,13 @@ paths:
       parameters:
         - name: kind
           in: query
-          required: true
+          description: The row set's kind; required unless the body holds `sets` (then absent).
           schema:
             type: string
           example: entity
         - name: list
           in: query
+          description: For list rows, the list; absent when the body holds `sets`.
           schema:
             type: string
         - name: dryRun
@@ -2660,6 +2720,27 @@ paths:
                       type: string
                       description: The CSV text.
                 - $ref: '#/components/schemas/RowSet'
+                - type: object
+                  required: [sets]
+                  properties:
+                    sets:
+                      description: Several row sets for one batch, compared in order.
+                      type: array
+                      minItems: 1
+                      maxItems: 100
+                      items:
+                        oneOf:
+                          - type: object
+                            required: [kind, content]
+                            properties:
+                              kind:
+                                type: string
+                              list:
+                                type: [string, 'null']
+                              content:
+                                type: string
+                                description: The CSV text.
+                          - $ref: '#/components/schemas/RowSet'
             examples:
               csv:
                 summary: One changed description on the billing fixture's Customer
@@ -2667,6 +2748,22 @@ paths:
                   content: |
                     @id,@hash,description
                     01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,Someone we invoice.
+              sets:
+                summary: Customer's description and the length of its name attribute, in one batch
+                value:
+                  sets:
+                    - kind: entity
+                      content: |
+                        @id,@hash,description
+                        01J92P0V0ETQKXXP951CMMNHH3,99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99,Someone we invoice.
+                    - kind: entity
+                      list: attributes
+                      columns: ['@id', '@parent', '@hash', length]
+                      rows:
+                        - '@id': 01J92P0V0MS09YFZHX07JQ3KMN
+                          '@parent': 01J92P0V0ETQKXXP951CMMNHH3
+                          '@hash': 99c25f7e3cbb4d3902284adff98d480789be1805ffda4ab474d5f5354e7f3d99
+                          length: 200
       responses:
         '200':
           description: The rows compared and the batch previewed (or applied, or nothing to change).
@@ -9473,6 +9570,11 @@ components:
           items:
             type: object
             additionalProperties: true
+        next:
+          description: |
+            Only in a paged export (`limit` or `cursor` given), after `rows`: the cursor of the next page, or `null` on the last page.
+            An import ignores it.
+          type: [string, 'null']
     RowImportResult:
       x-engine-record: Maquettiste.Engine.RowImportResult
       description: |
@@ -9504,8 +9606,11 @@ components:
       type: object
       required: [row, id, outcome, paths]
       properties:
+        set:
+          description: Only in an import of several row sets (`sets`), written first; the index of the row's set, 0 for the first.
+          type: integer
         row:
-          description: The row's number, 1 being the first data row.
+          description: The row's number, 1 being the first data row (of its set, in an import of several).
           type: integer
         id:
           description: The `@id` as given; after an apply, the id minted for a new element or item. `null` when empty.
@@ -9531,7 +9636,9 @@ components:
           type: string
     RowImportPreview:
       x-engine-record: Maquettiste.Engine.BatchPreview
-      description: A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts.
+      description: |
+        A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts. The rows import's
+        `preview` and `POST /api/model/batch?dryRun=true` answer it.
       type: object
       required: [outcome, items, files, ids, diagnosticsAdded, diagnosticsRemoved]
       properties:

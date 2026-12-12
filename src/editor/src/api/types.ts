@@ -135,6 +135,7 @@ export type SeedDoc = S["seed"];
 export type ImportPreview = S["ImportPreview"];
 export type RowImportResult = S["RowImportResult"];
 export type RowImportRow = S["RowImportRow"];
+export type RowImportPreview = S["RowImportPreview"];
 export type ReferenceTypeUsage = S["ReferenceTypeUsage"];
 export type TagUsage = S["TagUsage"];
 export type TagUse = S["TagUse"];

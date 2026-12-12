@@ -112,7 +112,9 @@ describe("context menus (1.8)", () => {
     expect(ids([{ type: "domain", kind: "package", element: true }])).not.toContain("map-to-database");
     expect(menuFor([entity]).find((i) => i.id === "favorite")?.label).toBe("Add to favorites");
     expect(menuFor([{ ...entity, favorite: true }]).find((i) => i.id === "favorite")?.label).toBe("Remove from favorites");
-    expect(ids([{ type: "folder", kind: "entity", element: false }])).toEqual(["new:entity", "select-all", "expand-all"]);
+    expect(ids([{ type: "folder", kind: "entity", element: false }])).toEqual(["new:entity", "open-as-table", "select-all", "expand-all"]);
+    // A kind folder without rows (seeds have their own CSV) has no table view.
+    expect(ids([{ type: "folder", kind: "seed", element: false }])).not.toContain("open-as-table");
     expect(ids([{ type: "database", kind: "database", element: true }])).toEqual([
       "open-database",
       "new-db:schema",
@@ -129,7 +131,7 @@ describe("context menus (1.8)", () => {
     expect(menuFor([entity]).find((i) => i.id === "delete")?.danger).toBe(true);
   });
 
-  it("keeps only the multi-selection actions valid for every row, and nothing across kinds", () => {
+  it("keeps only the multi-selection actions valid for every row, across kinds too (the owner, 2026-12-11)", () => {
     expect(ids([entity, { ...entity, linked: false }])).toEqual([
       "add-to-diagram",
       "add-with-related",
@@ -140,9 +142,16 @@ describe("context menus (1.8)", () => {
       "tag",
       "set-category",
       "move",
+      "find-replace",
       "delete",
     ]);
-    expect(ids([entity, { type: "element", kind: "relation", element: true }])).toEqual([]);
+    // Two kinds: what both offer, and Find and replace in these….
+    const mixed = ids([entity, { type: "element", kind: "relation", element: true }]);
+    expect(mixed).toEqual(expect.arrayContaining(["apply-stereotype", "tag", "move", "find-replace", "delete"]));
+    expect(mixed).not.toContain("storage:auto-map");
+    expect(mixed.at(-1)).toBe("delete");
+    // A selection with a row that has no rows (a seed) offers no Find and replace.
+    expect(ids([entity, { type: "element", kind: "seed", element: true }])).not.toContain("find-replace");
     expect(ids([])).toEqual([]);
   });
 

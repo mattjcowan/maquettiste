@@ -393,24 +393,40 @@ public static class ModelEndpoints
     private static string ResolutionError(string? resolution) =>
         $"resolution must be 'refuse', 'remove-references' or 'delete-dependents', not '{resolution}'.";
 
-    /// <summary>An atomic multi-element change: parsed against <c>batch.json</c> before any disk access, then applied all or nothing.</summary>
+    /// <summary>
+    /// An atomic multi-element change: parsed against <c>batch.json</c> before any disk access, then applied all or nothing; or, with
+    /// <paramref name="dryRun"/> <c>true</c>, previewed as <c>apply_batch</c> previews it (with the impact's packs), writing nothing.
+    /// </summary>
+    /// <param name="dryRun"><c>true</c>: only preview (the preview, with the status its outcome gives); absent or <c>false</c>: apply.</param>
     /// <param name="context">The request.</param>
     /// <param name="store">The model store.</param>
+    /// <param name="generation">The generation service (the preview's impact).</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>200, 409, 404, 422 or 400.</returns>
     [HttpPost("/api/model/batch")]
-    public static Task<IResult> Batch(HttpContext context, ModelStore store, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    public static Task<IResult> Batch(string? dryRun, HttpContext context, ModelStore store, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(generation);
         if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (dryRun is not (null or "" or "true" or "false"))
+            return Api.BadRequest($"dryRun must be true or false, not '{dryRun}'.");
         var (body, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
         var parsed = store.ParseBatch(body);
         if (parsed.Batch is null)
             return Api.Json(parsed, StatusCodes.Status422UnprocessableEntity);
+        if (dryRun == "true")
+        {
+            var preview = await generation.PreviewBatchAsync(parsed.Batch, ct).ConfigureAwait(false);
+            var files = preview.Files.Select(f => new BatchPreviewFile(f.Path, f.Action, f.Id, f.Kind, f.Name, f.BeforeHash, null, null) { Diff = f.Diff }).ToList();
+            // The status follows the outcome, as an apply's and the rows import's dry run's do (bulk-editing-design.md decision 6).
+            return Api.Json(preview with { Files = files }, Api.StatusOf(preview.Outcome));
+        }
+
         var result = await store.ApplyBatchAsync(parsed.Batch, ChangeSource.Editor, ct).ConfigureAwait(false);
         return Api.Json(result, Api.StatusOf(result.Outcome));
     });
@@ -429,23 +445,34 @@ public static class ModelEndpoints
     /// <param name="category">Only elements in this category.</param>
     /// <param name="stereotype">Only elements with this stereotype.</param>
     /// <param name="query">Only elements whose name contains this text, ignoring case.</param>
+    /// <param name="limit">For a paged JSON export, the most elements per page, 1 to 1000 (default 100 when only <paramref name="cursor"/>
+    /// is given).</param>
+    /// <param name="cursor">For a paged JSON export, the previous page's <c>next</c>.</param>
     /// <param name="context">The request.</param>
     /// <param name="generation">The generation service.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>200 with the text, or 400.</returns>
     [HttpGet("/api/model/rows")]
     public static Task<IResult> ExportRows(string? kind, string? list, string? fields, string? format, string? ids, string? package, string? tag, string? category,
-        string? stereotype, string? query, HttpContext context, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
+        string? stereotype, string? query, string? limit, string? cursor, HttpContext context, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(generation);
         var idList = ModelPages.SplitList(ids);
         if (idList is not null && idList.Any(id => !Api.IsUlid(id)))
             return Api.BadRequest("ids must be element or sub-element ids (uppercase ULIDs), separated by commas.");
+        int? size = null;
+        if (!string.IsNullOrEmpty(limit))
+        {
+            if (!ModelPages.TryParseLimit(limit, out var parsed, out var limitError))
+                return Api.BadRequest(limitError!);
+            size = parsed;
+        }
+
         format = string.IsNullOrEmpty(format) ? "csv" : format;
         try
         {
             var rows = await generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, ModelPages.SplitList(fields),
-                new ElementFilter(null, package, tag, category, stereotype, query), idList), format, ct).ConfigureAwait(false);
+                new ElementFilter(null, package, tag, category, stereotype, query), idList, string.IsNullOrEmpty(cursor) ? null : cursor, size), format, ct).ConfigureAwait(false);
             return Results.Text(rows.Content, format == "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8");
         }
         catch (FormatException ex)
@@ -456,7 +483,8 @@ public static class ModelEndpoints
 
     /// <summary>
     /// Previews (<c>dryRun</c>, the default) or applies a row-set import: each row is compared with the model and every change runs as
-    /// one batch, all or nothing. The body is <c>{ "content": "&lt;CSV text&gt;" }</c> or the JSON row set itself.
+    /// one batch, all or nothing. The body is <c>{ "content": "&lt;CSV text&gt;" }</c> or the JSON row set itself; or, for several row
+    /// sets in one batch, <c>{ "sets": [ ... ] }</c>, each set naming its own kind and list (then the query has neither).
     /// </summary>
     /// <param name="kind">The kind (required).</param>
     /// <param name="list">For list rows, the list.</param>
@@ -478,11 +506,19 @@ public static class ModelEndpoints
             return error;
         string content;
         string format;
+        IReadOnlyList<RowImportSet>? sets = null;
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(body);
             var root = document.RootElement;
-            if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("content", out var text) && text.ValueKind == System.Text.Json.JsonValueKind.String)
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("sets", out var many))
+            {
+                if (!string.IsNullOrEmpty(kind) || !string.IsNullOrEmpty(list))
+                    return Api.BadRequest("With sets, each set names its kind and list; leave kind and list out of the query.");
+                sets = ModelRows.ReadSets(many);
+                (content, format) = ("", "");
+            }
+            else if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("content", out var text) && text.ValueKind == System.Text.Json.JsonValueKind.String)
                 (content, format) = (text.GetString()!, "csv");
             else if (root.ValueKind == System.Text.Json.JsonValueKind.Object && root.TryGetProperty("columns", out _))
                 (content, format) = (System.Text.Encoding.UTF8.GetString(body!), "json");
@@ -493,11 +529,17 @@ public static class ModelEndpoints
         {
             return Api.BadRequest(ex.Message);
         }
+        catch (FormatException ex)
+        {
+            return Api.BadRequest(ex.Message);
+        }
 
         try
         {
-            var result = await generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != "false"),
-                ChangeSource.Editor, ct).ConfigureAwait(false);
+            var result = sets is not null
+                ? await generation.ImportRowsAsync(sets, dryRun != "false", ChangeSource.Editor, ct).ConfigureAwait(false)
+                : await generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != "false"),
+                    ChangeSource.Editor, ct).ConfigureAwait(false);
             return Api.Json(result, Api.StatusOf(result.Outcome));
         }
         catch (FormatException ex)

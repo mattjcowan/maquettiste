@@ -6,7 +6,10 @@
 // Shift+F10 on a tab opens its menu (Close, Close others, Close to the right, Close all, Close saved, Pin or Unpin).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { iconLabel } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Crosshair, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crosshair, Table2, X } from "lucide-react";
+import { anyPendingTable, confirmCloseTable, hasPendingTable, setTableState, tableKeys, useTableStates } from "@/bulk/tableStore";
+import { parseTableTabId } from "@/bulk/table";
+import { TableView, tableTitle } from "@/bulk/TableView";
 import { useIndex } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useServices } from "@/app/context";
@@ -31,6 +34,7 @@ import {
   pinTab,
   setFollow,
   unpinTab,
+  type EditorKind,
   type EditorTab,
   type EditorTabsState,
   type KeepTab,
@@ -108,16 +112,23 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
   const lookup = indexLookup(index.data);
   const collapsed = useEditor(store, (s) => s.tabsCollapsed);
   const [menu, setMenu] = useState<TabMenu | null>(null);
+  // A table view with changes not applied yet shows the unsaved dot too.
+  useTableStates();
   if (!editors.tabs.length) return null;
   // Hidden: a slim strip along the top of the centre area brings the tabs back.
   if (collapsed) return <EdgeToggle panel="tabs" side="top" />;
   const update = store.getState().updateEditors;
   const shown = activeTab(editors);
-  const isDirty: KeepTab = (t) => UNSAVED.has(store.getState().drafts[t.id]?.status ?? "");
+  const isDirty: KeepTab = (t) => (t.kind === "rows" ? hasPendingTable(t.key) : UNSAVED.has(store.getState().drafts[t.id]?.status ?? ""));
+  /** Closes one tab; a table view with changes not applied asks first, since closing drops them. */
+  const closeOne = (tab: EditorTab) => {
+    if (tab.kind === "rows" && !confirmCloseTable(tab.key)) return;
+    update((s) => closeTab(s, tab.key));
+  };
   const closeOnMiddle = (tab: EditorTab) => (e: MouseEvent) => {
     if (e.button !== 1) return;
     e.preventDefault();
-    update((s) => closeTab(s, tab.key));
+    closeOne(tab);
   };
   const openMenu = (tab: EditorTab, title: string, at: { x: number; y: number }, origin: HTMLElement | null) =>
     setMenu({ ...at, key: tab.key, title, items: tabMenuItems(store.getState().editors, tab, isDirty), origin });
@@ -127,6 +138,8 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
   };
   const run = (action: TabAction, key: string) => {
     const s = store.getState();
+    const target = s.editors.tabs.find((t) => t.key === key);
+    if (action === "close" && target?.kind === "rows" && !confirmCloseTable(key)) return;
     const result = runTabAction(s.editors, action, key, isDirty);
     update(() => result.state);
     if (result.kept) s.notify(`${result.kept} ${result.kept === 1 ? "tab" : "tabs"} kept: unsaved changes`);
@@ -149,8 +162,11 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
         </button>
         {editors.tabs.map((tab) => {
           const summary = lookup.byId.get(tab.id);
-          const name = displayName(summary ?? { id: tab.id, kind: tab.kind, name: "" });
-          const dirty = UNSAVED.has(drafts[tab.id]?.status ?? "");
+          const table = tab.kind === "rows" ? parseTableTabId(tab.id) : null;
+          const name = table
+            ? tableTitle(table, table.domain ? (lookup.byId.get(table.domain)?.name ?? null) : null)
+            : displayName(summary ?? { id: tab.id, kind: tab.kind as EditorKind, name: "" });
+          const dirty = tab.kind === "rows" ? hasPendingTable(tab.key) : UNSAVED.has(drafts[tab.id]?.status ?? "");
           const selected = editors.active === tab.key;
           return (
             <div
@@ -188,7 +204,7 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
                   menuAtTab(tab, name, e.currentTarget);
                 }}
               >
-                <KindIcon kind={tab.kind} />
+                {tab.kind === "rows" ? <Table2 aria-hidden className="size-4 shrink-0 text-secondary" /> : <KindIcon kind={tab.kind} />}
                 <span className="max-w-40 truncate" data-testid="editor-tab-name">
                   {name}
                 </span>
@@ -199,7 +215,7 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
                 type="button"
                 {...iconLabel(`Close ${name}`)}
                 className="rounded-[3px] p-0.5 opacity-60 hover:bg-accent-subtle hover:opacity-100"
-                onClick={() => update((s) => closeTab(s, tab.key))}
+                onClick={() => closeOne(tab)}
               >
                 <X className="size-3" />
               </button>
@@ -207,7 +223,7 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
           );
         })}
       </TabStrip>
-      {shown ? (
+      {shown && shown.kind !== "rows" ? (
         <button
           type="button"
           aria-pressed={shown.follow}
@@ -342,14 +358,34 @@ export function EditorArea() {
   useEffect(() => {
     if (!index.data) return;
     const byId = indexLookup(index.data).byId;
-    for (const tab of store.getState().editors.tabs) if (!byId.has(tab.id)) store.getState().updateEditors((s) => closeElement(s, tab.id));
+    for (const tab of store.getState().editors.tabs) {
+      // A table view names no element: it closes when the domain it shows is deleted.
+      const table = tab.kind === "rows" ? parseTableTabId(tab.id) : null;
+      const gone = table ? !!table.domain && !byId.has(table.domain) : !byId.has(tab.id);
+      if (gone) store.getState().updateEditors((s) => closeElement(s, tab.id));
+    }
   }, [index.data, store]);
+
+  // A table view's state goes when its tab closes; a reload or a closed browser tab while a table has changes not applied warns.
+  useEffect(() => {
+    const open = new Set(editors.tabs.filter((t) => t.kind === "rows").map((t) => t.key));
+    for (const key of tableKeys()) if (!open.has(key)) setTableState(key, null);
+  }, [editors.tabs]);
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (anyPendingTable()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
 
   const tab = activeTab(editors);
   if (!tab) return null;
   return (
     <div className="absolute inset-0 z-10 bg-surface" data-testid="editor-area">
-      {tab.kind === "entity" ? (
+      {tab.kind === "rows" ? (
+        <TableView key={tab.key} tabKey={tab.key} id={tab.id} />
+      ) : tab.kind === "entity" ? (
         // No key: the entity editor stays mounted from one entity to the next (General mode walks entities, §4.5), so
         // React updates its DOM in place instead of rebuilding it; state tied to an entity resets on the id.
         <EntityEditor id={tab.id} />

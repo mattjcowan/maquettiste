@@ -91,7 +91,7 @@ test("a domain's first tag declares the tags already in use in the domain with i
   const side = page.getByRole("complementary", { name: "Explorer" });
   await page.getByRole("navigation", { name: "Explorers" }).getByRole("button", { name: "Domain model", exact: true }).click();
   await side.getByTestId("explorer-domain-Billing").click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "Open", exact: true }).click();
   const editor = page.getByTestId("element-editor");
   await editor.getByRole("tab", { name: "Tags" }).click();
   // Used in the domain, declared nowhere on its chain: listed (audit too, from the attribute).

@@ -680,7 +680,8 @@ export function createEditorStore(): EditorStore {
       // A pinned open (Enter, a double click, the menu's Open, a new element) is a recent one (3.3); a preview open,
       // a tab switch and the General-mode tab following the selection are not.
       const shown = activeTab(next);
-      const opened = shown && shown.pinned && !shown.follow && !before.tabs.some((t) => t.key === shown.key && t.id === shown.id && t.pinned);
+      const opened =
+        shown && shown.kind !== "rows" && shown.pinned && !shown.follow && !before.tabs.some((t) => t.key === shown.key && t.id === shown.id && t.pinned);
       set(opened ? { editors: next, recent: withRecent(get().recent, shown.id) } : { editors: next });
     },
     // An edit pins the element's preview tab (3.6).

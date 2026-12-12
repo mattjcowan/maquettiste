@@ -28,6 +28,11 @@ export const EDITOR_KINDS = [
 ] as const;
 export type EditorKind = (typeof EDITOR_KINDS)[number];
 
+/** What a tab shows: an element editor, or the table view of many elements (bulk-editing-design.md section 4), whose id names
+ * the domain, the kind and the list, not an element. */
+export type TabKind = EditorKind | "rows";
+export const TAB_KINDS: readonly TabKind[] = [...EDITOR_KINDS, "rows"];
+
 /** Whether an element opens in an editor. */
 export function hasEditor(kind: string | null | undefined, row?: { use?: string | null }): kind is EditorKind {
   // A library has no chart to open: the inspector's JSON view edits it.
@@ -39,7 +44,7 @@ export interface EditorTab {
   /** Stable for the tab's life, while `id` changes when a General-mode tab follows the selection. */
   key: string;
   id: string;
-  kind: EditorKind;
+  kind: TabKind;
   /** False: the preview tab (at most one), replaced by the next single click. */
   pinned: boolean;
   /** General mode: the tab follows the selection. At most one tab has it. */
@@ -59,7 +64,7 @@ export const emptyEditorTabs = (): EditorTabsState => ({ tabs: [], active: null,
 
 export interface EditorTarget {
   id: string;
-  kind: EditorKind;
+  kind: TabKind;
 }
 
 export const activeTab = (state: EditorTabsState): EditorTab | null => state.tabs.find((t) => t.key === state.active) ?? null;
@@ -179,6 +184,13 @@ export function followSelection(state: EditorTabsState, target: EditorTarget): E
   const tab = state.tabs.find((t) => t.follow);
   if (!tab || tab.id === target.id) return state;
   return { ...state, tabs: state.tabs.map((t) => (t === tab ? { ...t, id: target.id, kind: target.kind } : t)) };
+}
+
+/** A tab shows something else in place (a table view whose kind or list changes), keeping its key and place. */
+export function retargetTab(state: EditorTabsState, key: string, id: string): EditorTabsState {
+  const tab = state.tabs.find((t) => t.key === key);
+  if (!tab || tab.id === id) return state;
+  return { ...state, tabs: state.tabs.map((t) => (t === tab ? { ...t, id } : t)) };
 }
 
 export function setView(state: EditorTabsState, kind: EditorKind, view: string): EditorTabsState {

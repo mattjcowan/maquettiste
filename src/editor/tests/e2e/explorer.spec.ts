@@ -71,14 +71,14 @@ test("keyboard, row menus and a domain's Open", async ({ page }) => {
   // Shift+F10 opens the row's menu; Escape closes it.
   await page.keyboard.press("Shift+F10");
   const menu = page.getByTestId("row-menu");
-  await expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
   // A domain's menu: Open shows the domain editor, General, Tags and Categories (1.11).
   await billing.click({ button: "right" });
-  await menu.getByRole("menuitem", { name: "Open" }).click();
+  await menu.getByRole("menuitem", { name: "Open", exact: true }).click();
   const editor = page.getByTestId("element-editor");
   await expect(editor).toHaveAttribute("data-kind", "package");
   for (const tab of ["General", "Tags", "Categories"]) await expect(editor.getByRole("tab", { name: tab })).toBeVisible();

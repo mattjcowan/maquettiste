@@ -492,6 +492,12 @@ export interface paths {
          *     `schemas/v1/batch.json` before any disk access, then the whole batch is validated in memory, each expected hash
          *     is checked, and every file is staged and renamed into place; on any failure nothing is written. Failed items carry
          *     their outcome; the other items report `saved` with no hash.
+         *
+         *     With `dryRun=true` nothing is written: the batch is previewed as the MCP tool `apply_batch` with `dryRun` previews it, and
+         *     the answer is the preview (`RowImportPreview`, the schema the rows import's preview shares: outcome, items, files with their
+         *     diff but without their texts before and after, ids, diagnosticsAdded, diagnosticsRemoved, facts, impact). Its status follows
+         *     its outcome as an apply's would, and as the rows import's dry run does: 200 when it would save, 409 for `conflict` or
+         *     `referenced`, 404 for `not-found`, 422 for `invalid`. A batch that does not parse is 422 as without `dryRun`.
          */
         post: operations["applyBatch"];
         delete?: never;
@@ -522,6 +528,11 @@ export interface paths {
          *     rules: a quoted cell is text, an unquoted cell is a number, `true`, `false`, an array or an object when it reads as one,
          *     else text, and an empty unquoted cell is no value. `format=json` answers `{ kind, list, columns, rows }`, each row an
          *     object of the cells that hold a value. The MCP tool `export_rows` and `maquettiste model export-rows` answer the same.
+         *
+         *     Paging (`format=json` only): `limit` and `cursor` page by elements in the row order. A page holds the rows of up to `limit`
+         *     elements; for list rows, every item of those elements, so a page may hold more rows than `limit`. A paged answer ends with
+         *     `next`, the cursor of the next page, or `null` on the last page; an unpaged answer has no `next`. Without `fields`, every page
+         *     has the columns of the whole row set. `limit` or `cursor` with CSV is refused (400): a CSV export is whole.
          */
         get: operations["exportRows"];
         put?: never;
@@ -543,6 +554,15 @@ export interface paths {
          *     and removed, impact); `dryRun=false` applies it all or nothing. A bad header (no `@id`, list rows without `@parent`, a column
          *     `id`, `kind` or `$schema`, a path through an array, a list of the kind, a repeated column, a semicolon-separated file) and
          *     `kind=seed` (seeds have their own CSV, `/api/seeds/{id}/csv`) refuse the import (400).
+         *
+         *     Several row sets in one batch: the body `{ "sets": [ ... ] }` holds 1 to 100 sets, each `{ kind, list, content }` (CSV) or a
+         *     JSON row set, and the query then has no `kind` or `list`. The sets are compared in order against one working copy of the
+         *     model, so a later set sees what earlier sets changed (an entity's element rows, then its attribute rows); every `@hash` is
+         *     compared with the model before the import; a list row's `@parent` must name an element that exists before the import. Each
+         *     set keeps its own checks (a duplicate row within a set is refused; one element named in two sets is changed in order). The
+         *     batch holds one `update` per changed element, with its final document, and one `create` per new element. The counts are
+         *     summed, each answer row adds `set` (its set's index, 0 first; `row` counts within the set), and a bad header in any set
+         *     refuses the whole import (400, naming `sets[i]`).
          *
          *     The body is at most 4 MB, as every request body of this API (400 `too-large` past it). For a bigger file, use the MCP tool
          *     `import_rows` or `maquettiste model import-rows`, which take the file directly, or split the rows by domain (`package`).
@@ -3674,6 +3694,11 @@ export interface components {
             rows: {
                 [key: string]: unknown;
             }[];
+            /**
+             * @description Only in a paged export (`limit` or `cursor` given), after `rows`: the cursor of the next page, or `null` on the last page.
+             *     An import ignores it.
+             */
+            next?: string | null;
         };
         /**
          * @description The answer of a row import: the counts, each added, changed or refused row, and the batch's dry run (`preview`) or result
@@ -3690,7 +3715,9 @@ export interface components {
             result?: components["schemas"]["BatchResult"];
         };
         RowImportRow: {
-            /** @description The row's number, 1 being the first data row. */
+            /** @description Only in an import of several row sets (`sets`), written first; the index of the row's set, 0 for the first. */
+            set?: number;
+            /** @description The row's number, 1 being the first data row (of its set, in an import of several). */
             row: number;
             /** @description The `@id` as given; after an apply, the id minted for a new element or item. `null` when empty. */
             id: string | null;
@@ -3706,7 +3733,10 @@ export interface components {
             code?: "conflict" | "not-found" | "invalid" | "duplicate";
             message?: string;
         };
-        /** @description A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts. */
+        /**
+         * @description A batch's dry run, as `apply_batch` with `dryRun` answers it; files carry their diff without their texts. The rows import's
+         *     `preview` and `POST /api/model/batch?dryRun=true` answer it.
+         */
         RowImportPreview: {
             outcome: components["schemas"]["SaveOutcome"];
             items: components["schemas"]["SaveResult"][];
@@ -15791,7 +15821,10 @@ export interface operations {
     };
     applyBatch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true`: only preview, writing nothing. Default `false`: apply. */
+                dryRun?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15802,42 +15835,42 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every operation succeeded. */
+            /** @description Every operation succeeded (`BatchResult`); or, with `dryRun=true`, the preview of a batch that would save (`RowImportPreview`). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchResult"];
+                    "application/json": components["schemas"]["BatchResult"] | components["schemas"]["RowImportPreview"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            /** @description An update or delete named an unknown id; nothing was written. */
+            /** @description An update or delete named an unknown id; nothing was written. With `dryRun=true`, the preview (`RowImportPreview`). */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchResult"];
+                    "application/json": components["schemas"]["BatchResult"] | components["schemas"]["RowImportPreview"];
                 };
             };
-            /** @description An expected hash was stale (`conflict`) or a delete was refused (`referenced`); nothing was written. */
+            /** @description An expected hash was stale (`conflict`) or a delete was refused (`referenced`); nothing was written. With `dryRun=true`, the preview (`RowImportPreview`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchResult"];
+                    "application/json": components["schemas"]["BatchResult"] | components["schemas"]["RowImportPreview"];
                 };
             };
-            /** @description The batch did not parse (`BatchParseResult`, `batch` null) or an operation is invalid (`BatchResult`); nothing was written. */
+            /** @description The batch did not parse (`BatchParseResult`, `batch` null) or an operation is invalid (`BatchResult`; with `dryRun=true`, the preview, `RowImportPreview`); nothing was written. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchResult"] | components["schemas"]["BatchParseResult"];
+                    "application/json": components["schemas"]["BatchResult"] | components["schemas"]["BatchParseResult"] | components["schemas"]["RowImportPreview"];
                 };
             };
         };
@@ -15873,6 +15906,14 @@ export interface operations {
                 stereotype?: components["parameters"]["FilterStereotype"];
                 /** @description Only elements whose name contains this text, ignoring case. */
                 query?: components["parameters"]["FilterQuery"];
+                /**
+                 * @description `format=json` only: page the rows, at most this many elements per page, 1 to 1000 (100 when only `cursor` is given).
+                 *     Absent with no `cursor`: the whole row set.
+                 * @example 100
+                 */
+                limit?: number;
+                /** @description `format=json` only: the `next` of the previous page, as it was returned (opaque). */
+                cursor?: string;
             };
             header?: never;
             path?: never;
@@ -15902,9 +15943,13 @@ export interface operations {
     };
     importRows: {
         parameters: {
-            query: {
-                /** @example entity */
-                kind: string;
+            query?: {
+                /**
+                 * @description The row set's kind; required unless the body holds `sets` (then absent).
+                 * @example entity
+                 */
+                kind?: string;
+                /** @description For list rows, the list; absent when the body holds `sets`. */
                 list?: string;
                 dryRun?: boolean;
             };
@@ -15917,7 +15962,15 @@ export interface operations {
                 "application/json": {
                     /** @description The CSV text. */
                     content: string;
-                } | components["schemas"]["RowSet"];
+                } | components["schemas"]["RowSet"] | {
+                    /** @description Several row sets for one batch, compared in order. */
+                    sets: ({
+                        kind: string;
+                        list?: string | null;
+                        /** @description The CSV text. */
+                        content: string;
+                    } | components["schemas"]["RowSet"])[];
+                };
             };
         };
         responses: {

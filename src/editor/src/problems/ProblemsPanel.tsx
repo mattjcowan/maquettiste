@@ -1,5 +1,5 @@
 import { requestQueue, shardTargetOf } from "@/l10n/queueTarget";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Info, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { keys, useIndex, useValidation, useValidationRules } from "@/api/queries";
@@ -13,6 +13,8 @@ import { applyProblemFilter, onlyElement, setProblemElement, setProblemFilter, u
 import { hasDraftQuickFix, hasQuickFix } from "./quickFix";
 import { QuickFixButton } from "./QuickFixButton";
 import { CanonicalFixButton } from "./CanonicalFixButton";
+import { canFixAll, ruleTitle } from "./fixAll";
+import { FixAllDialog } from "./FixAllDialog";
 import { hasCanonicalFix } from "./canonical";
 import { Button } from "@/components/ui/button";
 import { hasEditor, setView } from "@/editors/tabs";
@@ -122,6 +124,54 @@ function ProblemsHeader({
   );
 }
 
+/** The rules whose shown, saved findings can be fixed all at once (two or more of them), with those findings. */
+export function fixAllRules(
+  groups: readonly { unsaved?: boolean; diagnostics: readonly Diagnostic[] }[],
+  fixes: ReadonlyMap<string, string | null>,
+): { rule: string; findings: Diagnostic[] }[] {
+  const byRule = new Map<string, Diagnostic[]>();
+  for (const g of groups) {
+    if (g.unsaved) continue;
+    for (const d of g.diagnostics) if (d.elementId && canFixAll(d.rule, fixes.get(d.rule))) byRule.set(d.rule, [...(byRule.get(d.rule) ?? []), d]);
+  }
+  return [...byRule]
+    .filter(([, list]) => list.length > 1)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([rule, findings]) => ({ rule, findings }));
+}
+
+/** Fix all: one button per rule with two or more findings whose fix needs no choice. */
+function FixAllBar({
+  rules,
+  fixes,
+  descriptions,
+}: {
+  rules: { rule: string; findings: Diagnostic[] }[];
+  fixes: ReadonlyMap<string, string | null>;
+  descriptions: ReadonlyMap<string, string>;
+}) {
+  const [open, setOpen] = useState<{ rule: string; findings: Diagnostic[] } | null>(null);
+  if (!rules.length) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-default px-2 py-0.5 text-12" data-testid="fix-all-bar">
+      <span className="text-secondary">Fix all:</span>
+      {rules.map((r) => (
+        <Button
+          key={r.rule}
+          size="sm"
+          variant="ghost"
+          label={`${r.rule}: fix its ${r.findings.length} findings in one step, after a preview`}
+          onClick={() => setOpen(r)}
+          data-testid={`fix-all-${r.rule}`}
+        >
+          {ruleTitle(descriptions.get(r.rule), r.rule)} <span className="text-secondary">{r.findings.length}</span>
+        </Button>
+      ))}
+      {open ? <FixAllDialog rule={open.rule} findings={open.findings} catalogFix={fixes.get(open.rule)} onClose={() => setOpen(null)} /> : null}
+    </div>
+  );
+}
+
 export function ProblemsPanel() {
   const { groups, hidden, counts, filter, validation } = useVisibleProblemGroups(true);
   const only = useProblemElement();
@@ -132,6 +182,8 @@ export function ProblemsPanel() {
   const rules = useValidationRules();
   const fixes = useMemo(() => new Map((rules.data ?? []).map((r) => [r.id, r.quickFix ?? null])), [rules.data]);
   const drafts = useEditor(store, (s) => s.drafts);
+  const fixAll = useMemo(() => fixAllRules(groups, fixes), [groups, fixes]);
+  const descriptions = useMemo(() => new Map((rules.data ?? []).map((r) => [r.id, r.description ?? ""])), [rules.data]);
   /** MQ2008 and MQ3021 (explorer-redesign.md 1.11): the element's marks in its editor, or the vocabulary's own tab. */
   const goToVocabulary = (target: NonNullable<ReturnType<typeof vocabularyProblemTarget>>) => {
     if (target.type === "settings") return openSettings(target.tab);
@@ -155,6 +207,7 @@ export function ProblemsPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ProblemsHeader counts={counts} filter={filter} hidden={hidden} only={only} />
+      <FixAllBar rules={fixAll} fixes={fixes} descriptions={descriptions} />
       {!total ? (
         <EmptyState title="No problems">The model validates cleanly.</EmptyState>
       ) : !groups.length ? (

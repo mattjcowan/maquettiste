@@ -81,6 +81,89 @@ public sealed class RowEndpointTests
     }
 
     [Fact]
+    public async Task A_json_export_pages_by_element_and_csv_stays_whole()
+    {
+        await using var host = EditorHost.Create();
+
+        var first = await host.GetAsync("/api/model/rows?kind=entity&format=json&limit=5");
+        Assert.Equal(200, first.Status);
+        Contract.AssertResponse(first, "/api/model/rows");
+        Assert.Equal(5, first.Json["rows"]!.AsArray().Count);
+        var next = first.Json["next"]!.GetValue<string>();
+
+        var last = await host.GetAsync("/api/model/rows?kind=entity&format=json&cursor=" + Uri.EscapeDataString(next));
+        Assert.Equal(200, last.Status);
+        Contract.AssertResponse(last, "/api/model/rows");
+        Assert.Equal(3, last.Json["rows"]!.AsArray().Count);
+        Assert.True(last.Json.AsObject().ContainsKey("next"));
+        Assert.Null(last.Json["next"]);
+        Assert.Equal(first.Json["columns"]!.ToJsonString(), last.Json["columns"]!.ToJsonString());
+
+        Assert.False((await host.GetAsync("/api/model/rows?kind=entity&format=json")).Json.AsObject().ContainsKey("next"));
+        var example = (await host.GetAsync("/api/model/rows?kind=entity&fields=name&format=json&limit=1")).Json; // the contract's example
+        Assert.Equal("cDEAZW50aXR5AEN1c3RvbWVyADAxSjkyUDBWMEVUUUtYWFA5NTFDTU1OSEgz", example["next"]!.GetValue<string>());
+        Assert.Equal("Customer", example["rows"]![0]!["name"]!.GetValue<string>());
+        var csv = await host.GetAsync("/api/model/rows?kind=entity&limit=5");
+        Assert.Equal(400, csv.Status);
+        Contract.AssertResponse(csv, "/api/model/rows");
+        Assert.Contains("needs format=json", csv.Text, StringComparison.Ordinal);
+        Assert.Equal(400, (await host.GetAsync("/api/model/rows?kind=entity&format=csv&cursor=" + Uri.EscapeDataString(next))).Status);
+        Assert.Equal(400, (await host.GetAsync("/api/model/rows?kind=entity&format=json&limit=0")).Status);
+        Assert.Equal(400, (await host.GetAsync("/api/model/rows?kind=entity&format=json&limit=many")).Status);
+        Assert.Equal(400, (await host.GetAsync("/api/model/rows?kind=entity&format=json&cursor=nope")).Status);
+    }
+
+    [Fact]
+    public async Task Several_row_sets_import_as_one_batch()
+    {
+        await using var host = EditorHost.Create();
+        var hash = (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(Customer)!.Hash;
+        var attributes = JsonNode.Parse((await host.GetAsync("/api/model/rows?kind=entity&list=attributes&fields=name,length&format=json&ids=" + Customer)).Text)!;
+        attributes["rows"]![1]!["length"] = 200;
+        var body = new JsonObject
+        {
+            ["sets"] = new JsonArray(
+                new JsonObject { ["kind"] = "entity", ["content"] = $"@id,@hash,description\n{Customer},{hash},Someone we invoice.\n" },
+                attributes),
+        };
+
+        var preview = await host.SendJsonAsync("POST", "/api/model/rows", body);
+        Assert.Equal(200, preview.Status);
+        Contract.AssertResponse(preview, "/api/model/rows");
+        Assert.Equal((2, 3), (preview.Json["changed"]!.GetValue<int>(), preview.Json["unchanged"]!.GetValue<int>()));
+        Assert.Equal([0, 1], preview.Json["rows"]!.AsArray().Select(r => r!["set"]!.GetValue<int>()));
+        Assert.Single(preview.Json["preview"]!["files"]!.AsArray());
+
+        var applied = await host.SendJsonAsync("POST", "/api/model/rows?dryRun=false", body);
+        Assert.Equal(200, applied.Status);
+        Contract.AssertResponse(applied, "/api/model/rows");
+        var customer = (await host.Store.GetSnapshotAsync(EditorHost.Ct)).GetDocument(Customer)!.Json;
+        Assert.Equal("Someone we invoice.", customer.GetProperty("description").GetString());
+
+        var stale = await host.SendJsonAsync("POST", "/api/model/rows", body);
+        Assert.Equal(409, stale.Status);
+        Contract.AssertResponse(stale, "/api/model/rows");
+
+        async Task<string> BadAsync(string path, JsonNode request)
+        {
+            var response = await host.SendJsonAsync("POST", path, request);
+            Assert.Equal(400, response.Status);
+            Contract.AssertResponse(response, "/api/model/rows");
+            return response.Text;
+        }
+
+        Assert.Contains("query", await BadAsync("/api/model/rows?kind=entity", body.DeepClone()), StringComparison.Ordinal);
+        Assert.Contains("empty", await BadAsync("/api/model/rows", new JsonObject { ["sets"] = new JsonArray() }), StringComparison.Ordinal);
+        await BadAsync("/api/model/rows", new JsonObject { ["sets"] = new JsonArray([.. Enumerable.Range(0, 101).Select(_ => (JsonNode)new JsonObject { ["kind"] = "entity", ["content"] = "@id\n" })]) });
+        Assert.Contains("sets[0]", await BadAsync("/api/model/rows", new JsonObject { ["sets"] = new JsonArray(new JsonObject { ["kind"] = "entity" }) }), StringComparison.Ordinal);
+        Assert.Contains("sets[1]", await BadAsync("/api/model/rows", new JsonObject
+        {
+            ["sets"] = new JsonArray(new JsonObject { ["kind"] = "entity", ["content"] = "@id\n" }, new JsonObject { ["kind"] = "entity", ["content"] = "name\n" }),
+        }), StringComparison.Ordinal);
+        await BadAsync("/api/model/rows", new JsonObject { ["sets"] = "x" });
+    }
+
+    [Fact]
     public async Task A_viewer_exports_but_may_not_import()
     {
         await using var host = EditorHost.Create();
@@ -96,7 +179,7 @@ public sealed class RowEndpointTests
         }
 
         Assert.Equal(200, await AsViewer("GET", "/api/model/rows?kind=entity",
-            c => ModelEndpoints.ExportRows("entity", null, null, null, null, null, null, null, null, null, c, generation, EditorHost.Ct)));
+            c => ModelEndpoints.ExportRows("entity", null, null, null, null, null, null, null, null, null, null, null, c, generation, EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("POST", "/api/model/rows?kind=entity", c => ModelEndpoints.ImportRows("entity", null, null, c, generation, EditorHost.Ct)));
     }
 }

@@ -3,22 +3,20 @@ import { TranslationsSection } from "@/l10n/TranslationsSection";
 import { Loader2, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIndex, usePack, useProject, useReferences } from "@/api/queries";
-import type { DeletePlan, DeleteResolution, ElementKind, EntityDoc, ModelJson, ReferenceInfo, StereotypeDoc } from "@/api/types";
+import type { DeletePlan, DeleteResolution, ElementKind, ModelJson, ReferenceInfo, StereotypeDoc } from "@/api/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge, EmptyState, SectionTitle, Spinner } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
-import { Select, Field } from "@/components/ui/input";
 import { CodeView } from "@/code";
 import { useEditor } from "@/state/store";
 import { displayName, KIND_LABELS } from "@/model/model";
 import { indexLookup } from "@/model/index";
-import { commonDomain } from "@/model/vocabularies";
 import { useServices } from "@/app/context";
 import { useEditorNavigation } from "@/app/navigation";
 import { KindIcon } from "@/app/icons";
 import { useDraftDocument } from "./useDraft";
 import { deletesAlone, DeletePlanDialog, loadDeletePlans, runPlannedDelete, type DeletePlans } from "./DeletePlanView";
-import { useBatchEdit } from "@/explorer/marks";
+import { BulkPanel } from "@/bulk/BulkPanel";
 import {
   AttributesOnlyFields,
   CommonFields,
@@ -132,7 +130,7 @@ export function Inspector({ context }: { context: InspectorContext }) {
         </p>
       </section>
     );
-  if (context.ids.length > 1) return <BulkInspector ids={context.ids} />;
+  if (context.ids.length > 1) return <BulkPanel ids={context.ids} />;
   return <ElementInspector key={context.ids[0]} id={context.ids[0]} tabs={tabs} onTab={onTab} />;
 }
 
@@ -518,91 +516,5 @@ export function DeleteButton({ id, name, text }: { id: string; name: string; tex
         onDelete={(r, p) => void run(r, p)}
       />
     </>
-  );
-}
-
-/** Multi-select: bulk edits as one batch (apply a stereotype or a tag to many elements). */
-function BulkInspector({ ids }: { ids: string[] }) {
-  useServices();
-  const index = useIndex();
-  const lookup = indexLookup(index.data);
-  const rows = ids.map((id) => lookup.byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
-  const kinds = [...new Set(rows.map((r) => r.kind))];
-  const domain = commonDomain(
-    rows.map((r) => (r.kind === "package" ? r.id : r.package)),
-    index.data ?? [],
-  );
-  const vocab = useVocabularies(kinds.length === 1 ? kinds[0] : "entity", domain);
-  const [stereotype, setStereotype] = useState("");
-  const [tag, setTag] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const batchEdit = useBatchEdit();
-  const apply = async (label: string, mutate: (json: ModelJson) => void) => {
-    setBusy(true);
-    try {
-      await batchEdit(label, ids, (json) => mutate(json as unknown as ModelJson));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section aria-label="Inspector: bulk edit" className="flex h-full flex-col gap-2 bg-surface p-2" data-testid="bulk-inspector">
-      <h2 className="text-14 font-semibold">{ids.length} elements selected</h2>
-      <ul className="max-h-40 overflow-auto text-12 text-secondary">
-        {rows.map((r) => (
-          <li key={r.id}>{displayName(r)}</li>
-        ))}
-      </ul>
-      <Field label="Apply a stereotype" htmlFor="bulk-stereotype">
-        <div className="flex gap-2">
-          <Select id="bulk-stereotype" value={stereotype} onChange={(e) => setStereotype(e.target.value)}>
-            <option value="">Choose…</option>
-            {vocab.stereotypes.map((s) => (
-              <option key={s.key} value={s.key}>
-                «{s.key}»
-              </option>
-            ))}
-          </Select>
-          <Button
-            variant="primary"
-            disabled={!stereotype || busy}
-            onClick={() =>
-              void apply(`Apply «${stereotype}»`, (json) => {
-                const e = json as EntityDoc;
-                e.stereotypes = [...new Set([...(e.stereotypes ?? []), stereotype])];
-              })
-            }
-          >
-            Apply
-          </Button>
-        </div>
-      </Field>
-      <Field label="Add a tag" htmlFor="bulk-tag">
-        <div className="flex gap-2">
-          <Select id="bulk-tag" value={tag} onChange={(e) => setTag(e.target.value)}>
-            <option value="">Choose…</option>
-            {vocab.tags.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </Select>
-          <Button
-            variant="primary"
-            disabled={!tag || busy}
-            onClick={() =>
-              void apply(`Tag ${tag}`, (json) => {
-                const e = json as EntityDoc;
-                e.tags = [...new Set([...(e.tags ?? []), tag])];
-              })
-            }
-          >
-            Add
-          </Button>
-        </div>
-      </Field>
-    </section>
   );
 }

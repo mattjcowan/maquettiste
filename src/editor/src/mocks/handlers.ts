@@ -517,18 +517,22 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
     http.post("/api/model/batch", async ({ request }) => {
       const body = await jsonBody(request);
       if (!body.ok) return body.response;
-      const { status, body: result } = model.batch(body.value);
+      const { status, body: result } = model.batch(body.value, new URL(request.url).searchParams.get("dryRun") === "true");
       return HttpResponse.json(result, { status });
     }),
     http.get("/api/model/rows", ({ request }) => {
       const q = new URL(request.url).searchParams;
       const format = q.get("format") ?? "csv";
       if (format !== "csv" && format !== "json") return problem(400, "bad-request", `format must be 'csv' or 'json', not '${format}'.`) as never;
+      const paged = q.has("limit") || q.has("cursor");
+      const limit = parseLimit(q.get("limit") ?? null);
+      if (typeof limit === "string") return problem(400, "bad-request", limit) as never;
       try {
         const out = rows.exportRows(
           model,
           { kind: q.get("kind") ?? "", list: q.get("list"), fields: q.get("fields"), ids: q.get("ids"), filter: filterOf(q) },
           format,
+          paged ? { cursor: q.get("cursor"), limit } : null,
         );
         if (typeof out !== "string") return HttpResponse.json(out as never);
         return new HttpResponse(out, { headers: { "Content-Type": "text/csv; charset=utf-8" } }) as never;
@@ -541,7 +545,13 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       const body = await jsonBody(request);
       if (!body.ok) return body.response;
       try {
-        const answer = rows.importRows(model, body.value, { kind: q.get("kind") ?? "", list: q.get("list"), filter: {} }, q.get("dryRun") !== "false");
+        const dryRun = q.get("dryRun") !== "false";
+        if ("sets" in body.value) {
+          if (q.get("kind") || q.get("list")) return problem(400, "bad-request", "With sets, kind and list go in each set, not in the query.");
+          const answer = rows.importRowSets(model, body.value.sets, dryRun);
+          return HttpResponse.json(answer.body as never, { status: answer.status as 200 });
+        }
+        const answer = rows.importRows(model, body.value, { kind: q.get("kind") ?? "", list: q.get("list"), filter: {} }, dryRun);
         return HttpResponse.json(answer.body as never, { status: answer.status as 200 });
       } catch (error) {
         return problem(400, "bad-request", (error as Error).message);
