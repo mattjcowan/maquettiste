@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import * as endpoints from "@/api/endpoints";
@@ -62,11 +63,21 @@ export function BottomPanel() {
   const tab = useEditor(store, (s) => s.bottomTab);
   const collapsed = useEditor(store, (s) => s.bottomCollapsed);
   // The tab's count follows the panel's severity filter, so hiding the notes also quiets the badge.
-  const { groups } = useVisibleProblemGroups();
+  const { groups, validation, counts: every } = useVisibleProblemGroups();
   const counts = {
     errors: groups.flatMap((g) => g.diagnostics).filter((d) => d.severity === "error").length,
     shown: groups.reduce((n, g) => n + g.diagnostics.length, 0),
   };
+  // Until the user opens or closes it, the panel starts closed. The first validation answer decides once: any finding opens it;
+  // a clean model leaves it closed, and a problem that appears later only changes the badge. The decision is kept in the store,
+  // so a screen that mounts again (a snapshot switch) does not decide again.
+  const validated = !validation.isPending;
+  const found = every.errors + every.warnings + every.infos > 0;
+  // Reset layout clears the decision, which runs this again on the answer already there.
+  const decided = useEditor(store, (s) => s.problemsDecided);
+  useEffect(() => {
+    if (validated && !decided) store.getState().decideProblems(found);
+  }, [validated, found, decided, store]);
   return (
     <section aria-label="Problems, output, diff and references" className="flex h-full min-h-0 flex-col bg-surface" data-testid="bottom-panel">
       <Tabs value={tab} onValueChange={(v) => store.getState().setBottomTab(v as BottomTab)} className="flex min-h-0 flex-1 flex-col">

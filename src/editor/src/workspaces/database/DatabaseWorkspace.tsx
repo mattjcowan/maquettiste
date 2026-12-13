@@ -58,6 +58,7 @@ import { countOf, KIND_LABELS } from "@/model/labels";
 import * as endpoints from "@/api/endpoints";
 import type { PreviewResult } from "@/api/types";
 import { useAskedPreview } from "@/workspaces/generate/widePreview";
+import { openTableEditor } from "./openTableEditor";
 import { onListArrowKeys } from "@/lib/listKeys";
 
 const nodeTypes = { table: TableNode };
@@ -633,6 +634,7 @@ function DatabaseCanvas() {
                   canvasRef.current?.focus({ preventScroll: true });
                 }}
                 onEdgeDoubleClick={(_, edge) => designer.editFk(edge.id)}
+                onNodeDoubleClick={(_, node) => activeDatabase && openTableEditor(store, activeDatabase, node.id)}
                 onConnectStart={designer.onConnectStart}
                 onConnectEnd={designer.onConnectEnd}
                 connectionMode={ConnectionMode.Loose}

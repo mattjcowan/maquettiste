@@ -217,7 +217,7 @@ function PlanScreen() {
           </Button>
         </div>
       </Toolbar>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_340px] gap-0">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(220px,24%)] gap-0">
         <div className="flex min-h-0 flex-col gap-1.5 overflow-hidden p-2">
           {running ? <Progress job={running} /> : null}
           {planJob.data && isFinished(planJob.data) ? (

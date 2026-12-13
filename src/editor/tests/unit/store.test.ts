@@ -65,9 +65,9 @@ describe("editor store", () => {
   it("toggles panels and selects", () => {
     const store = createEditorStore();
     store.getState().toggle("inspector");
-    expect(store.getState().inspectorCollapsed).toBe(true);
-    store.getState().toggle("inspector", false);
     expect(store.getState().inspectorCollapsed).toBe(false);
+    store.getState().toggle("inspector", true);
+    expect(store.getState().inspectorCollapsed).toBe(true);
     store.getState().select(["x", "y"], { pointer: "/name" });
     expect(store.getState().selection).toEqual(["x", "y"]);
   });

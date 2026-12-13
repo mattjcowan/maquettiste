@@ -17,7 +17,8 @@ test("open, select Invoice, rename, problems, DDL, plan and apply", async ({ pag
   await expect(page.getByTestId("editor-save-status")).toBeVisible();
   // The inspector lists Invoice's attributes read-only; its grid is edited in the entity editor.
   await inspector.getByRole("tab", { name: "Attributes" }).click();
-  await inspector.getByRole("button", { name: "Open editor" }).click();
+  // Its editor is the one showing, so the inspector has no Open editor for it.
+  await expect(inspector.getByRole("button", { name: "Open editor" })).toHaveCount(0);
   const grid = page.getByRole("region", { name: "Editor: Invoice" }).getByTestId("attribute-grid");
   const nameCells = grid.locator('td[data-column="name"]');
   await expect(nameCells.nth(1)).toHaveText("number");

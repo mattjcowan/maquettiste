@@ -11,6 +11,7 @@ import { CommandPalette, QuickOpen } from "@/palette/CommandPalette";
 import { NewElementHost } from "@/explorer/NewElementDialog";
 import { NewDatabaseObjectHost } from "@/explorer/NewDatabaseObjectDialog";
 import { ForeignKeyDialogHost } from "@/workspaces/database/ForeignKeyDialog";
+import { DeleteHost } from "@/explorer/dialogs";
 import { PartDeleteHost } from "@/workspaces/database/PartDeleteDialog";
 import { useSourceRenameFollow } from "@/workspaces/database/columnRename";
 import { StorageDialogsHost } from "@/editors/storage/StorageDialogs";
@@ -191,6 +192,12 @@ function Shell({ asOf }: { asOf: string | null }) {
   // The inspector follows the active context; Settings and Reference data have none (their screen is the panel).
   const inspectorContext = useInspectorContext();
   const inspectorHidden = useEditor(store, (s) => s.inspectorCollapsed);
+  // Until the user opens or closes it, the inspector starts closed; the first selection (or open editor) opens it, once.
+  const inspectorAuto = useEditor(store, (s) => s.autoPanels.includes("inspector"));
+  const inspectorHasContent = inspectorContext.mode !== "empty" && inspectorContext.mode !== "none";
+  useEffect(() => {
+    if (inspectorAuto && inspectorHasContent) store.getState().inspectorHasContent();
+  }, [inspectorAuto, inspectorHasContent, store]);
   const inspectorCollapsed = inspectorHidden || inspectorContext.mode === "none";
   const bottomCollapsed = useEditor(store, (s) => s.bottomCollapsed);
   const resize = (patch: Partial<EditorState>) => store.setState(patch);
@@ -319,6 +326,7 @@ function Shell({ asOf }: { asOf: string | null }) {
       <NewDatabaseObjectHost />
       <ForeignKeyDialogHost />
       <PartDeleteHost />
+      <DeleteHost />
       <StorageDialogsHost />
     </div>
   );

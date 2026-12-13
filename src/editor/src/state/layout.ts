@@ -43,15 +43,18 @@ export interface Layout {
   tablesSize: number;
   ddlSize: number;
   pinned: ExplorerId | null;
+  /** The panels the user has not opened or closed yet: the inspector and the bottom panel start closed while they have
+   * nothing to show. Once the user toggles one, it leaves this list and its saved state is theirs. */
+  auto: Panel[];
 }
 
-/** The defaults. The Database screen opens with its DDL preview hidden (its edge brings it back) and a narrow list, so the
+/** The defaults (the inspector and the bottom panel start closed and automatic). The Database screen opens with its DDL preview hidden (its edge brings it back) and a narrow list, so the
  * diagram has most of the screen: at 1440 px with the explorer and the inspector open, well over half of it. */
 export const DEFAULT_LAYOUT: Layout = Object.freeze({
   collapsed: Object.freeze({
     explorer: false,
-    inspector: false,
-    bottom: false,
+    inspector: true,
+    bottom: true,
     tabs: false,
     topbar: false,
     tables: false,
@@ -69,6 +72,7 @@ export const DEFAULT_LAYOUT: Layout = Object.freeze({
   tablesSize: 176,
   ddlSize: 400,
   pinned: null,
+  auto: Object.freeze(["inspector", "bottom"]) as unknown as Panel[],
 }) as Layout;
 
 export const LAYOUT_KEY = "mq.layout";
@@ -90,6 +94,7 @@ export function readLayout(): Layout {
     tables?: unknown;
     ddl?: unknown;
     collapsed?: unknown;
+    auto?: unknown;
   }>(LAYOUT_KEY);
   const raw = saved && typeof saved === "object" ? saved : {};
   // A saved list says every panel's state; without one (nothing saved, or the sizes-only format of 0.2.0) the defaults apply.
@@ -99,7 +104,16 @@ export function readLayout(): Layout {
     boolean
   >;
   const pinned = local.get(PINNED_KEY);
+  // Nothing saved: both start automatic. A saved list without `auto` is the user's choice for every panel.
+  const auto: Panel[] = !saved
+    ? [...DEFAULT_LAYOUT.auto]
+    : Array.isArray(raw.auto)
+      ? PANELS.filter((p) => (p === "inspector" || p === "bottom") && (raw.auto as unknown[]).includes(p))
+      : [];
+  // An automatic panel starts closed; the first thing it has to show opens it (and ends its automatic state).
+  for (const p of auto) collapsed[p] = true;
   return {
+    auto,
     collapsed,
     explorerSize: size(raw.explorer, LIMITS.explorer, DEFAULT_LAYOUT.explorerSize),
     inspectorSize: size(raw.inspector, LIMITS.inspector, DEFAULT_LAYOUT.inspectorSize),
@@ -124,7 +138,8 @@ export function writeLayout(layout: Layout): void {
     unitHelp: layout.unitHelpSize,
     tables: layout.tablesSize,
     ddl: layout.ddlSize,
-    collapsed: PANELS.filter((p) => layout.collapsed[p]),
+    collapsed: PANELS.filter((p) => layout.collapsed[p] && !layout.auto.includes(p)),
+    auto: layout.auto,
   });
   local.set(PINNED_KEY, layout.pinned ?? "");
 }

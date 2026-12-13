@@ -109,7 +109,7 @@ import { useExplorerActions } from "./actions";
 import { loadTableExtras, useTableRowActions } from "./tableRows";
 import { openTableEditor } from "@/workspaces/database/openTableEditor";
 import type { TablePartKind } from "@/workspaces/database/tableParts";
-import { AddRelatedDialog, DeleteDialog, MoveDialog } from "./dialogs";
+import { AddRelatedDialog, MoveDialog } from "./dialogs";
 import { DeleteProcessDialog, ImportXStateDialog, useCommit } from "./processDialogs";
 import { deleteProcessOps } from "./processCreate";
 import { exportProcess, useScenarioStatuses, verifyLines, verifyScenarios } from "./processApi";
@@ -507,7 +507,6 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
   const [moving, setMoving] = useState<string[] | null>(null);
   const [marking, setMarking] = useState<{ kind: MarkKind; ids: string[] } | null>(null);
   const [promoting, setPromoting] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string[] | null>(null);
   const [importingInto, setImportingInto] = useState<{ domain: string | null } | null>(null);
   const [deletingProcess, setDeletingProcess] = useState<string | null>(null);
   const commit = useCommit();
@@ -1321,7 +1320,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
         break;
       case "delete":
         if (ids.length === 1 && forest.byId.get(ids[0])?.kind === "process") setDeletingProcess(ids[0]);
-        else if (ids.length) setDeleting(ids);
+        else if (ids.length) void actions.remove(ids, namesOf(ids));
         break;
       case "open-new-tab": {
         const row = ids[0] ? forest.byId.get(ids[0]) : undefined;
@@ -1451,7 +1450,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
         (s) => forest?.byId.has(s) && (forest.nodes.get(forest.place.get(s) ?? "")?.explorer === id || (!!key && forest.nodes.get(key)?.id === s)),
       );
       if (ids.length === 1 && forest?.byId.get(ids[0])?.kind === "process") setDeletingProcess(ids[0]);
-      else if (ids.length) setDeleting(ids);
+      else if (ids.length) void actions.remove(ids, namesOf(ids));
     } else if (a.type === "menu" && key) menuAtRow(key);
   };
   const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 600) / rowHeight) - 1);
@@ -1754,15 +1753,6 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
               }}
             />
           ) : null}
-          <DeleteDialog
-            names={deleting ? deleting.map((x) => namesOf([x]).get(x)!) : null}
-            onClose={() => setDeleting(null)}
-            onDelete={() => {
-              const ids = deleting ?? [];
-              setDeleting(null);
-              void actions.remove(ids, namesOf(ids));
-            }}
-          />
         </>
       ) : null}
     </section>
@@ -1807,8 +1797,9 @@ function ExplorerHeader(props: {
     <header className="flex h-6 shrink-0 items-center gap-2 border-b border-default px-2" data-testid="explorer-header">
       <h2 className="text-11 font-semibold uppercase tracking-wide text-secondary">{props.title}</h2>
       <ContentLocaleChip />
-      <span className="min-w-0 flex-1 truncate text-11 text-secondary" data-testid="explorer-totals">
-        {props.totals}
+      {/* The first count (the domains, the processes...) fits the header; the full totals are in the tooltip. */}
+      <span className="min-w-0 flex-1 truncate text-11 text-secondary" data-testid="explorer-totals" title={props.totals}>
+        {shortTotals(props.totals)}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1945,4 +1936,10 @@ function RowsDialogs({ forest, request, onClose }: { forest: Forest; request: { 
   ) : (
     <ImportRowsDialog kinds={kinds} onClose={onClose} />
   );
+}
+
+/** The first count that is not zero ("2 domains · 8 entities" gives "2 domains"; "0 types · 12 rows" gives "12 rows"); the header's tooltip has them all. */
+function shortTotals(totals: string): string {
+  const parts = totals.split(" · ");
+  return parts.find((part) => !/^0\b/.test(part)) ?? parts[0] ?? "";
 }

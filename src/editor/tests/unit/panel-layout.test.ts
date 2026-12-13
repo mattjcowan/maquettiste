@@ -19,10 +19,12 @@ describe("layout", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.useRealTimers());
 
-  it("opens every panel but the DDL preview at the default sizes when nothing is saved", () => {
+  it("opens every panel but the DDL preview, the inspector and the bottom panel at the default sizes when nothing is saved", () => {
     expect(readLayout()).toEqual(DEFAULT_LAYOUT);
     const s = createEditorStore().getState();
-    expect([s.explorerCollapsed, s.inspectorCollapsed, s.bottomCollapsed, s.tabsCollapsed, s.topbarCollapsed]).toEqual([false, false, false, false, false]);
+    // The inspector and the bottom panel start closed (and automatic) until they have something to show.
+    expect([s.explorerCollapsed, s.inspectorCollapsed, s.bottomCollapsed, s.tabsCollapsed, s.topbarCollapsed]).toEqual([false, true, true, false, false]);
+    expect(s.autoPanels).toEqual(["inspector", "bottom"]);
     expect([s.explorerSize, s.inspectorSize, s.bottomSize]).toEqual([280, 360, 220]);
     // The Database screen gives its diagram the room: a narrow list, the DDL preview behind its edge.
     expect([s.tablesCollapsed, s.ddlCollapsed, s.tablesSize, s.ddlSize]).toEqual([false, true, 176, 400]);
@@ -85,6 +87,74 @@ describe("layout", () => {
     expect(again.explorerCollapsed).toBe(true);
   });
 
+  it("a toggle ends a panel's automatic state, and the user's choice is saved", () => {
+    vi.useFakeTimers();
+    const store = createEditorStore();
+    const stop = watchLayout(store, 300);
+    // Closing another panel saves it, and leaves the automatic ones out of the saved list.
+    store.getState().toggle("topbar");
+    expect(JSON.parse(localStorage.getItem(LAYOUT_KEY)!)).toMatchObject({ collapsed: ["topbar", "ddl"], auto: ["inspector", "bottom"] });
+    // The user opening the inspector is kept from then on.
+    store.getState().toggle("inspector", false);
+    expect(store.getState().autoPanels).toEqual(["bottom"]);
+    stop();
+    const again = createEditorStore().getState();
+    expect([again.inspectorCollapsed, again.bottomCollapsed, again.topbarCollapsed, again.autoPanels]).toEqual([false, true, true, ["bottom"]]);
+  });
+
+  it("the first thing the inspector has to show opens it once and ends its automatic state", () => {
+    const store = createEditorStore();
+    store.getState().inspectorHasContent();
+    expect([store.getState().inspectorCollapsed, store.getState().autoPanels]).toEqual([false, ["bottom"]]);
+    // The user closing it later is not undone by the next selection.
+    store.getState().toggle("inspector", true);
+    store.getState().inspectorHasContent();
+    expect(store.getState().inspectorCollapsed).toBe(true);
+  });
+
+  it("the first validation with findings opens Problems once; a clean one keeps it closed and a later problem does not open it", () => {
+    const found = createEditorStore();
+    found.getState().decideProblems(true);
+    expect([found.getState().bottomCollapsed, found.getState().autoPanels]).toEqual([false, ["inspector"]]);
+    found.getState().toggle("bottom", true);
+    found.getState().decideProblems(true);
+    expect(found.getState().bottomCollapsed).toBe(true);
+
+    const clean = createEditorStore();
+    clean.getState().decideProblems(false);
+    clean.getState().decideProblems(true);
+    expect([clean.getState().bottomCollapsed, clean.getState().autoPanels]).toEqual([true, ["inspector", "bottom"]]);
+  });
+
+  it("opening the bottom panel by a tab, References or a diff ends its automatic state and survives a reload", () => {
+    vi.useFakeTimers();
+    for (const open of [
+      (s: ReturnType<typeof createEditorStore>) => s.getState().setBottomTab("output"),
+      (s: ReturnType<typeof createEditorStore>) => s.getState().showReferences("an-id"),
+      (s: ReturnType<typeof createEditorStore>) => s.getState().showDiff({ planId: "p", path: "a.sql", kind: "added" }),
+    ]) {
+      localStorage.clear();
+      const store = createEditorStore();
+      const stop = watchLayout(store, 300);
+      open(store);
+      expect([store.getState().bottomCollapsed, store.getState().autoPanels]).toEqual([false, ["inspector"]]);
+      stop();
+      expect(readLayout().auto).toEqual(["inspector"]);
+      const again = createEditorStore().getState();
+      expect([again.bottomCollapsed, again.inspectorCollapsed]).toEqual([false, true]);
+    }
+  });
+
+  it("a saved layout without the automatic list keeps every panel as the user left it", () => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ collapsed: [] }));
+    const s = createEditorStore().getState();
+    expect([s.inspectorCollapsed, s.bottomCollapsed, s.autoPanels]).toEqual([false, false, []]);
+    // Whatever the layout kept stays: nothing opens or closes by itself.
+    s.decideProblems(false);
+    s.inspectorHasContent();
+    expect([s.inspectorCollapsed, s.bottomCollapsed]).toEqual([false, false]);
+  });
+
   it("saves a resize after the last move", () => {
     vi.useFakeTimers();
     const store = createEditorStore();
@@ -99,7 +169,7 @@ describe("layout", () => {
     expect(JSON.parse(localStorage.getItem(LAYOUT_KEY)!).inspector).toBe(400);
   });
 
-  it("Reset layout opens every panel (the DDL preview back behind its edge) at the default sizes, unpins and clears what was saved", () => {
+  it("Reset layout gives the first-load state (the DDL preview, the inspector and Problems closed and automatic, the Problems decision to be made again) at the default sizes, unpins and clears what was saved", () => {
     const store = createEditorStore();
     const stop = watchLayout(store);
     store.getState().toggle("inspector");
@@ -113,7 +183,8 @@ describe("layout", () => {
     stop();
     store.getState().resetLayout();
     const s = store.getState();
-    expect([s.explorerCollapsed, s.inspectorCollapsed, s.bottomCollapsed, s.tabsCollapsed, s.topbarCollapsed]).toEqual([false, false, false, false, false]);
+    expect([s.explorerCollapsed, s.inspectorCollapsed, s.bottomCollapsed, s.tabsCollapsed, s.topbarCollapsed]).toEqual([false, true, true, false, false]);
+    expect([s.autoPanels, s.problemsDecided]).toEqual([["inspector", "bottom"], false]);
     expect([s.tablesCollapsed, s.ddlCollapsed]).toEqual([false, true]);
     expect([s.tablesSize, s.ddlSize]).toEqual([176, 400]);
     expect([s.packFilesCollapsed, s.templatePreviewCollapsed, s.unitHelpCollapsed]).toEqual([false, false, false]);

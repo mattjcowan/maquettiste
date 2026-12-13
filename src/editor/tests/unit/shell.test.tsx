@@ -70,9 +70,10 @@ describe("shell", () => {
     });
     await waitFor(() => expect(within(explorer).getByTestId("explorer-row-Invoice")).toBeTruthy(), { timeout: 5000 });
     expect(screen.getByRole("navigation", { name: "Explorers" })).toBeTruthy();
-    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeTruthy();
+    // With nothing selected and no problems, a first load starts with the inspector closed.
+    expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
     expect(screen.getByTestId("bottom-panel")).toBeTruthy();
-    expect(document.querySelectorAll("[data-region]").length).toBeGreaterThanOrEqual(5);
+    expect(document.querySelectorAll("[data-region]").length).toBeGreaterThanOrEqual(4);
   });
 
   it("shows the release and the workspace under the project name, and the mark links home", async () => {

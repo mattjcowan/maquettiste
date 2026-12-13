@@ -16,7 +16,7 @@ import { PANEL_KEYS, PANEL_NAMES, PANELS } from "@/state/layout";
 import { forgetPage, projectPageId } from "@/state/pageState";
 import { GO_TO_SCREEN, KIND_LABELS, SCREEN_LABELS } from "@/model/labels";
 import { searchClient, useSearchRows, useSearchVersion } from "@/search/client";
-import type { SearchHit } from "@/search/engine";
+import { placeOf, type SearchHit } from "@/search/engine";
 import { dropTableDuplicates } from "@/search/dedupe";
 import { hasEditor } from "@/editors/tabs";
 import { openTableEditor } from "@/workspaces/database/openTableEditor";
@@ -49,9 +49,11 @@ interface LocalItem {
   run(): void;
 }
 
+const RECENT_SHOWN = 8;
+
 interface Row {
   value: string;
-  group: "Commands" | "Screens" | "Results";
+  group: "Recent" | "Commands" | "Screens" | "Results";
   tier: number;
   local?: LocalItem;
   hit?: SearchHit;
@@ -241,7 +243,27 @@ function SearchDialog({ mode }: { mode: Mode }) {
     if (mode === "palette" || commandsOnly)
       for (const { item, tier } of rankLocal(commands, term)) local.push({ value: item.value, group: "Commands", tier, local: item });
     if (!commandsOnly) for (const { item, tier } of rankLocal(screens, term)) local.push({ value: item.value, group: "Screens", tier, local: item });
-    if (commandsOnly || !term.trim()) return local;
+    if (commandsOnly) return local;
+    if (!term.trim()) {
+      // With nothing typed, the elements opened last come first, then the commands and screens.
+      const last: Row[] = [];
+      for (const id of recent) {
+        const r = byId.get(id);
+        if (!r) continue;
+        // The domain path, as on every other element row, so same-named elements tell apart.
+        const names: string[] = [];
+        for (let p = r.package ? byId.get(r.package) : undefined, guard = 0; p && guard < 64; p = p.package ? byId.get(p.package) : undefined, guard++)
+          names.unshift(p.name);
+        last.push({
+          value: `hit:${id}`,
+          group: "Recent",
+          tier: 0,
+          hit: { id, kind: r.kind, name: r.name, path: names.join(" / "), place: placeOf(r.kind), tier: 0 },
+        });
+        if (last.length >= RECENT_SHOWN) break;
+      }
+      return [...last, ...local];
+    }
     const all = answer && answer.text === text ? answer.hits : [];
     const hits = full ? all : all.slice(0, FIRST_PAINT);
     // Merge by tier: the palette's own items first among equals.
@@ -253,7 +275,7 @@ function SearchDialog({ mode }: { mode: Mode }) {
     }
     while (i < local.length) merged.push(local[i++]);
     return merged;
-  }, [mode, commandsOnly, commands, screens, term, text, answer, full]);
+  }, [mode, commandsOnly, commands, screens, term, text, answer, full, recent, byId]);
   useEffect(() => {
     if (full || !answer || answer.hits.length <= FIRST_PAINT) return;
     const t = setTimeout(() => setFull(true), 0);
@@ -307,7 +329,7 @@ function SearchDialog({ mode }: { mode: Mode }) {
   };
 
   const more = !commandsOnly && answer?.text === text ? answer.total - answer.hits.length : 0;
-  const groups: Row["group"][] = ["Commands", "Screens", "Results"];
+  const groups: Row["group"][] = ["Recent", "Commands", "Screens", "Results"];
   const ordered = term.trim() && !commandsOnly;
   const label = mode === "palette" ? "Command palette" : "Quick open";
 

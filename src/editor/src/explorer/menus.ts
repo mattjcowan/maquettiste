@@ -63,6 +63,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Shown but not offered yet: the note says when it arrives. */
   disabledNote?: string;
+  /** A separator is drawn before the item (it starts a group). */
+  separator?: boolean;
 }
 
 /** What the menu needs to know about a row. */
@@ -104,6 +106,8 @@ const NEW_ON_TABLE: TablePartKind[] = ["column", "unique", "index", "foreign-key
 const newPart = (kind: TablePartKind): MenuItem => item(`new-part:${kind}`, NEW_PART_LABELS[kind]);
 
 const item = (id: MenuActionId, label: string, multi = false, danger = false): MenuItem => ({ id, label, multi, danger });
+/** The first item of a group: a separator is drawn before it. */
+const first = (items: MenuItem[]): MenuItem[] => items.map((x, i) => (i === 0 ? { ...x, separator: true } : x));
 const create = (kind: CreateKind): MenuItem => item(`new:${kind}`, CREATE_LABELS[kind]);
 const createInDatabase = (kind: DatabaseObjectKind): MenuItem => item(`new-db:${kind}`, DATABASE_CREATE_LABELS[kind]);
 
@@ -164,18 +168,19 @@ function single(t: MenuTarget): MenuItem[] {
     return t.element
       ? [
           item("open", "Open"),
-          ...DOMAIN_CREATE.map(create),
           item("search-in-domain", "Search in this domain"),
           item("expand-all", "Expand all"),
-          item("rename", "Rename"),
-          item("move", "Move to domain…"),
-          ...storageMenuItems(t),
-          item("export-seeds", "Export this domain's seed data"),
-          item("import-seeds", "Import seed data…"),
-          item("open-as-table", "Open as table"),
-          item("find-replace", "Find and replace…"),
-          item("export-rows", "Export rows…"),
-          item("import-rows", "Import rows…"),
+          ...first(DOMAIN_CREATE.map(create)),
+          ...first([item("rename", "Rename"), item("move", "Move to domain…")]),
+          ...first(storageMenuItems(t)),
+          ...first([
+            item("export-seeds", "Export this domain's seed data"),
+            item("import-seeds", "Import seed data…"),
+            item("open-as-table", "Open as table"),
+            item("find-replace", "Find and replace…"),
+            item("export-rows", "Export rows…"),
+            item("import-rows", "Import rows…"),
+          ]),
           item("delete", "Delete", false, true),
         ]
       : [item("expand-all", "Expand all")];

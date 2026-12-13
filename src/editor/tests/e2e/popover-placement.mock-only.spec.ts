@@ -59,17 +59,19 @@ test("the type picker of a low row stays on screen, scrolls to every section and
   const gap = async () => Math.abs(Math.round((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - (await input.boundingBox())!.y));
   await expect.poll(gap).toBeLessThanOrEqual(16);
 
-  // Content above the field grows (as when a badge appears in the editor's header), with no scroll or resize event:
+  // Content above the field grows (as when a badge appears above the tabs), with no scroll or resize event:
   // the panel follows the field.
   await editor
-    .locator("header")
+    .getByRole("tablist")
     .first()
+    .locator("xpath=..")
     .evaluate((el) => ((el as HTMLElement).style.paddingTop = "40px"));
   await expect.poll(async () => (await input.boundingBox())!.y).toBeGreaterThan(anchor.y + 10);
   await expect.poll(gap).toBeLessThanOrEqual(16);
   await editor
-    .locator("header")
+    .getByRole("tablist")
     .first()
+    .locator("xpath=..")
     .evaluate((el) => ((el as HTMLElement).style.paddingTop = ""));
   await expect.poll(async () => (await input.boundingBox())!.y).toBeLessThan(anchor.y + 16);
 
