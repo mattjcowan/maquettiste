@@ -18,7 +18,7 @@ import { GO_TO_SCREEN, KIND_LABELS, SCREEN_LABELS } from "@/model/labels";
 import { searchClient, useSearchRows, useSearchVersion } from "@/search/client";
 import { placeOf, type SearchHit } from "@/search/engine";
 import { dropTableDuplicates } from "@/search/dedupe";
-import { hasEditor } from "@/editors/tabs";
+import { activeTab, hasEditor } from "@/editors/tabs";
 import { openTableEditor } from "@/workspaces/database/openTableEditor";
 import { parseQuery, termMatcher } from "@/search/query";
 import { Tier, bestTier } from "@/search/rank";
@@ -184,6 +184,11 @@ function SearchDialog({ mode }: { mode: Mode }) {
   const open = useEditor(store, (s) => (mode === "palette" ? s.paletteOpen : s.quickOpen));
   const selection = useEditor(store, (s) => s.selection);
   const recent = useEditor(store, (s) => s.recent);
+  // The element whose editor shows now: it goes last in Recent, so Ctrl+K then Enter switches to the one before.
+  const current = useEditor(store, (s) => {
+    const tab = activeTab(s.editors);
+    return tab && tab.kind !== "rows" ? tab.id : null;
+  });
   const index = useIndex();
   useSearchRows(index.data);
   const version = useSearchVersion();
@@ -247,7 +252,8 @@ function SearchDialog({ mode }: { mode: Mode }) {
     if (!term.trim()) {
       // With nothing typed, the elements opened last come first, then the commands and screens.
       const last: Row[] = [];
-      for (const id of recent) {
+      const ordered = current && recent.includes(current) ? [...recent.filter((id) => id !== current), current] : recent;
+      for (const id of ordered) {
         const r = byId.get(id);
         if (!r) continue;
         // The domain path, as on every other element row, so same-named elements tell apart.
@@ -275,7 +281,7 @@ function SearchDialog({ mode }: { mode: Mode }) {
     }
     while (i < local.length) merged.push(local[i++]);
     return merged;
-  }, [mode, commandsOnly, commands, screens, term, text, answer, full, recent, byId]);
+  }, [mode, commandsOnly, commands, screens, term, text, answer, full, recent, current, byId]);
   useEffect(() => {
     if (full || !answer || answer.hits.length <= FIRST_PAINT) return;
     const t = setTimeout(() => setFull(true), 0);

@@ -290,7 +290,7 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
         }
         rows = rows.filter((r) => wanted.has(r.id));
       }
-      const result = page(filterRows(rows, filterOf(q)), (r) => [r.kind, r.name, r.id], q.get("cursor"), limit);
+      const result = page(filterRows(rows, filterOf(q), model.index()), (r) => [r.kind, r.name, r.id], q.get("cursor"), limit);
       if (!result) return problem(400, "bad-request", "The request is not valid.", BAD_CURSOR);
       const items = result.items.map((r) => {
         const doc = model.get(r.id)!;
@@ -528,10 +528,13 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       const paged = q.has("limit") || q.has("cursor");
       const limit = parseLimit(q.get("limit") ?? null);
       if (typeof limit === "string") return problem(400, "bad-request", limit) as never;
+      const nested = q.get("nested");
+      if (nested !== null && nested !== "" && nested !== "true" && nested !== "false")
+        return problem(400, "bad-request", `nested must be true or false, not '${nested}'.`) as never;
       try {
         const out = rows.exportRows(
           model,
-          { kind: q.get("kind") ?? "", list: q.get("list"), fields: q.get("fields"), ids: q.get("ids"), filter: filterOf(q) },
+          { kind: q.get("kind") ?? "", list: q.get("list"), fields: q.get("fields"), ids: q.get("ids"), filter: filterOf(q), nested: nested === "true" },
           format,
           paged ? { cursor: q.get("cursor"), limit } : null,
         );

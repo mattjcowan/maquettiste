@@ -33,12 +33,13 @@ export function isEmptyFilter(f: Filter): boolean {
 }
 
 /** The rows that match every filter that is set (AND), as ModelPages.Filter. */
-export function filterRows(rows: ElementSummary[], f: Filter): ElementSummary[] {
+export function filterRows(rows: ElementSummary[], f: Filter, model: readonly ElementSummary[] = rows): ElementSummary[] {
   let packages: Set<string> | null = null;
   if (f.package) {
     const wanted = f.package;
     packages = new Set([wanted]);
-    for (const row of rows) if (row.kind === "package" && row.name.toLowerCase() === wanted.toLowerCase()) packages.add(row.id);
+    // A package's name is looked up in the whole model (`model`), as the engine does, even when the rows were narrowed first.
+    for (const row of model) if (row.kind === "package" && row.name.toLowerCase() === wanted.toLowerCase()) packages.add(row.id);
   }
   return rows.filter(
     (r) =>

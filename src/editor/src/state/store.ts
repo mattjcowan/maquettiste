@@ -177,6 +177,10 @@ export interface EditorState {
   autoPanels: Panel[];
   /** The first validation answer has been looked at to open Problems or leave it closed (not saved; Reset layout clears it). */
   problemsDecided: boolean;
+  /** After Reset layout, the automatic inspector waits for the next selection: `selection` is the selection at the reset (what
+   * every explorer has selected, the table picked and the editor shown; undefined until the next report). Not saved; null when
+   * nothing waits. */
+  inspectorWait: { selection?: string } | null;
   /** The editor tab strip is hidden (the editors still show; a slim strip brings it back). */
   tabsCollapsed: boolean;
   /** The top bar's secondary controls are hidden. */
@@ -299,8 +303,9 @@ export interface EditorActions {
   toggle(panel: Panel, collapsed?: boolean): void;
   /** Every panel open, the default sizes, no pinned second explorer; the saved layout is cleared. */
   resetLayout(): void;
-  /** The inspector has something to show (a selection or an open editor): while it is automatic, the first time opens it. */
-  inspectorHasContent(): void;
+  /** What the inspector has to show, as a key (a selection or an open editor; null: nothing). While it is automatic, the
+   * first content opens it; after Reset layout, only once the selection differs from the one at the reset. */
+  inspectorContent(content: string | null): void;
   /** The first validation answer: `found` says it has any finding. Decides once whether the automatic Problems panel opens. */
   decideProblems(found: boolean): void;
   setSettingsTab(tab: string | null): void;
@@ -449,6 +454,7 @@ export function createEditorStore(): EditorStore {
     bottomCollapsed: layout.collapsed.bottom,
     autoPanels: layout.auto,
     problemsDecided: false,
+    inspectorWait: null,
     tabsCollapsed: layout.collapsed.tabs,
     topbarCollapsed: layout.collapsed.topbar,
     tablesCollapsed: layout.collapsed.tables,
@@ -613,10 +619,25 @@ export function createEditorStore(): EditorStore {
     setBottomTab: (tab) => set({ bottomTab: tab, bottomCollapsed: false, autoPanels: withoutAuto(get().autoPanels, "bottom") }),
     toggle: (panel, collapsed) => {
       const key = `${panel}Collapsed` as const;
-      set({ [key]: collapsed ?? !get()[key], autoPanels: withoutAuto(get().autoPanels, panel) } as Partial<EditorState>);
+      set({
+        [key]: collapsed ?? !get()[key],
+        autoPanels: withoutAuto(get().autoPanels, panel),
+        // The user's own choice ends a wait after Reset layout.
+        ...(panel === "inspector" ? { inspectorWait: null } : {}),
+      } as Partial<EditorState>);
     },
-    inspectorHasContent: () => {
-      if (get().autoPanels.includes("inspector")) get().toggle("inspector", false);
+    inspectorContent: (content) => {
+      const wait = get().inspectorWait;
+      if (wait) {
+        // The selection, not what the screen shows: a screen switch after the reset brings no new selection.
+        const s = get();
+        const selection = JSON.stringify([s.selectionBy, s.inspectedTable, s.editors.active]);
+        // The first report after a reset is what was already there: it does not open the inspector.
+        if (wait.selection === undefined) return set({ inspectorWait: { selection } });
+        if (wait.selection === selection) return;
+        set({ inspectorWait: null });
+      }
+      if (content !== null && get().autoPanels.includes("inspector")) get().toggle("inspector", false);
     },
     decideProblems: (found) => {
       if (get().problemsDecided) return;
@@ -635,6 +656,7 @@ export function createEditorStore(): EditorStore {
         bottomCollapsed: d.collapsed.bottom,
         autoPanels: [...d.auto],
         problemsDecided: false,
+        inspectorWait: {},
         tabsCollapsed: false,
         topbarCollapsed: false,
         tablesCollapsed: d.collapsed.tables,

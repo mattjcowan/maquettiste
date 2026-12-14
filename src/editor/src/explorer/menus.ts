@@ -65,6 +65,8 @@ export interface MenuItem {
   disabledNote?: string;
   /** A separator is drawn before the item (it starts a group). */
   separator?: boolean;
+  /** The submenu the item shows in (RowMenu.tsx groups the items next to each other with the same one). */
+  submenu?: string;
 }
 
 /** What the menu needs to know about a row. */
@@ -109,6 +111,11 @@ const item = (id: MenuActionId, label: string, multi = false, danger = false): M
 /** The first item of a group: a separator is drawn before it. */
 const first = (items: MenuItem[]): MenuItem[] => items.map((x, i) => (i === 0 ? { ...x, separator: true } : x));
 const create = (kind: CreateKind): MenuItem => item(`new:${kind}`, CREATE_LABELS[kind]);
+/** "New sub-domain" in a New submenu: "Sub-domain". */
+const kindOnly = (label: string): string => {
+  const rest = label.replace(/^New /, "");
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+};
 const createInDatabase = (kind: DatabaseObjectKind): MenuItem => item(`new-db:${kind}`, DATABASE_CREATE_LABELS[kind]);
 
 /** Kinds of the Processes explorer (phase-3-design.md 6.1). */
@@ -170,7 +177,8 @@ function single(t: MenuTarget): MenuItem[] {
           item("open", "Open"),
           item("search-in-domain", "Search in this domain"),
           item("expand-all", "Expand all"),
-          ...first(DOMAIN_CREATE.map(create)),
+          // The New actions in one "New" submenu, so the domain's long menu fits a short window; there the items say only the kind.
+          ...first(DOMAIN_CREATE.map((k) => ({ ...create(k), label: kindOnly(CREATE_LABELS[k]), submenu: "New" }))),
           ...first([item("rename", "Rename"), item("move", "Move to domain…")]),
           ...first(storageMenuItems(t)),
           ...first([

@@ -104,11 +104,13 @@ test("every panel hides and comes back; the layout and the page state survive a 
   await expect(page.getByTestId("show-topbar")).toBeVisible();
 
   // Reset layout (palette): the first-load state, which stays so after a reload. The bottom panel starts closed while Problems
-  // has nothing to show; the inspector opens as the open editors have something to show.
+  // has nothing to show; the inspector waits for the next selection, and after the reload opens as the open editors have
+  // something to show.
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("combobox").fill(">Reset layout");
   await page.getByRole("option", { name: "Reset layout", exact: true }).click();
-  for (const panel of ["explorer", "inspector", "tabs", "topbar"]) await expect(page.getByTestId(`hide-${panel}`)).toBeVisible();
+  for (const panel of ["explorer", "tabs", "topbar"]) await expect(page.getByTestId(`hide-${panel}`)).toBeVisible();
+  await expect(page.getByTestId("show-inspector")).toBeVisible();
   await expect(page.getByTestId("show-bottom")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("shell")).toBeVisible();

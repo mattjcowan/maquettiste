@@ -566,10 +566,21 @@ export async function importSeedCsv(
 /** The rows of one kind (or one of its lists) as CSV text; `package` limits them to a domain (rows-design.md section 6). */
 export async function exportRows(
   kind: string,
-  options: { list?: string; fields?: readonly string[]; package?: string; ids?: readonly string[] } = {},
+  /** `nested`: with `package`, the domains under it too. */
+  options: { list?: string; fields?: readonly string[]; package?: string; nested?: boolean; ids?: readonly string[] } = {},
 ): Promise<string> {
   const { data, response } = await api().GET("/api/model/rows", {
-    params: { query: { kind, list: options.list, fields: options.fields?.join(","), package: options.package, ids: options.ids?.join(","), format: "csv" } },
+    params: {
+      query: {
+        kind,
+        list: options.list,
+        fields: options.fields?.join(","),
+        package: options.package,
+        ...(options.nested ? { nested: true } : {}),
+        ids: options.ids?.join(","),
+        format: "csv",
+      },
+    },
     parseAs: "text",
   });
   return must(data as string | undefined, response);

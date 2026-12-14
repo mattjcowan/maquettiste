@@ -2,7 +2,17 @@
 // context-menu key or Shift+F10, at the pointer or at the row. The items come from menus.ts; the editor tabs reuse it
 // with their own items.
 import { Fragment } from "react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/menu";
 import type { MenuActionId, MenuItem } from "./menus";
 
 /** What the menu needs of an item: menus.ts's items have it, and so do the editor tabs' own. */
@@ -19,6 +29,8 @@ export interface RowMenuItem<Id extends string = string> {
   separator?: boolean;
   /** A test id for the item. */
   testId?: string;
+  /** The submenu the item is in ("New"): items next to each other with the same submenu show in one, under an item of that name. */
+  submenu?: string;
 }
 
 export interface RowMenuState<Item extends RowMenuItem = MenuItem> {
@@ -51,23 +63,58 @@ export function RowMenu<Id extends string = MenuActionId>({
         <DropdownMenuContent align="start" aria-label={`Actions: ${menu.title}`} data-testid={testId} onCloseAutoFocus={onCloseAutoFocus}>
           <DropdownMenuLabel>{menu.title}</DropdownMenuLabel>
           {menu.items.length === 0 ? <p className="px-2 py-1 text-12 text-secondary">No action applies to every selected row</p> : null}
-          {menu.items.map((item, i) => (
-            <Fragment key={item.id}>
-              {(item.danger || item.separator) && i > 0 ? <DropdownMenuSeparator /> : null}
-              <DropdownMenuItem
-                className={item.danger ? "text-danger" : undefined}
-                disabled={!!item.disabledNote || !!item.disabled}
-                title={item.disabledNote}
-                data-testid={item.testId}
-                onSelect={() => onRun(item.id)}
-              >
-                {item.label}
-                {item.disabledNote ? <span className="ml-2 text-12 text-secondary">{item.disabledNote}</span> : null}
-              </DropdownMenuItem>
-            </Fragment>
-          ))}
+          {groups(menu.items).map(({ name, items, at }) => {
+            const lead = items[0];
+            const separator = (lead.danger || lead.separator) && at > 0 ? <DropdownMenuSeparator /> : null;
+            if (!name)
+              return (
+                <Fragment key={lead.id}>
+                  {separator}
+                  {entry(lead, onRun)}
+                </Fragment>
+              );
+            return (
+              <Fragment key={`sub:${name}:${lead.id}`}>
+                {separator}
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger data-testid={`${testId}-sub-${name.toLowerCase()}`}>{name}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent aria-label={name} data-testid={`${testId}-sub-${name.toLowerCase()}-items`}>
+                    {items.map((item) => (
+                      <Fragment key={item.id}>{entry(item, onRun)}</Fragment>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </Fragment>
+            );
+          })}
         </DropdownMenuContent>
       ) : null}
     </DropdownMenu>
+  );
+}
+
+/** The menu's rows: an item alone, or the run of items next to each other in the same submenu (`at`: the first item's place). */
+function groups<Item extends RowMenuItem>(items: Item[]): { name: string | null; items: Item[]; at: number }[] {
+  const out: { name: string | null; items: Item[]; at: number }[] = [];
+  items.forEach((item, at) => {
+    const last = out[out.length - 1];
+    if (item.submenu && last?.name === item.submenu) last.items.push(item);
+    else out.push({ name: item.submenu ?? null, items: [item], at });
+  });
+  return out;
+}
+
+function entry<Id extends string>(item: RowMenuItem<Id>, onRun: (id: Id) => void) {
+  return (
+    <DropdownMenuItem
+      className={item.danger ? "text-danger" : undefined}
+      disabled={!!item.disabledNote || !!item.disabled}
+      title={item.disabledNote}
+      data-testid={item.testId}
+      onSelect={() => onRun(item.id)}
+    >
+      {item.label}
+      {item.disabledNote ? <span className="ml-2 text-12 text-secondary">{item.disabledNote}</span> : null}
+    </DropdownMenuItem>
   );
 }

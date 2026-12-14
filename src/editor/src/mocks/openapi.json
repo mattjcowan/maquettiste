@@ -3582,6 +3582,15 @@
             "$ref": "#/components/parameters/FilterPackage"
           },
           {
+            "name": "nested",
+            "in": "query",
+            "description": "`true`: with `package`, also the elements in the packages under it, at any depth. Default `false`: the package's own elements only. Without `package` it changes nothing.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "$ref": "#/components/parameters/FilterTag"
           },
           {

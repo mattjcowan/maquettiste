@@ -78,24 +78,28 @@ export function BottomPanel() {
   useEffect(() => {
     if (validated && !decided) store.getState().decideProblems(found);
   }, [validated, found, decided, store]);
+  // A click on any tab opens a folded panel on that tab, the selected one too (the tabs only report a change of tab).
+  const openOn = (t: BottomTab) => () => {
+    if (store.getState().bottomCollapsed) store.getState().setBottomTab(t);
+  };
   return (
     <section aria-label="Problems, output, diff and references" className="flex h-full min-h-0 flex-col bg-surface" data-testid="bottom-panel">
       <Tabs value={tab} onValueChange={(v) => store.getState().setBottomTab(v as BottomTab)} className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center border-b border-default">
           <TabsList className="flex-1 border-b-0" aria-label="Bottom panel">
-            <TabsTrigger value="problems" data-testid="tab-problems">
+            <TabsTrigger value="problems" data-testid="tab-problems" onClick={openOn("problems")}>
               Problems
               <Badge tone={counts.errors ? "danger" : "neutral"} data-testid="problem-count">
                 {counts.shown}
               </Badge>
             </TabsTrigger>
-            <TabsTrigger value="output" data-testid="tab-output">
+            <TabsTrigger value="output" data-testid="tab-output" onClick={openOn("output")}>
               Output
             </TabsTrigger>
-            <TabsTrigger value="diff" data-testid="tab-diff">
+            <TabsTrigger value="diff" data-testid="tab-diff" onClick={openOn("diff")}>
               Diff
             </TabsTrigger>
-            <TabsTrigger value="references" data-testid="tab-references" title={USED_TOOLTIP}>
+            <TabsTrigger value="references" data-testid="tab-references" onClick={openOn("references")} title={USED_TOOLTIP}>
               References
             </TabsTrigger>
           </TabsList>

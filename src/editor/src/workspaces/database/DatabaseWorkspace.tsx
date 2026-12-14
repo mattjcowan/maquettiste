@@ -59,7 +59,13 @@ import * as endpoints from "@/api/endpoints";
 import type { PreviewResult } from "@/api/types";
 import { useAskedPreview } from "@/workspaces/generate/widePreview";
 import { openTableEditor } from "./openTableEditor";
+import { RowMenu, type RowMenuItem } from "@/explorer/RowMenu";
+import { requestDelete } from "@/explorer/deleteRequest";
+import { USED_LABEL } from "@/model/labels";
 import { onListArrowKeys } from "@/lib/listKeys";
+
+/** The right-click menu's actions: on a table card, and on the empty canvas (as on the Domain model diagram). */
+type CanvasMenuAction = "open" | "where-used" | "delete" | "new-table" | "fit-view" | "auto-layout";
 
 const nodeTypes = { table: TableNode };
 const edgeTypes = { foreignKey: ForeignKeyEdge };
@@ -222,6 +228,51 @@ function DatabaseCanvas() {
       void flow.fitView({ padding: 0.1 }).then(() => settle(layoutKey));
     });
   }, [activeDatabase, edges, flow, layoutKey, programmatic, settle]);
+
+  // The right-click menus: a table card's (Open editor, Used, Delete…) and the empty canvas's (New table where it was
+  // clicked, Fit view, Auto-layout).
+  const [canvasMenu, setCanvasMenu] = useState<{ target: "table" | "pane"; key: string; x: number; y: number } | null>(null);
+  const canvasMenuItems = useMemo<RowMenuItem<CanvasMenuAction>[]>(() => {
+    if (!canvasMenu) return [];
+    if (canvasMenu.target === "pane")
+      return [
+        { id: "new-table", label: "New table", disabled: !activeDatabase },
+        { id: "fit-view", label: "Fit view", separator: true },
+        { id: "auto-layout", label: "Auto-layout" },
+      ];
+    return [
+      { id: "open", label: "Open editor" },
+      { id: "where-used", label: USED_LABEL },
+      { id: "delete", label: "Delete…", danger: true },
+    ];
+  }, [canvasMenu, activeDatabase]);
+  const runCanvasMenu = (action: CanvasMenuAction) => {
+    const target = canvasMenu;
+    setCanvasMenu(null);
+    if (!target) return;
+    const table = allTables.find((t) => t.key === target.key);
+    switch (action) {
+      case "open":
+        if (activeDatabase) openTableEditor(store, activeDatabase, target.key);
+        break;
+      case "where-used":
+        store.getState().showReferences(target.key);
+        break;
+      case "delete":
+        if (table) requestDelete({ ids: [table.key], names: new Map([[table.key, table.name]]) });
+        break;
+      case "new-table":
+        designer.newTable(flow.screenToFlowPosition({ x: target.x, y: target.y }));
+        break;
+      case "fit-view":
+        programmatic();
+        void flow.fitView({ padding: 0.1, duration: 0 });
+        break;
+      case "auto-layout":
+        void layout();
+        break;
+    }
+  };
 
   // Every table unplaced (a database seen for the first time): the full automatic layout, then fit. Some unplaced (a
   // table just added): only those are placed, beside a table they share a foreign key with or under the drawing.
@@ -635,6 +686,14 @@ function DatabaseCanvas() {
                 }}
                 onEdgeDoubleClick={(_, edge) => designer.editFk(edge.id)}
                 onNodeDoubleClick={(_, node) => activeDatabase && openTableEditor(store, activeDatabase, node.id)}
+                onNodeContextMenu={(e, node) => {
+                  e.preventDefault();
+                  setCanvasMenu({ target: "table", key: node.id, x: e.clientX, y: e.clientY });
+                }}
+                onPaneContextMenu={(e) => {
+                  e.preventDefault();
+                  setCanvasMenu({ target: "pane", key: "", x: e.clientX, y: e.clientY });
+                }}
                 onConnectStart={designer.onConnectStart}
                 onConnectEnd={designer.onConnectEnd}
                 connectionMode={ConnectionMode.Loose}
@@ -655,6 +714,21 @@ function DatabaseCanvas() {
               </ReactFlow>
             )}
             {designer.overlays}
+            <RowMenu<CanvasMenuAction>
+              menu={
+                canvasMenu
+                  ? {
+                      x: canvasMenu.x,
+                      y: canvasMenu.y,
+                      title: canvasMenu.target === "pane" ? "Diagram" : (allTables.find((t) => t.key === canvasMenu.key)?.name ?? ""),
+                      items: canvasMenuItems,
+                    }
+                  : null
+              }
+              onClose={() => setCanvasMenu(null)}
+              onRun={runCanvasMenu}
+              testId={`database-menu-${canvasMenu?.target === "table" ? "card" : "pane"}`}
+            />
           </div>
           {/* The selected table's columns, editable (a table not stored as a file yet is stored on its first edit). */}
           <ColumnPanel table={shownTable(allTables, selectedTable)} databaseId={activeDatabase} />

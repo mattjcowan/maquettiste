@@ -56,8 +56,12 @@ export async function openEditor(page: Page, path = "/"): Promise<void> {
   await expect(page.locator(".react-flow__node")).toHaveCount(5);
 }
 
-export const workspace = (page: Page, name: string): Promise<void> =>
-  page.getByRole("navigation", { name: "Explorers" }).getByRole("button", { name, exact: true }).click();
+/** Shows an explorer and its screen. A click on the icon of the explorer already shown would fold it away, so that one is left. */
+export async function workspace(page: Page, name: string): Promise<void> {
+  const icon = page.getByRole("navigation", { name: "Explorers" }).getByRole("button", { name, exact: true });
+  if ((await icon.getAttribute("aria-current")) === "page" && (await page.getByRole("complementary", { name: "Explorer" }).count()) > 0) return;
+  await icon.click();
+}
 
 /**
  * The Database screen opens with its DDL preview hidden behind its edge; the specs that read the preview start as someone who

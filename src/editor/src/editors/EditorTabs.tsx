@@ -4,9 +4,10 @@
 // with unsaved changes. "Follow selection" turns the shown tab into the General-mode editor. Many tabs scroll inside the
 // strip without a scrollbar (arrows at the ends, the wheel, the shown tab kept in view); a right click, the menu key or
 // Shift+F10 on a tab opens its menu (Close, Close others, Close to the right, Close all, Close saved, Pin or Unpin).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { iconLabel } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Crosshair, Table2, X } from "lucide-react";
+import { Crosshair, Table2, X } from "lucide-react";
+import { useScrollStrip } from "@/components/ui/scrollStrip";
 import { anyPendingTable, confirmCloseTable, hasPendingTable, setTableState, tableKeys, useTableStates } from "@/bulk/tableStore";
 import { parseTableTabId } from "@/bulk/table";
 import { TableView, tableTitle } from "@/bulk/TableView";
@@ -262,79 +263,16 @@ export function EditorTabBar({ workspace }: { workspace: Workspace }) {
   );
 }
 
-/** The share of the visible width an arrow scrolls the strip by. */
-const ARROW_STEP = 0.6;
-
-/** The scrolling part of the tab strip: no scrollbar, so the strip keeps its height. The arrows show over its ends only
- * when tabs hide past that end, without changing its width; a vertical wheel scrolls it sideways; the shown tab is kept
- * in view, clear of the arrows (the strip's scroll padding is an arrow's width). */
+/** The scrolling part of the tab strip (components/ui/scrollStrip.tsx): no scrollbar, so the strip keeps its height. */
 function TabStrip({ active, children }: { active: string | null; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
-  }, []);
-  // Every render: a tab opened, closed or renamed changes the content's width, which no observer of the strip sees.
-  useLayoutEffect(measure);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    resize?.observe(el);
-    const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * el.clientWidth : e.deltaY;
-    };
-    el.addEventListener("scroll", measure, { passive: true });
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      resize?.disconnect();
-      el.removeEventListener("scroll", measure);
-      el.removeEventListener("wheel", onWheel);
-    };
-  }, [measure]);
-  useEffect(() => {
-    const tab = ref.current?.querySelector<HTMLElement>(`[data-tab-key="${active ?? ""}"]`);
-    tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [active]);
-  const scroll = (direction: -1 | 1) => {
-    const el = ref.current;
-    if (!el) return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy?.({ left: direction * el.clientWidth * ARROW_STEP, behavior: reduce ? "auto" : "smooth" });
-  };
-  // Out of the tab order: the keyboard reaches every tab, and the shown one scrolls into view.
-  const arrow = (direction: -1 | 1) => {
-    const Icon = direction < 0 ? ChevronLeft : ChevronRight;
-    return (
-      <button
-        type="button"
-        tabIndex={-1}
-        {...iconLabel(direction < 0 ? "Scroll tabs left" : "Scroll tabs right")}
-        className={cn(
-          "absolute inset-y-0 flex w-5 items-center justify-center border-default bg-surface text-secondary hover:bg-accent-subtle hover:text-primary",
-          direction < 0 ? "left-0 border-r" : "right-0 border-l",
-        )}
-        onClick={() => scroll(direction)}
-        data-testid={direction < 0 ? "tabs-scroll-left" : "tabs-scroll-right"}
-      >
-        <Icon className="size-3.5" />
-      </button>
-    );
-  };
+  const { ref, arrows } = useScrollStrip<HTMLDivElement>({ shown: `[data-tab-key="${active ?? ""}"]`, name: "tabs" });
   return (
     <div className="relative flex min-w-0 flex-1 items-stretch">
       {/* A toolbar, not a tablist: each tab carries its own close button. */}
       <div ref={ref} role="toolbar" aria-label="Open editors" className="mq-no-scrollbar flex min-w-0 flex-1 scroll-px-5 items-stretch overflow-x-auto">
         {children}
       </div>
-      {edges.left ? arrow(-1) : null}
-      {edges.right ? arrow(1) : null}
+      {arrows}
     </div>
   );
 }

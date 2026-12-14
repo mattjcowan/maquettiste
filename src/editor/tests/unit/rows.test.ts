@@ -38,6 +38,17 @@ describe("export rows", () => {
     expect(none.trimEnd().split("\n").length).toBe(1);
     expect(() => exportRows(model, q("entity", "nothing"), "csv")).toThrow(RowsError);
   });
+
+  it("takes the domains under a domain too when asked (nested), and only the domain's own elements otherwise", () => {
+    const model = backend().model;
+    const names = (nested: boolean) =>
+      (
+        exportRows(model, { ...q("entity", undefined, "name"), filter: { package: "Billing" }, nested }, "json") as { rows: Record<string, unknown>[] }
+      ).rows.map((r) => r.name);
+    expect(names(false)).toContain("Customer");
+    expect(names(false)).not.toContain("Product");
+    expect(names(true)).toEqual(expect.arrayContaining([...names(false), "Product"]));
+  });
 });
 
 describe("import rows", () => {

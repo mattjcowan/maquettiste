@@ -104,12 +104,34 @@ describe("layout", () => {
 
   it("the first thing the inspector has to show opens it once and ends its automatic state", () => {
     const store = createEditorStore();
-    store.getState().inspectorHasContent();
+    store.getState().inspectorContent(null);
+    expect(store.getState().inspectorCollapsed).toBe(true);
+    store.getState().inspectorContent("a");
     expect([store.getState().inspectorCollapsed, store.getState().autoPanels]).toEqual([false, ["bottom"]]);
     // The user closing it later is not undone by the next selection.
     store.getState().toggle("inspector", true);
-    store.getState().inspectorHasContent();
+    store.getState().inspectorContent("b");
     expect(store.getState().inspectorCollapsed).toBe(true);
+  });
+
+  it("after Reset layout the inspector stays closed for what was selected, on any screen, and opens on the next selection", () => {
+    const store = createEditorStore();
+    store.getState().select(["a"]);
+    store.getState().inspectorContent("a");
+    store.getState().resetLayout();
+    store.getState().inspectorContent("a");
+    expect(store.getState().inspectorCollapsed).toBe(true);
+    store.getState().select(["b"]);
+    store.getState().inspectorContent("b");
+    expect(store.getState().inspectorCollapsed).toBe(false);
+    // Reset on a screen with nothing for the inspector (Settings), then back to the same selection: it stays closed.
+    store.getState().resetLayout();
+    store.getState().inspectorContent(null);
+    store.getState().inspectorContent("b");
+    expect(store.getState().inspectorCollapsed).toBe(true);
+    store.getState().select(["c"]);
+    store.getState().inspectorContent("c");
+    expect(store.getState().inspectorCollapsed).toBe(false);
   });
 
   it("the first validation with findings opens Problems once; a clean one keeps it closed and a later problem does not open it", () => {
@@ -151,7 +173,7 @@ describe("layout", () => {
     expect([s.inspectorCollapsed, s.bottomCollapsed, s.autoPanels]).toEqual([false, false, []]);
     // Whatever the layout kept stays: nothing opens or closes by itself.
     s.decideProblems(false);
-    s.inspectorHasContent();
+    s.inspectorContent("a");
     expect([s.inspectorCollapsed, s.bottomCollapsed]).toEqual([false, false]);
   });
 

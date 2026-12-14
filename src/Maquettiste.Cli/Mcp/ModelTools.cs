@@ -371,10 +371,11 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     /// <param name="query">Only elements whose name contains this text.</param>
     /// <param name="limit">For a paged JSON export, the most elements per page.</param>
     /// <param name="cursor">For a paged JSON export, the previous page's next.</param>
+    /// <param name="nested">With package, also the elements in the packages under it.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The CSV or JSON text.</returns>
     [McpServerTool(Name = "export_rows", Title = "Export rows", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The elements of one kind (element rows), or the items of one of its lists (list rows: list attributes, members, columns...; the items of that top-level array, each with an id), as flat rows to edit in bulk and give back to import_rows. Columns: @id, @parent (list rows: the element holding the item), @hash (the element's hash when exported; import refuses the row as a conflict when the element changed since), then field paths joined by dots (name, key.strategy, properties.owner); without fields, the leaves of every exported document or item (plain objects walked; lists, kind, $schema and ids left out), top-level members in the schema's order. Cells hold ids for references. CSV (the default): UTF-8, LF, RFC 4180 quoting; a quoted cell is text, an unquoted cell is a number, true, false, an array or an object when it reads as one, else text; an empty unquoted cell is no value. format json: {kind, list, columns, rows: [{\"@id\", \"@hash\", \"<path>\": value}]}, a missing path being no value. The filters (package, tag, category, stereotype, query, ids) narrow the elements as get_elements does; rows come by kind, name and id, items in list order. Paging (format json only): limit (1 to 1000) and cursor page by elements, a page holding the rows of up to limit elements (every item of them for list rows); the answer ends with next, the cursor of the next page, null on the last; without fields every page has the columns of the whole row set. An unknown kind or list, a bad field path, a bad limit or cursor, or paging with csv is bad-request.")]
+    [Description("The elements of one kind (element rows), or the items of one of its lists (list rows: list attributes, members, columns...; the items of that top-level array, each with an id), as flat rows to edit in bulk and give back to import_rows. Columns: @id, @parent (list rows: the element holding the item), @hash (the element's hash when exported; import refuses the row as a conflict when the element changed since), then field paths joined by dots (name, key.strategy, properties.owner); without fields, the leaves of every exported document or item (plain objects walked; lists, kind, $schema and ids left out), top-level members in the schema's order. Cells hold ids for references. CSV (the default): UTF-8, LF, RFC 4180 quoting; a quoted cell is text, an unquoted cell is a number, true, false, an array or an object when it reads as one, else text; an empty unquoted cell is no value. format json: {kind, list, columns, rows: [{\"@id\", \"@hash\", \"<path>\": value}]}, a missing path being no value. The filters (package, tag, category, stereotype, query, ids) narrow the elements as get_elements does (nested true also takes the packages under package); rows come by kind, name and id, items in list order. Paging (format json only): limit (1 to 1000) and cursor page by elements, a page holding the rows of up to limit elements (every item of them for list rows); the answer ends with next, the cursor of the next page, null on the last; without fields every page has the columns of the whole row set. An unknown kind or list, a bad field path, a bad limit or cursor, or paging with csv is bad-request.")]
     public Task<CallToolResult> ExportRows(
         [Description("The kind: entity, enum, table, reference-type..., or custom:<type>; required.")] string? kind = null,
         [Description("For list rows: a top-level list of the kind, such as attributes or members.")] string? list = null,
@@ -388,13 +389,14 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         [Description("Only elements whose name contains this text, ignoring case.")] string? query = null,
         [Description("format json only: page the rows, at most this many elements per page (1 to 1000; 100 when only cursor is given).")] int? limit = null,
         [Description("format json only: the next of the previous page.")] string? cursor = null,
+        [Description("true: with package, also the elements in the packages under it, at any depth. Default false: the package's own elements only.")] bool nested = false,
         CancellationToken ct = default) => GuardAsync(async () =>
     {
         try
         {
             var rows = await _generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, fields,
                 new ElementFilter(null, package, tag, category, stereotype, query), ids is { Length: > 0 } ? ids : null,
-                string.IsNullOrEmpty(cursor) ? null : cursor, limit), string.IsNullOrEmpty(format) ? "csv" : format, ct).ConfigureAwait(false);
+                string.IsNullOrEmpty(cursor) ? null : cursor, limit, nested), string.IsNullOrEmpty(format) ? "csv" : format, ct).ConfigureAwait(false);
             return Text(rows.Content, isError: false);
         }
         catch (FormatException ex)

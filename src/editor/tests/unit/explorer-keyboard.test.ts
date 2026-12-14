@@ -6,6 +6,7 @@ import { parentIndex, treeKeyAction, typeAhead, type KeyRow } from "@/explorer/u
 import { isMovable, menuFor, type MenuTarget } from "@/explorer/menus";
 import { buildForest, filteredRows, isExpandable, nodeOf } from "@/explorer/tree";
 import { emptyFilter, matchingIds } from "@/explorer/filter";
+import { DOMAIN_CREATE } from "@/explorer/create";
 
 const rows: KeyRow[] = [
   { key: "billing", depth: 0, label: "Billing", expandable: true, expanded: true },
@@ -115,6 +116,8 @@ describe("context menus (1.8)", () => {
     expect(domain.filter((i) => i.separator).map((i) => i.id)).toEqual(["new:entity", "rename", "storage:entities-from-tables", "export-seeds"]);
     expect(domain[0].id).toBe("open");
     expect(domain.at(-1)?.id).toBe("delete");
+    // Its New kinds show in one New submenu, so the menu fits a short window.
+    expect(domain.filter((i) => i.submenu === "New").map((i) => i.id)).toEqual(DOMAIN_CREATE.map((k) => `new:${k}`));
     expect(menuFor([entity]).find((i) => i.id === "favorite")?.label).toBe("Add to favorites");
     expect(menuFor([{ ...entity, favorite: true }]).find((i) => i.id === "favorite")?.label).toBe("Remove from favorites");
     expect(ids([{ type: "folder", kind: "entity", element: false }])).toEqual(["new:entity", "open-as-table", "select-all", "expand-all"]);

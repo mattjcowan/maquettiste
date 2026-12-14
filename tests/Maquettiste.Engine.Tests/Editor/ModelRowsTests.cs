@@ -91,6 +91,28 @@ public sealed class ModelRowsTests
         await Assert.ThrowsAsync<FormatException>(() => ExportAsync(repo, "entity", format: "xlsx"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Nested_also_exports_the_elements_of_the_packages_under_the_package(bool paged)
+    {
+        await using var repo = EditorRepo.Create(packs: false);
+        async Task<List<string>> NamesAsync(bool nested, IReadOnlyList<string>? ids = null)
+        {
+            var query = new RowSetQuery("entity", Fields: ["name"], Filter: new ElementFilter(Package: "Billing"), Ids: ids, Limit: paged ? 1000 : null, Nested: nested);
+            var json = JsonNode.Parse((await repo.Service.ExportRowsAsync(query, "json", Ct)).Content)!;
+            return [.. json["rows"]!.AsArray().Select(r => (string)r!["name"]!)];
+        }
+
+        var own = await NamesAsync(nested: false);
+        Assert.Contains("Customer", own);
+        Assert.DoesNotContain("Product", own); // Product is in Catalog, a package under Billing
+        Assert.Equal(own.Append("Product").Order(StringComparer.Ordinal), await NamesAsync(nested: true));
+        // The package's name is found in the whole model, also when ids narrow the rows first.
+        var customer = (await repo.Store.GetSnapshotAsync(Ct)).Summaries().Single(s => s.Kind == "entity" && s.Name == "Customer").Id;
+        Assert.Equal(["Customer"], await NamesAsync(nested: false, ids: [customer]));
+    }
+
     [Fact]
     public async Task Export_then_import_of_an_unchanged_file_changes_nothing_in_every_kind_and_list()
     {

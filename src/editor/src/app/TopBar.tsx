@@ -1,4 +1,4 @@
-import { GitBranch, Monitor, Moon, Redo2, Search, Sparkles, Sun, Undo2 } from "lucide-react";
+import { GitBranch, Monitor, Moon, PanelRightClose, PanelRightOpen, Redo2, Search, Sparkles, Sun, Undo2 } from "lucide-react";
 import { useProject, useSession } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/menu";
@@ -14,7 +14,8 @@ import { useUndoRedo } from "./shortcuts";
 import { LocaleSwitcher } from "@/l10n/LocaleSwitcher";
 import { LocalizationSync } from "@/l10n/queries";
 import { useBrandingView } from "./branding";
-import { PanelToggle } from "./panels";
+import { PanelToggle, panelLabel } from "./panels";
+import { PANEL_KEYS } from "@/state/layout";
 import { SnapshotPicker } from "@/snapshots/SnapshotPicker";
 import { AsOfBanner } from "@/snapshots/AsOfBanner";
 import { useSnapshotScope } from "@/snapshots/state";
@@ -23,7 +24,8 @@ import { openInvalidDraft } from "@/state/undo";
 
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
-export function TopBar() {
+/** The top bar. `inspector`: the screen has an inspector to show or hide (Settings and Reference data have none). */
+export function TopBar({ inspector = false }: { inspector?: boolean }) {
   const { store } = useServices();
   const project = useProject();
   const session = useSession();
@@ -38,6 +40,7 @@ export function TopBar() {
   // The secondary controls (git status, content locale, undo and redo, theme, live status, user) hide together.
   const hidden = useEditor(store, (s) => s.topbarCollapsed);
   const assistantOpen = useEditor(store, (s) => s.assistantOpen);
+  const inspectorCollapsed = useEditor(store, (s) => s.inspectorCollapsed);
   const branding = useBrandingView();
   const ThemeIcon = THEME_ICON[theme];
   const asOf = useSnapshotScope();
@@ -161,6 +164,20 @@ export function TopBar() {
         >
           <Sparkles />
         </Button>
+        {inspector ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            label={panelLabel("inspector", inspectorCollapsed)}
+            shortcut={PANEL_KEYS.inspector.label}
+            aria-expanded={!inspectorCollapsed}
+            aria-controls={inspectorCollapsed ? undefined : "mq-inspector"}
+            onClick={() => store.getState().toggle("inspector")}
+            data-testid="topbar-inspector-toggle"
+          >
+            {inspectorCollapsed ? <PanelRightOpen /> : <PanelRightClose />}
+          </Button>
+        ) : null}
         <PanelToggle panel="topbar" className="ml-1" />
       </div>
     </header>

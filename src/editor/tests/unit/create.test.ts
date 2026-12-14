@@ -32,9 +32,10 @@ const ids = () => `id-${++n}`;
 
 describe("New actions (1.8)", () => {
   it("offers a domain's New actions, a kind folder's own kind and each explorer's kinds", () => {
+    // In the domain's New submenu the items say only the kind.
     const labels = menuFor([{ type: "domain", kind: "package", element: true }]).map((i) => i.label);
-    for (const k of DOMAIN_CREATE) expect(labels).toContain(CREATE_LABELS[k]);
-    expect(labels).toContain("New sub-domain");
+    for (const k of DOMAIN_CREATE) expect(labels).toContain(CREATE_LABELS[k].replace(/^New (.)/, (_, c: string) => c.toUpperCase()));
+    expect(labels).toContain("Sub-domain");
     expect(menuFor([{ type: "folder", kind: "enum", element: false }])[0]).toMatchObject({ id: "new:enum", label: "New enum" });
     expect(menuFor([{ type: "folder", kind: "package", element: false }])[0].id).toBe("new:sub-package");
     expect(menuFor([{ type: "folder", kind: "seed", element: false }]).some((i) => i.id.startsWith("new:"))).toBe(false);

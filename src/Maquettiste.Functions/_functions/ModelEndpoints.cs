@@ -454,15 +454,19 @@ public static class ModelEndpoints
     /// <param name="limit">For a paged JSON export, the most elements per page, 1 to 1000 (default 100 when only <paramref name="cursor"/>
     /// is given).</param>
     /// <param name="cursor">For a paged JSON export, the previous page's <c>next</c>.</param>
+    /// <param name="nested"><c>true</c>: with <paramref name="package"/>, also the packages under it, at any depth.</param>
     /// <param name="context">The request.</param>
     /// <param name="generation">The generation service.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>200 with the text, or 400.</returns>
     [HttpGet("/api/model/rows")]
     public static Task<IResult> ExportRows(string? kind, string? list, string? fields, string? format, string? ids, string? package, string? tag, string? category,
-        string? stereotype, string? query, string? limit, string? cursor, HttpContext context, GenerationService generation, CancellationToken ct) => Api.GuardAsync(context, async () =>
+        string? stereotype, string? query, string? limit, string? cursor, string? nested, HttpContext context, GenerationService generation, CancellationToken ct) =>
+        Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(generation);
+        if (nested is not (null or "" or "true" or "false"))
+            return Api.BadRequest($"nested must be true or false, not '{nested}'.");
         var idList = ModelPages.SplitList(ids);
         if (idList is not null && idList.Any(id => !Api.IsUlid(id)))
             return Api.BadRequest("ids must be element or sub-element ids (uppercase ULIDs), separated by commas.");
@@ -478,7 +482,7 @@ public static class ModelEndpoints
         try
         {
             var rows = await generation.ExportRowsAsync(new RowSetQuery(kind ?? "", string.IsNullOrEmpty(list) ? null : list, ModelPages.SplitList(fields),
-                new ElementFilter(null, package, tag, category, stereotype, query), idList, string.IsNullOrEmpty(cursor) ? null : cursor, size), format, ct).ConfigureAwait(false);
+                new ElementFilter(null, package, tag, category, stereotype, query), idList, string.IsNullOrEmpty(cursor) ? null : cursor, size, nested == "true"), format, ct).ConfigureAwait(false);
             return Results.Text(rows.Content, format == "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8");
         }
         catch (FormatException ex)

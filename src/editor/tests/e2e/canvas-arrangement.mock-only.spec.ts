@@ -197,7 +197,8 @@ test("the domain's diagram is found by its membership, not its name: renamed, Al
   // The diagram's inspector shows the membership, read-only; renaming the diagram changes nothing.
   const tree = page.getByRole("tree", { name: "Diagrams" });
   const openDiagramRow = async (name: RegExp) => {
-    await page.getByTestId("rail-diagrams").click();
+    // A click on the rail icon of the explorer already shown would fold it away.
+    if ((await page.getByTestId("rail-diagrams").getAttribute("aria-current")) !== "page") await page.getByTestId("rail-diagrams").click();
     const domain = tree.getByRole("treeitem", { level: 1 }).filter({ hasText: "Billing" }).first();
     if ((await domain.textContent())?.includes("collapsed")) await domain.locator("span[aria-hidden]").first().click();
     // A Ctrl+click selects the diagram (a plain click opens it) so the inspector shows it.

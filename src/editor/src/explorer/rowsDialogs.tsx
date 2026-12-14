@@ -82,7 +82,7 @@ export function ExportRowsDialog({ kinds, domain, onClose }: { kinds: readonly s
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Export rows"
-        description={`One row for each element, or for each item of a list, saved as a CSV file${domain ? ` (only ${domain.name})` : ""}. Edit it anywhere, then use Import rows.`}
+        description={`One row for each element, or for each item of a list, saved as a CSV file${domain ? ` (only ${domain.name} and the domains under it)` : ""}. Edit it anywhere, then use Import rows.`}
       >
         <div className="flex flex-col gap-2" data-testid="export-rows-dialog">
           {kinds.length ? (
