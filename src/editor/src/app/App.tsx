@@ -192,12 +192,14 @@ function Shell({ asOf }: { asOf: string | null }) {
   // The inspector follows the active context; Settings and Reference data have none (their screen is the panel).
   const inspectorContext = useInspectorContext();
   const inspectorHidden = useEditor(store, (s) => s.inspectorCollapsed);
-  // Until the user opens or closes it, the inspector starts closed; the first selection (or open editor) opens it, once.
+  // Until the user opens or closes it, the inspector starts closed; the first selection (or open editor) opens it, once. After
+  // Reset layout it waits for the next selection: what was selected at the reset does not open it again.
   const inspectorAuto = useEditor(store, (s) => s.autoPanels.includes("inspector"));
-  const inspectorHasContent = inspectorContext.mode !== "empty" && inspectorContext.mode !== "none";
+  const inspectorWaiting = useEditor(store, (s) => !!s.inspectorWait && s.inspectorWait.selection === undefined);
+  const inspectorContent = inspectorContext.mode === "empty" || inspectorContext.mode === "none" ? null : JSON.stringify(inspectorContext);
   useEffect(() => {
-    if (inspectorAuto && inspectorHasContent) store.getState().inspectorHasContent();
-  }, [inspectorAuto, inspectorHasContent, store]);
+    if (inspectorAuto || inspectorWaiting) store.getState().inspectorContent(inspectorContent);
+  }, [inspectorAuto, inspectorWaiting, inspectorContent, store]);
   const inspectorCollapsed = inspectorHidden || inspectorContext.mode === "none";
   const bottomCollapsed = useEditor(store, (s) => s.bottomCollapsed);
   const resize = (patch: Partial<EditorState>) => store.setState(patch);
@@ -207,7 +209,7 @@ function Shell({ asOf }: { asOf: string | null }) {
     <div className="flex h-dvh flex-col overflow-hidden bg-app text-primary" data-testid="shell">
       <Banners />
       <BrandingSync />
-      <TopBar />
+      <TopBar inspector={inspectorContext.mode !== "none"} />
       <div className="flex min-h-0 flex-1">
         <Rail />
         {explorerCollapsed ? <EdgeToggle panel="explorer" side="left" /> : null}

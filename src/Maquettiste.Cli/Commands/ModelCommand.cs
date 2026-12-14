@@ -35,7 +35,8 @@ internal static class ModelCommand
         switch (verb)
         {
             case "export-rows":
-                line.Expect("model export-rows", 2, "--kind", "--list", "--fields", "--format", "--out", "--package", "--tag", "--category", "--stereotype", "--query", "--ids");
+                line.Expect("model export-rows", 2, "--kind", "--list", "--fields", "--format", "--out", "--package", "--tag", "--category", "--stereotype", "--query", "--ids",
+                    "--nested");
                 if (line.Value("--kind") is null)
                     throw new UsageException("'model export-rows' needs --kind <kind>.");
                 line.Choice("--format", "csv", "csv", "json");
@@ -166,7 +167,7 @@ internal static class ModelCommand
         try
         {
             rows = await generation.ExportRowsAsync(new RowSetQuery(line.Value("--kind")!, line.Value("--list"), ModelPages.SplitList(line.Value("--fields")), filter,
-                ModelPages.SplitList(line.Value("--ids"))), line.Choice("--format", "csv", "csv", "json"), ct).ConfigureAwait(false);
+                ModelPages.SplitList(line.Value("--ids")), Nested: line.Has("--nested")), line.Choice("--format", "csv", "csv", "json"), ct).ConfigureAwait(false);
         }
         catch (FormatException ex)
         {

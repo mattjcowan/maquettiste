@@ -15906,6 +15906,8 @@ export interface operations {
                 ids?: string;
                 /** @description Only elements directly in this package, by package id or package name (ignoring case). */
                 package?: components["parameters"]["FilterPackage"];
+                /** @description `true`: with `package`, also the elements in the packages under it, at any depth. Default `false`: the package's own elements only. Without `package` it changes nothing. */
+                nested?: boolean;
                 /** @description Only elements with this tag key. */
                 tag?: components["parameters"]["FilterTag"];
                 /** @description Only elements in this category (its id). */

@@ -10,23 +10,39 @@ one.
 - **Quieter first load.** The inspector and the bottom panel start closed. The inspector opens the first time you select
   something. Problems opens once if the first check finds anything; a clean model leaves it closed, and a later problem only
   shows on the badge. Once you open or close a panel, or open it by a tab, References or a diff, it stays as you left it.
-  Reset layout brings this first-load state back.
+  Reset layout brings this first-load state back: the inspector then waits for your next selection.
+- **Panel clicks.** On the folded bottom panel, a click on any tab opens it on that tab, the selected one too. A click on
+  the rail icon of the explorer you are on folds the explorer away; another click brings it back.
 - **Right-click menus on the Domain model diagram.** A card has Open editor, Used, Remove from diagram (on a diagram you
   built yourself) and Delete. A relation line has Open editor, Used and Delete. The empty canvas has New entity, Fit view
   and Auto-layout.
 - **Recent elements in Ctrl+K.** With nothing typed, the palette lists the elements you opened last, then the commands.
+  The element you are on comes last, so Ctrl+K then Enter goes back to the one before.
 - **A grouped domain menu.** The right-click menu of a domain is in groups: Open, New, Rename and Move, storage, rows and
-  seed data, then Delete.
+  seed data, then Delete. The New items are in one **New** submenu, so the menu fits a short window. The mouse or the
+  Right arrow opens it; Left or Escape closes it.
+- **Right-click menus on the Databases diagram.** A table card has Open editor, Used and Delete. The empty canvas has New
+  table (placed where you clicked), Fit view and Auto-layout.
+- **An inspector button in the top bar.** Next to Assistant, it shows or hides the inspector (Alt+Shift+P). The thin strip
+  on the right edge still works too.
+- **Export rows on a domain includes the domains under it**, as Open as table and Find and replace do. The command line
+  (`model export-rows --nested`), the agent server (`export_rows` with `nested`) and the API (`nested=true` on
+  `GET /api/model/rows`) have the same choice. It is off unless you ask for it, so `--package` alone still takes only the
+  domain's own elements.
 - **Layout fixes.**
   - A tall editor header scrolls inside its own area, so the tabs and the grid below stay in view in a short window.
   - The editor tab strip is no longer clipped by its scrollbar.
-  - The planned files list on Generate has more room for the file path.
+  - The planned files list on Generate has more room for the file path. In a narrow window the file column keeps a
+    readable width and the list scrolls sideways.
+  - An editor's view tabs (Attributes … Code generation) get scroll arrows when they do not all fit, as the open editors
+    strip has.
   - The explorer header shows the first count and puts all the totals in a tooltip.
   - The inspector hides Open editor when that element's editor is already showing.
   - A double click on a table card on the Databases diagram opens its table editor.
   - Before a plan, Explain on Generate offers the project's packs.
   - Delete on a diagram (the Delete key on the Databases diagram, Delete… in the new menus) works while the explorer is
     folded away. Before, nothing happened until the explorer was shown again.
+  - The delete dialog says "them" and "Keep them" when you delete more than one element.
 
 ## 0.31.0 (2026-12-12)
 

@@ -1925,10 +1925,12 @@ function AlsoMatches({ id, answer, filter }: { id: ExplorerId; answer: FilterRes
   );
 }
 
-/** The kinds present in the model, or in one domain, for the rows dialogs (seeds have their own CSV, on the reference type). */
+/** The kinds present in the model, or in one domain and the domains under it, for the rows dialogs (seeds have their own CSV, on
+ * the reference type). */
 function RowsDialogs({ forest, request, onClose }: { forest: Forest; request: { mode: "export" | "import"; domain: string | null }; onClose(): void }) {
   const present = new Set<string>();
-  for (const row of forest.byId.values()) if ((!request.domain || row.package === request.domain) && row.kind !== "seed") present.add(row.kind);
+  const within = request.domain ? new Set(domainsUnder([...forest.byId.values()], request.domain)) : null;
+  for (const row of forest.byId.values()) if ((!within || (row.package != null && within.has(row.package))) && row.kind !== "seed") present.add(row.kind);
   const kinds = [...present].sort();
   const domain = request.domain ? forest.byId.get(request.domain) : undefined;
   return request.mode === "export" ? (

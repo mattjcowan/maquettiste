@@ -24,8 +24,10 @@ namespace Maquettiste.Engine;
 /// <param name="Limit">For a paged export, the most elements a page holds the rows of, 1 to <see cref="ModelPages.MaxLimit"/>
 /// (<see cref="ModelPages.DefaultLimit"/> when only <paramref name="Cursor"/> is given); <see langword="null"/> with no cursor for the
 /// whole row set. A page holds every item of its elements, so list rows may outnumber the limit.</param>
+/// <param name="Nested">With <paramref name="Filter"/>'s package, also the elements in the packages under it, at any depth; <see langword="false"/>
+/// (the default) keeps the package's own elements only. Without a package filter it changes nothing.</param>
 public sealed record RowSetQuery(string Kind, string? List = null, IReadOnlyList<string>? Fields = null, ElementFilter? Filter = null, IReadOnlyList<string>? Ids = null,
-    string? Cursor = null, int? Limit = null)
+    string? Cursor = null, int? Limit = null, bool Nested = false)
 {
     /// <summary>Whether the export is paged (<see cref="Cursor"/> or <see cref="Limit"/> given).</summary>
     public bool Paged => Cursor is not null || Limit is not null;
@@ -181,14 +183,14 @@ public static class ModelRows
         if (query.Paged)
         {
             // A page holds the rows of up to limit elements; without fields, its columns are those of the whole row set, so every page has the same.
-            var page = ModelPages.ReadElements(snapshot, query.Ids, filter, null, query.Cursor, query.Limit ?? ModelPages.DefaultLimit);
+            var page = ModelPages.ReadElementPage(snapshot, query.Ids, filter, null, query.Cursor, query.Limit ?? ModelPages.DefaultLimit, query.Nested);
             sources = [];
             AddSources(sources, page.Items, query.List);
             next = page.Next;
         }
         else
         {
-            sources = all = ReadSources(snapshot, query.Ids, filter, query.List);
+            sources = all = ReadSources(snapshot, query.Ids, filter, query.List, query.Nested);
         }
 
         var layout = query.List is null ? target.Layout : itemLayout!;
@@ -210,23 +212,23 @@ public static class ModelRows
     {
         var cache = PagedColumns.GetValue(snapshot, _ => new ConcurrentDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
         var key = string.Join('\u001f', query.Kind, query.List ?? "", string.Join(',', query.Ids ?? []), filter.Package ?? "", filter.Tag ?? "",
-            filter.Category ?? "", filter.Stereotype ?? "", filter.Query ?? "");
+            filter.Category ?? "", filter.Stereotype ?? "", filter.Query ?? "", query.Nested ? "nested" : "");
         if (cache.TryGetValue(key, out var known))
             return known;
-        var columns = DefaultColumns(ReadSources(snapshot, query.Ids, filter, query.List), layout, lists);
+        var columns = DefaultColumns(ReadSources(snapshot, query.Ids, filter, query.List, query.Nested), layout, lists);
         if (cache.Count < MaxPagedColumnSets)
             cache.TryAdd(key, columns);
         return columns;
     }
 
     /// <summary>The rows of every element a filter matches, in page order.</summary>
-    private static List<Source> ReadSources(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, string? list)
+    private static List<Source> ReadSources(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, string? list, bool nested)
     {
         var sources = new List<Source>();
         string? cursor = null;
         do
         {
-            var page = ModelPages.ReadElements(snapshot, ids, filter, null, cursor, ModelPages.MaxLimit);
+            var page = ModelPages.ReadElementPage(snapshot, ids, filter, null, cursor, ModelPages.MaxLimit, nested);
             AddSources(sources, page.Items, list);
             cursor = page.Next;
         }

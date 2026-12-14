@@ -20,6 +20,8 @@ export interface RowsQuery {
   fields?: string | null;
   ids?: string | null;
   filter: Filter;
+  /** With the filter's package, the packages under it too (at any depth). */
+  nested?: boolean;
 }
 
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -183,7 +185,10 @@ function selected(model: MockModel, query: RowsQuery): { sources: Source[]; kind
     return !!json && kindMatches(json, query.kind);
   });
   const wanted = query.ids ? new Set(query.ids.split(",").filter(Boolean)) : null;
-  const rows = filterRows(index, { ...query.filter, kind: null })
+  // The package (by id or name) is looked up in the whole model, as the engine does, not among the rows of the kind.
+  const within = query.filter.package ? packagesOf(model.index(), query.filter.package, !!query.nested) : null;
+  const rows = filterRows(index, { ...query.filter, kind: null, package: null })
+    .filter((r) => !within || (r.package !== null && within.has(r.package)))
     .filter((r) => !wanted || wanted.has(r.id))
     .sort((a, b) => {
       const ka = sortKey(a);
@@ -196,6 +201,21 @@ function selected(model: MockModel, query: RowsQuery): { sources: Source[]; kind
     sources.push({ element: entry.json, hash: entry.hash, doc: entry.json, parent: null });
   }
   return { sources, kindDocs: index.map((r) => model.entries.get(r.id)!.json) };
+}
+
+/** The package (by id, or by name ignoring case), and with `nested` every package under it. */
+function packagesOf(index: readonly { id: string; kind: string; name: string; package: string | null }[], wanted: string, nested: boolean): Set<string> {
+  const out = new Set([wanted]);
+  for (const r of index) if (r.kind === "package" && r.name.toLowerCase() === wanted.toLowerCase()) out.add(r.id);
+  for (let grew = nested; grew;) {
+    grew = false;
+    for (const r of index)
+      if (r.kind === "package" && r.package !== null && out.has(r.package) && !out.has(r.id)) {
+        out.add(r.id);
+        grew = true;
+      }
+  }
+  return out;
 }
 
 function checkKind(query: RowsQuery): void {

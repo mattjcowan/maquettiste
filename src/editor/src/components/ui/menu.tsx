@@ -1,5 +1,5 @@
 import { DropdownMenu as Menu } from "radix-ui";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { POPOVER_MARGIN } from "@/ui/usePopoverPlacement";
@@ -7,16 +7,15 @@ import { POPOVER_MARGIN } from "@/ui/usePopoverPlacement";
 export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
 
+const contentClass = "mq-scroll z-50 min-w-44 overflow-y-auto rounded-panel border border-default bg-raised p-1 text-12 text-primary shadow-float";
+
 export function DropdownMenuContent({ children, className, ...props }: ComponentPropsWithoutRef<typeof Menu.Content>) {
   return (
     <Menu.Portal>
       <Menu.Content
         sideOffset={4}
         collisionPadding={POPOVER_MARGIN}
-        className={cn(
-          "mq-scroll z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-panel border border-default bg-raised p-1 text-12 text-primary shadow-float",
-          className,
-        )}
+        className={cn(contentClass, "max-h-(--radix-dropdown-menu-content-available-height)", className)}
         {...props}
       >
         {children}
@@ -64,4 +63,31 @@ export function DropdownMenuLabel({ children }: { children: ReactNode }) {
 
 export function DropdownMenuSeparator() {
   return <Menu.Separator className="my-1 h-px bg-default" />;
+}
+
+/** A submenu: its trigger is an item with an arrow; the pointer, Right or Enter opens it, Left or Escape closes it. */
+export const DropdownMenuSub = Menu.Sub;
+
+export function DropdownMenuSubTrigger({ children, className, ...props }: ComponentPropsWithoutRef<typeof Menu.SubTrigger>) {
+  return (
+    <Menu.SubTrigger className={cn(itemClass, "data-[state=open]:bg-accent-subtle", className)} {...props}>
+      {children}
+      <ChevronRight className="ml-auto text-secondary" aria-hidden />
+    </Menu.SubTrigger>
+  );
+}
+
+export function DropdownMenuSubContent({ children, className, ...props }: ComponentPropsWithoutRef<typeof Menu.SubContent>) {
+  return (
+    <Menu.Portal>
+      <Menu.SubContent
+        sideOffset={2}
+        collisionPadding={POPOVER_MARGIN}
+        className={cn(contentClass, "max-h-(--radix-dropdown-menu-content-available-height)", className)}
+        {...props}
+      >
+        {children}
+      </Menu.SubContent>
+    </Menu.Portal>
+  );
 }

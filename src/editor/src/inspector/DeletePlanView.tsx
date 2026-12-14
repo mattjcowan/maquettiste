@@ -80,9 +80,9 @@ function Group({ title, count, testId, children }: { title: string; count: numbe
 }
 
 /** A plan grouped by outcome: what is deleted, what loses a part, what loses a reference, what blocks it. */
-export function DeletePlanList({ plan }: { plan: DeletePlan }) {
+export function DeletePlanList({ plan, many = false }: { plan: DeletePlan; many?: boolean }) {
   const empty = !plan.deletes.length && !plan.removes.length && !plan.clears.length && !plan.refused.length && !plan.settings.length && !plan.warnings.length;
-  if (empty) return <p className="px-2 text-12 text-secondary">Nothing else refers to it.</p>;
+  if (empty) return <p className="px-2 text-12 text-secondary">Nothing else refers to {many ? "them" : "it"}.</p>;
   return (
     <div className="flex max-h-72 flex-col gap-1 overflow-auto" data-testid="delete-plan">
       <Group title="Will be deleted" count={plan.deletes.length} testId="delete-plan-deletes">
@@ -267,11 +267,13 @@ export function DeletePlanDialog({
   // With no dependents both ways through clear the same references: one list, one button.
   const choice = !!plans && !alone && dependents > 0;
   const shown = plans ? (view === "dependents" && choice ? plans.dependents : plans.clear) : null;
+  // Several elements are "them", one is "it".
+  const them = (ids?.length ?? 0) > 1 ? "them" : "it";
   const description = !plans
     ? "Reading what the delete would change…"
     : alone
-      ? "Nothing else refers to it. You can undo the delete."
-      : "Other elements refer to it. Choose what happens to them; the whole delete is one change you can undo.";
+      ? `Nothing else refers to ${them}. You can undo the delete.`
+      : `Other elements refer to ${them}. Choose what happens to ${them === "it" ? "them" : "those elements"}; the whole delete is one change you can undo.`;
   return (
     <Dialog open={!!ids} onOpenChange={(open) => !open && onClose()}>
       {ids ? (
@@ -281,7 +283,7 @@ export function DeletePlanDialog({
             {!plans && !error ? <Spinner label="Reading the delete plan" /> : null}
             {choice ? (
               <Tabs value={view} onValueChange={(v) => setView(v as "dependents" | "clear")}>
-                <TabsList aria-label="What happens to what refers to it">
+                <TabsList aria-label={`What happens to what refers to ${them}`}>
                   <TabsTrigger value="dependents" data-testid="delete-plan-tab-dependents">
                     With dependents
                   </TabsTrigger>
@@ -291,12 +293,12 @@ export function DeletePlanDialog({
                 </TabsList>
               </Tabs>
             ) : null}
-            {shown && !alone ? <DeletePlanList plan={shown} /> : null}
+            {shown && !alone ? <DeletePlanList plan={shown} many={them === "them"} /> : null}
             {plans && !alone && (view === "clear" || !choice) && plans.clear.outcome !== "saved" ? (
               <p className="text-12 text-secondary">Clearing references alone cannot work here: the rows under Cannot be resolved need what you delete.</p>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button onClick={onClose}>Keep it</Button>
+              <Button onClick={onClose}>Keep {them}</Button>
               {plans && alone ? (
                 <Button variant="danger" onClick={() => onDelete("refuse", plans.dependents)} data-testid="delete-plain">
                   Delete

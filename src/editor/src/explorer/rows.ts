@@ -29,9 +29,9 @@ export const listsOf = (kind: string): readonly string[] => ROW_LISTS[kind] ?? [
 /** The file a row export is saved as. */
 export const rowsFileName = (kind: string, list: string): string => `${kind.replace(/[^A-Za-z0-9_-]+/g, "-")}${list ? `-${list}` : ""}.csv`;
 
-/** Downloads the rows of a kind (or one of its lists), limited to a domain when one is given. */
+/** Downloads the rows of a kind (or one of its lists), limited to a domain and the domains under it when one is given. */
 export async function exportRowsFile(kind: string, list: string, domain: string | null): Promise<void> {
-  const text = await endpoints.exportRows(kind, { ...(list ? { list } : {}), ...(domain ? { package: domain } : {}) });
+  const text = await endpoints.exportRows(kind, { ...(list ? { list } : {}), ...(domain ? { package: domain, nested: true } : {}) });
   downloadCsv(text, rowsFileName(kind, list));
 }
 

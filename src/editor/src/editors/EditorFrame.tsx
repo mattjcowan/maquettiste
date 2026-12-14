@@ -8,6 +8,7 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useIndex, useProject } from "@/api/queries";
 import type { ElementSummary, StereotypeDoc } from "@/api/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useScrollStrip } from "@/components/ui/scrollStrip";
 import { EmptyState, Spinner } from "@/components/ui/misc";
 import { Field, Input, Select } from "@/components/ui/input";
 import { SectionTitle } from "@/components/ui/misc";
@@ -112,6 +113,8 @@ export function EditorLayout({
   // A compact tab (a long body of its own) folds the header and controls away without changing the choice kept for the other tabs.
   const compact = list.find((t) => t.value === current)?.compact === true;
   const shown = details && !compact;
+  // Many views scroll sideways without a scrollbar, with arrows at the ends (as the open editors' strip).
+  const strip = useScrollStrip<HTMLDivElement>({ shown: `[data-view="${current ?? ""}"]`, name: "views" });
   const toggleDetails = () => {
     local.set(`mq.editor.details.${kind}`, details ? "hidden" : "shown");
     setDetails(!details);
@@ -160,13 +163,20 @@ export function EditorLayout({
         ) : null}
       </div>
       <Tabs value={current} onValueChange={(v) => store.getState().updateEditors((s) => setView(s, kind, v))} className="flex min-h-0 flex-1 flex-col">
-        <TabsList aria-label={`${KIND_LABELS[kind]} editor views`} className="h-[29px] shrink-0 overflow-x-auto overflow-y-hidden mq-no-scrollbar">
-          {list.map((t) => (
-            <TabsTrigger key={t.value} value={t.value} disabled={t.disabled} title={t.title}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="relative flex shrink-0">
+          <TabsList
+            ref={strip.ref}
+            aria-label={`${KIND_LABELS[kind]} editor views`}
+            className="mq-no-scrollbar h-[29px] min-w-0 flex-1 scroll-px-5 overflow-x-auto overflow-y-hidden"
+          >
+            {list.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} disabled={t.disabled} title={t.title} data-view={t.value}>
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {strip.arrows}
+        </div>
         {list.map((t) => (
           <TabsContent key={t.value} value={t.value} className={t.fill ? "flex min-h-0 flex-1 flex-col" : "min-h-0 flex-1 overflow-auto p-2"}>
             {t.content}

@@ -30,6 +30,10 @@ Which elements: the same filters as the element pages (`GET /api/model/elements`
 `custom:<type>`), `package`, `tag`, `category`, `stereotype`, `query`, `ids`. Order: as the element pages (kind,
 name, id, ordinal); list rows follow their element's order, then the list's own order.
 
+`nested` (rows only, default false): with `package`, also the elements in the packages under it, at any depth (the domain
+and its sub-domains, as the editor's "Open as table" reads them). Without `package` it changes nothing. The `package`
+filter of the element pages keeps its meaning: the package's own elements only. CLI `--nested`, MCP `nested`.
+
 Seed rows are not part of this: seeds already have their own CSV (`/api/seeds/{id}/csv`).
 
 ## 3. Columns

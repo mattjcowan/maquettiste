@@ -77,7 +77,17 @@ public static class ModelPages
     /// <param name="index">The index rows.</param>
     /// <param name="filter">The filters.</param>
     /// <returns>The matching rows.</returns>
-    public static IReadOnlyList<ElementSummary> Filter(IReadOnlyList<ElementSummary> index, ElementFilter filter)
+    public static IReadOnlyList<ElementSummary> Filter(IReadOnlyList<ElementSummary> index, ElementFilter filter) => Filter(index, filter, index, false);
+
+    /// <summary>The rows that match every filter that is set; with <paramref name="nested"/>, the package filter also matches the elements in
+    /// the packages under the filter's package, at any depth.</summary>
+    /// <param name="index">The index rows.</param>
+    /// <param name="filter">The filters.</param>
+    /// <param name="model">Every index row of the model: a package filter's name, and the packages under it, are looked up there, so rows
+    /// already narrowed (by ids) still find their package.</param>
+    /// <param name="nested">Whether the package filter also matches the packages under its package.</param>
+    /// <returns>The matching rows.</returns>
+    internal static IReadOnlyList<ElementSummary> Filter(IReadOnlyList<ElementSummary> index, ElementFilter filter, IReadOnlyList<ElementSummary> model, bool nested)
     {
         ArgumentNullException.ThrowIfNull(index);
         ArgumentNullException.ThrowIfNull(filter);
@@ -87,11 +97,14 @@ public static class ModelPages
         if (!string.IsNullOrEmpty(filter.Package))
         {
             packages = new HashSet<string>(StringComparer.Ordinal) { filter.Package };
-            foreach (var summary in index)
+            foreach (var summary in model)
             {
                 if (summary.Kind == "package" && string.Equals(summary.Name, filter.Package, StringComparison.OrdinalIgnoreCase))
                     packages.Add(summary.Id);
             }
+
+            if (nested)
+                AddNestedPackages(packages, model);
         }
 
         IEnumerable<ElementSummary> result = index;
@@ -108,6 +121,32 @@ public static class ModelPages
         if (!string.IsNullOrEmpty(filter.Query))
             result = result.Where(s => s.Name.Contains(filter.Query, StringComparison.OrdinalIgnoreCase));
         return [.. result];
+    }
+
+    /// <summary>Adds the packages under the given ones, at any depth; each package is added once, so a cycle of parents ends.</summary>
+    private static void AddNestedPackages(HashSet<string> packages, IReadOnlyList<ElementSummary> tree)
+    {
+        var children = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var summary in tree)
+        {
+            if (summary.Kind != "package" || summary.Package is null)
+                continue;
+            if (!children.TryGetValue(summary.Package, out var list))
+                children[summary.Package] = list = [];
+            list.Add(summary.Id);
+        }
+
+        var pending = new Queue<string>(packages);
+        while (pending.TryDequeue(out var parent))
+        {
+            if (!children.TryGetValue(parent, out var list))
+                continue;
+            foreach (var child in list)
+            {
+                if (packages.Add(child))
+                    pending.Enqueue(child);
+            }
+        }
     }
 
     /// <summary>One page of index rows, by (kind, name, id).</summary>
@@ -139,12 +178,18 @@ public static class ModelPages
     /// <exception cref="FormatException">The cursor is not one a paged read returned.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is out of range.</exception>
     /// <exception cref="ArgumentException">More than <see cref="MaxLimit"/> ids.</exception>
-    public static ElementPage ReadElements(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, IReadOnlyList<string>? fields, string? cursor, int limit)
+    public static ElementPage ReadElements(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, IReadOnlyList<string>? fields, string? cursor, int limit) =>
+        ReadElementPage(snapshot, ids, filter, fields, cursor, limit, false);
+
+    /// <summary>A bulk document read whose package filter, with <paramref name="nested"/>, also matches the elements in the packages under it.</summary>
+    internal static ElementPage ReadElementPage(ModelSnapshot snapshot, IReadOnlyList<string>? ids, ElementFilter filter, IReadOnlyList<string>? fields, string? cursor,
+        int limit, bool nested)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(filter);
         CheckLimit(limit);
-        IReadOnlyList<ElementSummary> rows = snapshot.Summaries();
+        var all = snapshot.Summaries();
+        IReadOnlyList<ElementSummary> rows = all;
         var missing = new List<string>();
         if (ids is { Count: > 0 })
         {
@@ -162,7 +207,7 @@ public static class ModelPages
             rows = [.. rows.Where(s => wanted.Contains(s.Id))];
         }
 
-        rows = Filter(rows, filter);
+        rows = Filter(rows, filter, all, nested);
         var keep = fields is { Count: > 0 } ? new HashSet<string>(fields.Where(f => f.Length > 0), StringComparer.Ordinal) { "id", "kind" } : null;
         var (page, next) = Page(rows, s => (s.Kind, s.Name, s.Id), cursor, limit);
         var items = new List<ElementPageItem>(page.Count);

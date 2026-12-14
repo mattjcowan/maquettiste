@@ -36,24 +36,36 @@ test("an empty model offers a first-run panel; a domain's menu creates in that d
 
   // New entity from the domain's menu: the picker starts on the domain; the entity lands in its Entities folder.
   await domain.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New entity" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New", exact: true }).click();
+  await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Entity", exact: true }).click();
   await create(page, "Parcel", "Shipping");
   await expect(side.getByTestId("explorer-row-Parcel")).toBeVisible();
   await expect(page.getByTestId("element-editor")).toHaveAttribute("data-kind", "entity");
 
   // New enum and New sub-domain from the same menu.
+  // The New submenu by keyboard: Right opens it on its first item, Left closes it again.
   await domain.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New enum" }).click();
+  const newItem = page.getByTestId("row-menu").getByRole("menuitem", { name: "New", exact: true });
+  await newItem.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Entity", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("menu", { name: "New" })).toHaveCount(0);
+  await expect(newItem).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Enum", exact: true }).click();
   await create(page, "ParcelStatus", "Shipping");
   await expect(side.getByTestId("explorer-row-ParcelStatus")).toBeVisible();
   await domain.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New sub-domain" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New", exact: true }).click();
+  await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Sub-domain", exact: true }).click();
   await create(page, "Tracking", "Shipping");
   await expect(side.getByTestId("explorer-domain-Tracking")).toBeVisible();
 
   // A relationship between two entities of the domain.
   await domain.click({ button: "right" });
-  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New relationship" }).click();
+  await page.getByTestId("row-menu").getByRole("menuitem", { name: "New", exact: true }).click();
+  await page.getByRole("menu", { name: "New" }).getByRole("menuitem", { name: "Relationship", exact: true }).click();
   await create(page, "ParcelParcels", "Shipping");
   await expect(page.getByTestId("element-editor")).toHaveAttribute("data-kind", "relation");
 

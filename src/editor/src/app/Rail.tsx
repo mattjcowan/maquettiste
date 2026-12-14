@@ -34,9 +34,13 @@ export function Rail() {
   const { store } = useServices();
   const workspace = useEditor(store, (s) => s.workspace);
   const sidebar = useEditor(store, (s) => s.explorer.active);
+  const explorerCollapsed = useEditor(store, (s) => s.explorerCollapsed);
   const session = queries.useSession();
   const { openWorkspace } = useEditorNavigation();
   const show = (view: SidebarView, home: Workspace) => {
+    const s = store.getState();
+    // The icon of the explorer already open, on its own screen, folds the explorer away (the next click brings it back).
+    if (s.explorer.active === view && s.workspace === home && !s.explorerCollapsed) return s.toggle("explorer", true);
     store.getState().setSidebar(view);
     // A hidden explorer comes back when its rail icon is clicked (the rail is the explorer's edge).
     if (store.getState().explorerCollapsed) store.getState().toggle("explorer", false);
@@ -65,6 +69,9 @@ export function Rail() {
               type="button"
               aria-label={label}
               aria-current={current ? "page" : undefined}
+              // The current explorer's icon also folds and unfolds it: its state is announced.
+              aria-expanded={current ? !explorerCollapsed : undefined}
+              aria-controls={current && !explorerCollapsed ? "mq-explorer" : undefined}
               data-testid={`rail-${view}`}
               onPointerEnter={() => void preloadWorkspace(home)}
               onFocus={() => void preloadWorkspace(home)}

@@ -67,7 +67,8 @@ export interface ExplainAsk {
   seq: number;
 }
 
-const COLS = "grid grid-cols-[88px_minmax(0,3fr)_minmax(0,96px)_minmax(0,96px)_minmax(0,1fr)] items-center gap-2";
+// The File column keeps a readable width: below the list's minimum width the list scrolls sideways (header and rows together).
+const COLS = "grid grid-cols-[88px_minmax(160px,3fr)_minmax(0,96px)_minmax(0,96px)_minmax(0,1fr)] items-center gap-2";
 
 /** The summary lines: "sql-ddl: 4 units, 12 files to add, 3 to modify, 1 orphan to delete". */
 export function PlanSummary({ plan }: { plan: GenerationPlan }) {
@@ -303,10 +304,16 @@ export function PlanChanges({ planId, plan, onExplain }: { planId: string; plan:
           {files} files in {shown.length} units
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-default">
-        <div role="treegrid" aria-label="Planned files" aria-rowcount={items.length + 1} className="flex h-full flex-col text-12" onKeyDown={onGridKey}>
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden rounded-control border border-default">
+        <div
+          role="treegrid"
+          aria-label="Planned files"
+          aria-rowcount={items.length + 1}
+          className="flex h-full min-w-[600px] flex-col text-12"
+          onKeyDown={onGridKey}
+        >
           <div role="rowgroup">
-            <div role="row" aria-rowindex={1} className={cn(COLS, "bg-app px-2")}>
+            <div role="row" aria-rowindex={1} className={cn(COLS, "bg-app pl-6 pr-2")}>
               {["Apply", "File", "Unit", "Element", "Why"].map((h) => (
                 <div role="columnheader" key={h} className="py-0.5 text-11 font-semibold text-secondary">
                   {h}
@@ -314,7 +321,7 @@ export function PlanChanges({ planId, plan, onExplain }: { planId: string; plan:
               ))}
             </div>
           </div>
-          <div ref={scrollRef} role="rowgroup" className="min-h-0 flex-1 overflow-auto" data-testid="changes">
+          <div ref={scrollRef} role="rowgroup" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-testid="changes">
             <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
               {virtualizer.getVirtualItems().map((v) => {
                 const item = items[v.index];

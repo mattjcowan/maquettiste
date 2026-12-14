@@ -45,6 +45,21 @@ public sealed class RowEndpointTests
     }
 
     [Fact]
+    public async Task Nested_takes_the_elements_of_the_packages_under_the_package()
+    {
+        await using var host = EditorHost.Create();
+        static IEnumerable<string> Names(string csv) => csv.Split('\n')[1..^1].Select(l => l.Split(',')[2]);
+
+        var own = await host.GetAsync("/api/model/rows?kind=entity&fields=name&package=Billing");
+        Assert.DoesNotContain("Product", Names(own.Text));
+        var nested = await host.GetAsync("/api/model/rows?kind=entity&fields=name&package=Billing&nested=true");
+        Assert.Equal(200, nested.Status);
+        Contract.AssertResponse(nested, "/api/model/rows");
+        Assert.Equal(Names(own.Text).Append("Product").Order(StringComparer.Ordinal), Names(nested.Text));
+        Assert.Equal(400, (await host.GetAsync("/api/model/rows?kind=entity&package=Billing&nested=yes")).Status);
+    }
+
+    [Fact]
     public async Task An_import_previews_then_applies_one_batch_and_refuses_stale_rows()
     {
         await using var host = EditorHost.Create();
@@ -179,7 +194,7 @@ public sealed class RowEndpointTests
         }
 
         Assert.Equal(200, await AsViewer("GET", "/api/model/rows?kind=entity",
-            c => ModelEndpoints.ExportRows("entity", null, null, null, null, null, null, null, null, null, null, null, c, generation, EditorHost.Ct)));
+            c => ModelEndpoints.ExportRows("entity", null, null, null, null, null, null, null, null, null, null, null, null, c, generation, EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("POST", "/api/model/rows?kind=entity", c => ModelEndpoints.ImportRows("entity", null, null, c, generation, EditorHost.Ct)));
     }
 }
