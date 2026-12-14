@@ -5,7 +5,7 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
-## 0.32.0 (not released yet)
+## 0.32.0 (2026-12-13)
 
 - **Quieter first load.** The inspector and the bottom panel start closed. The inspector opens the first time you select
   something. Problems opens once if the first check finds anything; a clean model leaves it closed, and a later problem only
