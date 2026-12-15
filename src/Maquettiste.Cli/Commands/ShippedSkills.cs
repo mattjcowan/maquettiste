@@ -59,5 +59,7 @@ internal static class ShippedSkills
         ("0.29.0", "1271e9d939c2a33df0dea4d8cf8edc40b6ddd15377e442a9c880500a3a583678"),
         ("0.30.0", "1271e9d939c2a33df0dea4d8cf8edc40b6ddd15377e442a9c880500a3a583678"),
         ("0.31.0", "faa6c1772cdfb393fbd66866fb1066203589046b348c78257e14bab7e2fd9a1d"),
+        ("0.32.0", "faa6c1772cdfb393fbd66866fb1066203589046b348c78257e14bab7e2fd9a1d"),
+        ("0.33.0", "faa6c1772cdfb393fbd66866fb1066203589046b348c78257e14bab7e2fd9a1d"),
     ];
 }
