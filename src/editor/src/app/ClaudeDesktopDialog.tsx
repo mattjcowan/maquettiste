@@ -20,7 +20,7 @@ export function bridgeConfig(address: string, key: string | null): string {
       maquettiste: {
         command: "maquettiste",
         args: ["mcp", "--url", address],
-        env: { MAQUETTISTE_MCP_KEY: key ?? "<paste your API key>" },
+        env: { MAQUETTISTE_KEY: key ?? "<paste your API key>" },
       },
     },
   };

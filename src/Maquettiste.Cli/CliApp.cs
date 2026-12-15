@@ -314,7 +314,18 @@ public sealed class CliApp(CliEnvironment environment)
           mcp                   Serve the model to agents over the Model Context Protocol (stdio; see docs/mcp.md)
           mcp --url <server> --key <api key>
                                 Pass MCP messages through to a hosted server's /mcp (the key may come from
-                                  $MAQUETTISTE_MCP_KEY instead)
+                                  $MAQUETTISTE_KEY instead)
+          pull [--url <server>] [--key <api key>]
+                                Replace this repository's model and packs with a hosted server's; generation state stays,
+                                  so 'maquettiste pull && maquettiste generate' works in CI. The address may come from
+                                  $MAQUETTISTE_URL (else the last pull's server), the key from $MAQUETTISTE_KEY. Local
+                                  work it would replace (pack files changed since the last pull; on a first pull, any file
+                                  that differs from the server's) is refused unless --force, which keeps it in a safety
+                                  snapshot first
+          push --packs [--url <server>] [--key <api key>]
+                                Send the pack files added, changed or deleted here since the pull back to its server
+                                  (editor role); a file changed on the server since the pull stops the push and is named.
+                                  The model is never pushed: change it in the browser or through Claude
 
         Global options:
           --repo <dir>          The repo root (default: nearest ancestor holding .maquettiste/maquettiste.json, else the current directory)
@@ -373,6 +384,8 @@ public sealed class CliApp(CliEnvironment environment)
                 "expression" => await ExpressionCommand.RunAsync(context, ct).ConfigureAwait(false),
                 "snapshot" => await SnapshotCommand.RunAsync(context, ct).ConfigureAwait(false),
                 "mcp" => await McpCommand.RunAsync(context, ct).ConfigureAwait(false),
+                "pull" => await PullCommand.RunAsync(context, ct).ConfigureAwait(false),
+                "push" => await PushCommand.RunAsync(context, ct).ConfigureAwait(false),
                 _ => throw new UsageException($"Unknown command '{command}'. Run 'maquettiste --help'."),
             };
         }

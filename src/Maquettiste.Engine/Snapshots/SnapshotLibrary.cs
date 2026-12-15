@@ -383,11 +383,12 @@ public sealed partial class SnapshotLibrary
             throw new InvalidOperationException("Snapshots are taken of the model folder.");
         var created = _options.EffectiveTimeProvider.GetUtcNow().ToUniversalTime();
         var unreadable = new System.Collections.Concurrent.ConcurrentBag<string>();
-        var (metadata, _) = await WriteArchiveAsync(live, request, "user", created, output, ct,
+        // Under the store's write gate: a batch save in progress finishes first, so the archive never holds half of it.
+        var (metadata, _) = await _store.ReadBetweenWritesAsync(() => WriteArchiveAsync(live, request, "user", created, output, ct,
             async (path, token) => Canonical(path, await live.ReadAsync(path, token).ConfigureAwait(false), unreadable),
             () => unreadable.IsEmpty ? null : new InvalidDataException(
                 "These files are not valid JSON, so the model was not exported: " + string.Join(", ", unreadable.Order(StringComparer.Ordinal).Select(_paths.ToRepoPath))
-                + ". Fix them (maquettiste validate says where) and export again.")).ConfigureAwait(false);
+                + ". Fix them (maquettiste validate says where) and export again.")), ct).ConfigureAwait(false);
         return InfoOf(Working, metadata, 0);
     }
 

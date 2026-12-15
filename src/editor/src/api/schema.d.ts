@@ -514,6 +514,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the working model and its packs (hosted)
+         * @description Hosted mode only. The working model and its packs as one snapshot archive, the same zip `snapshot export --current --packs` writes, for `maquettiste pull`. Its `snapshot-index.json` lists every document's path and hash; for a file under `templates/<pack>/` that hash is the ETag `GET /api/packs/{pack}/file` answers, so `maquettiste push --packs` sends it as `If-Match` and a file changed on the server since the pull is refused. Settings and element documents are in canonical form. Viewers may download it.
+         */
+        get: operations["exportProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project/settings": {
         parameters: {
             query?: never;
@@ -16830,6 +16850,37 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             503: components["responses"]["ModelUnavailable"];
+        };
+    };
+    exportProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive (`Content-Disposition` names it `model.zip`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotHosted"];
+            /** @description A document of the model is not valid JSON (`invalid-model`); the title names the files. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getSettings: {

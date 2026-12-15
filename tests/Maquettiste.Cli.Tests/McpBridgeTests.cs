@@ -75,7 +75,7 @@ public sealed class McpBridgeTests
             Out = new SharedWriter(),
             Error = error,
             CurrentDirectory = Path.GetTempPath(),
-            GetEnvironmentVariable = name => name == "MAQUETTISTE_MCP_KEY" && useKey ? Key : null,
+            GetEnvironmentVariable = name => name == "MAQUETTISTE_KEY" && useKey ? Key : null,
             OpenStandardInput = () => new MemoryStream(Encoding.UTF8.GetBytes(input)),
             OpenStandardOutput = () => stdout,
             HttpHandler = server,

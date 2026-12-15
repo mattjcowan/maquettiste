@@ -108,7 +108,11 @@ public sealed partial class SnapshotLibrary
     /// <returns>The stored backup, or why it was refused.</returns>
     public Task<SnapshotImportResult> ImportBackupAsync(Stream archive, CancellationToken ct) => ImportArchiveAsync(archive, backup: true, ct);
 
-    private async Task<SnapshotImportResult> ImportArchiveAsync(Stream archive, bool backup, CancellationToken ct)
+    /// <param name="archive">The archive's bytes.</param>
+    /// <param name="backup">Whether it is a backup (no upload size limit, stored with origin backup).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <param name="into">Where to write the checked archive instead of storing it as a snapshot (a pull), or <see langword="null"/>.</param>
+    private async Task<SnapshotImportResult> ImportArchiveAsync(Stream archive, bool backup, CancellationToken ct, string? into = null)
     {
         ArgumentNullException.ThrowIfNull(archive);
         var uploads = Path.Combine(_options.CacheDirectory, "snapshot-imports");
@@ -136,7 +140,7 @@ public sealed partial class SnapshotLibrary
             await _writes.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                return await ImportCoreAsync(upload, backup, ct).ConfigureAwait(false);
+                return await ImportCoreAsync(upload, backup, into, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -149,8 +153,10 @@ public sealed partial class SnapshotLibrary
         }
     }
 
-    private async Task<SnapshotImportResult> ImportCoreAsync(string upload, bool backup, CancellationToken ct)
+    private async Task<SnapshotImportResult> ImportCoreAsync(string upload, bool backup, string? into, CancellationToken ct)
     {
+        if (DirectoryRefusal(upload) is { } refusal)
+            return refusal;
         ZipArchive zip;
         try
         {
@@ -218,12 +224,15 @@ public sealed partial class SnapshotLibrary
 
             var created = DateTimeOffset.ParseExact(metadata.CreatedUtc, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-            var id = NewId(metadata.Name, created);
-            var final = FileOf(id);
-            var temp = Path.Combine(Folder, "." + id + ".zip.tmp");
-            Guard(final);
-            Guard(temp);
-            Directory.CreateDirectory(Folder);
+            var id = into is null ? NewId(metadata.Name, created) : Working;
+            var final = into ?? FileOf(id);
+            var temp = into is null ? Path.Combine(Folder, "." + id + ".zip.tmp") : into + ".tmp";
+            if (into is null)
+            {
+                Guard(final);
+                Guard(temp);
+                Directory.CreateDirectory(Folder);
+            }
             try
             {
                 SnapshotMetadata written;
@@ -254,7 +263,7 @@ public sealed partial class SnapshotLibrary
 
                 if (await CheckDocumentsAsync(temp, ct).ConfigureAwait(false) is { Count: > 0 } problems)
                     return new SnapshotImportResult(null, problems);
-                File.Move(temp, final, overwrite: false);
+                File.Move(temp, final, overwrite: into is not null);
                 return new SnapshotImportResult(InfoOf(id, written, new FileInfo(final).Length), []);
             }
             finally
@@ -262,6 +271,43 @@ public sealed partial class SnapshotLibrary
                 AtomicFile.TryDelete(temp);
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the zip's end records (the last 64 KiB, and the zip64 end record it points to) before the central directory is loaded: an
+    /// archive that declares more entries than <see cref="SnapshotLimits.MaxEntries"/> is refused without loading its directory. A
+    /// plain zip declares at most 65,535; a zip64 archive declares its count in the zip64 end record.
+    /// </summary>
+    private SnapshotImportResult? DirectoryRefusal(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var tail = new byte[(int)Math.Min(stream.Length, 65_535 + 22)];
+        stream.Seek(-tail.Length, SeekOrigin.End);
+        stream.ReadExactly(tail);
+        for (var i = tail.Length - 22; i >= 0; i--)
+        {
+            if (BitConverter.ToUInt32(tail, i) != 0x06054B50)
+                continue;
+            ulong entries = BitConverter.ToUInt16(tail, i + 10);
+            if (entries == 0xFFFF && i >= 20 && BitConverter.ToUInt32(tail, i - 20) == 0x07064B50)
+            {
+                var at = BitConverter.ToInt64(tail, i - 20 + 8);
+                if (at < 0 || at > stream.Length - 56)
+                    return Invalid("The archive's zip64 end record is not where it says.");
+                var record = new byte[56];
+                stream.Seek(at, SeekOrigin.Begin);
+                stream.ReadExactly(record);
+                if (BitConverter.ToUInt32(record, 0) != 0x06064B50)
+                    return Invalid("The archive's zip64 end record is not where it says.");
+                entries = BitConverter.ToUInt64(record, 32);
+            }
+
+            return entries > (ulong)Limits.MaxEntries
+                ? Invalid($"The archive has {entries.ToString(CultureInfo.InvariantCulture)} entries; at most {Limits.MaxEntries.ToString(CultureInfo.InvariantCulture)} are imported.", tooLarge: true)
+                : null;
+        }
+
+        return null; // not a zip: opening it says so
     }
 
     /// <summary>Loads an archive the way an opened snapshot is loaded and returns the documents that do not parse, are not canonical or name an unsupported format.</summary>

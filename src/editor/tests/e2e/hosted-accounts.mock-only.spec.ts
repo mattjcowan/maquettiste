@@ -106,5 +106,5 @@ test("the account menu shows how to use the server from Claude Desktop", async (
   expect(key).toMatch(/^mq_/);
   const config = dialog.getByTestId("mcp-config");
   await expect(config).toContainText('"--url"');
-  await expect(config).toContainText(`"MAQUETTISTE_MCP_KEY": "${key}"`);
+  await expect(config).toContainText(`"MAQUETTISTE_KEY": "${key}"`);
 });

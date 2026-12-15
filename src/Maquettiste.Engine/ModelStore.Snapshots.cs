@@ -13,6 +13,28 @@ public sealed partial class ModelStore
         RuleCatalog.Create("MQ6029", "This model is a snapshot opened read-only; nothing was written. Restore the snapshot to change it.", null, null, null);
 
     /// <summary>
+    /// Runs a read of the model folder while no save, batch or restore writes it (under the store's write gate), so the read sees each
+    /// write whole: an export taken during a batch save holds the model before or after it, never half of it.
+    /// </summary>
+    /// <param name="read">The read.</param>
+    /// <param name="ct">Cancellation while waiting for the gate.</param>
+    /// <typeparam name="T">The read's result.</typeparam>
+    /// <returns>The read's result.</returns>
+    internal async Task<T> ReadBetweenWritesAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await read().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
     /// Replaces documents of the working model in one all-or-nothing write (a restore), then reloads the whole model and publishes one
     /// change set to every subscriber, so realtime clients see the restored model. Nothing is validated: a snapshot is restored as it
     /// was taken.

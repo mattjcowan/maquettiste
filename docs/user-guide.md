@@ -5840,11 +5840,38 @@ followed by `/mcp`) and makes an API key for you (shown once). Then connect one 
 - **The server is only on your company network.** Claude's connectors connect from Anthropic's cloud, so they cannot
   reach it. Your own computer can: copy the config entry the dialog shows into Claude Desktop's config file (Settings ›
   Developer › Edit Config) and restart Claude Desktop. It runs `maquettiste mcp --url <address>` on your computer, which
-  passes every message through to the server, with the key in `MAQUETTISTE_MCP_KEY` (or `--key`). If the address is
+  passes every message through to the server, with the key in `MAQUETTISTE_KEY` (or `--key`). If the address is
   wrong, the server cannot be reached, the server is not hosted, or the key is refused, the command says so in Claude
   Desktop's MCP log and stops.
 
 Revoke the key under **API keys** to cut Claude off. A key acts with your current role, so a role change applies at once.
+
+### Pull the model into a repository
+
+A repository that generates code from a hosted model pulls it first. Make an API key in the account menu (**API keys**),
+then run this in the repository:
+
+```bash
+maquettiste pull --url https://models.example.com --key mq_...
+maquettiste generate
+```
+
+`pull` replaces the model and the packs under `.maquettiste/` with the server's and says how many elements and pack
+files were added, changed and removed. It works in a folder with no model yet. It keeps what `generate` recorded, so
+generation carries on as before. In CI, put the address in `MAQUETTISTE_URL` and the key in `MAQUETTISTE_KEY`; the two
+lines above then need no options. Whether you commit the pulled model is up to your team: Maquettiste never runs git.
+
+To change a pack's templates in your own editor, pull, edit the files under `.maquettiste/templates/`, and send them back
+with `maquettiste push --packs`. It sends only pack files added, changed or deleted since your pull, and needs the editor
+role. If someone changed one of those files on the server since your pull, nothing is sent and the file is named: copy
+your changes aside, run `maquettiste pull --force`, and make them again. New packs and removing a pack are done in the
+editor. The model itself is never pushed: change it in the browser or through Claude, then pull again.
+
+`pull` never drops your work silently. After a pull, it refuses to replace pack files you changed and did not push. On a
+first pull into a folder that already holds a model, it refuses when any of its files differ from the server's or the
+server lacks them, and lists them. A clone whose committed copy matches the server pulls as usual. Add `--force` to
+replace them anyway: a safety snapshot of your local model and packs is taken first, and `pull` names it so you can
+restore it. A download over 4 GB is refused.
 
 ## Which version is running
 

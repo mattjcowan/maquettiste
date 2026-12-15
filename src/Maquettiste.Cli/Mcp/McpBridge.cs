@@ -19,8 +19,8 @@ namespace Maquettiste.Cli.Mcp;
 /// </summary>
 internal static class McpBridge
 {
-    /// <summary>The environment variable that may hold the key, so it need not sit in a config file's arguments.</summary>
-    public const string KeyVariable = "MAQUETTISTE_MCP_KEY";
+    /// <summary>The environment variable that may hold the key, so it need not sit in a config file's arguments (also read by <c>pull</c> and <c>push</c>).</summary>
+    public const string KeyVariable = "MAQUETTISTE_KEY";
 
     /// <summary>How long the startup check waits for the server (30 seconds; tests shorten it). Tool calls have no limit.</summary>
     internal static TimeSpan CheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
@@ -38,6 +38,15 @@ internal static class McpBridge
         return (new Uri(root, "mcp"), root);
     }
 
+    /// <summary>Refuses a server address that holds a user name or password (<c>https://user:pass@host</c>): the key goes in <c>--key</c>.</summary>
+    /// <param name="url">The server address.</param>
+    /// <exception cref="UsageException">The address holds user information.</exception>
+    public static void RefuseUserInfo(string url)
+    {
+        if (Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0)
+            throw new UsageException($"The server address must not hold a user name or password; give the API key with --key or {KeyVariable} instead.");
+    }
+
     /// <summary>Checks the server and the key, then passes messages through until the client closes stdin.</summary>
     /// <param name="context">The global context (stdin, stdout, stderr).</param>
     /// <param name="url">The server address.</param>
@@ -47,6 +56,7 @@ internal static class McpBridge
     /// <returns>The exit code: 0 when the client disconnected, 1 when the server or the key is wrong.</returns>
     public static async Task<int> RunAsync(GlobalContext context, string url, string key, HttpMessageHandler? handler, CancellationToken ct)
     {
+        RefuseUserInfo(url);
         if (Endpoints(url) is not var (endpoint, root))
             throw new UsageException($"--url must be the server's http:// or https:// address; got '{url}'.");
         if (context.Environment.OpenStandardInput is not { } openInput || context.Environment.OpenStandardOutput is not { } openOutput)
@@ -144,8 +154,9 @@ internal static class McpBridge
     /// <param name="root">The server's base address.</param>
     /// <param name="key">The API key.</param>
     /// <param name="ct">Cancellation.</param>
+    /// <param name="localMode">What to say when the server runs in local mode; <see langword="null"/> for the bridge's message.</param>
     /// <returns>The problem, or <see langword="null"/>.</returns>
-    internal static async Task<string?> CheckAsync(HttpClient http, Uri root, string key, CancellationToken ct)
+    internal static async Task<string?> CheckAsync(HttpClient http, Uri root, string key, CancellationToken ct, string? localMode = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, "api/session"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
@@ -165,7 +176,7 @@ internal static class McpBridge
         using (response)
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized)
-                return $"{root} refused the API key. Check it, or make a new one in the editor: account menu, Use with Claude Desktop.";
+                return $"{root} refused the API key. Check it, or make a new one in the editor: account menu, API keys.";
             JsonElement body = default;
             var json = response.Content.Headers.ContentType?.MediaType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true;
             if (json)
@@ -187,7 +198,9 @@ internal static class McpBridge
             if (!response.IsSuccessStatusCode)
                 return $"{root} answered {(int)response.StatusCode}: {(body.TryGetProperty("title", out var title) ? title.GetString() : "")}";
             if (!body.TryGetProperty("mode", out var mode) || mode.GetString() != "hosted")
-                return $"{root} is a Maquettiste editor in local mode, which has no /mcp. Run maquettiste mcp in the repository instead, or use a hosted server.";
+                return localMode is null
+                    ? $"{root} is a Maquettiste editor in local mode, which has no /mcp. Run maquettiste mcp in the repository instead, or use a hosted server."
+                    : $"{root} is a Maquettiste editor in local mode. " + localMode;
             return null;
         }
     }
