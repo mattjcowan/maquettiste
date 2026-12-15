@@ -72,6 +72,7 @@ nav:
       - A demo in an existing repository: demo.md
   - Reference:
       - The user guide: user-guide.md
+      - Hosting for a team: hosting.md
       - Agents and MCP: mcp.md
       - HTTP API: api.md
       - The migration ledger: ledger.md

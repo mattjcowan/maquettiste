@@ -35,6 +35,10 @@ one.
   changed. What generation recorded stays, so CI can run `maquettiste pull && maquettiste generate`. `maquettiste push
   --packs` sends pack files changed since the pull back to the server, and refuses (naming it) a file someone changed
   on the server since then. The model itself is never pushed: change it in the browser or through Claude.
+- **A hosting guide and a load test.** [Hosting for a team](hosting.md) walks through the hosted compose file, the two admin
+  accounts, roles, backups, an optional git export job, Claude Desktop and pull. `Maquettiste.Bench load-test` simulates 50 people
+  browsing and 10 editing against a running server and reports read and save times; on a 1,369-element model, saves took 44 ms
+  at the 95th percentile (target 300 ms). It is run by hand before a release, not in CI.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

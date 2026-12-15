@@ -5800,6 +5800,8 @@ MAQUETTISTE_WORKSPACE="$(git rev-parse --abbrev-ref HEAD)" MAQUETTISTE_PORT=8081
 
 ### Backups on a hosted server
 
+The [hosting guide](hosting.md) covers running a hosted server end to end.
+
 A hosted server (`MAQUETTISTE_MODE=hosted`, see `docker/compose.hosted.yaml`) backs up its own model. Admins set it up in
 **Settings › Backups**:
 
