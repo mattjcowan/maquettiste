@@ -5,7 +5,7 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
-## Next release (unreleased)
+## 0.33.0 (2026-12-15)
 
 - **Hosted mode: one server for a whole company.** Set `MAQUETTISTE_MODE=hosted` (see `docker/compose.hosted.yaml`) and
   people sign in with a user name and password. There are three roles: viewers browse and ask the assistant, editors
