@@ -28,8 +28,13 @@ one.
 - **Claude Desktop on a hosted server.** The account menu's **Use with Claude Desktop** gives the server's MCP address
   (`/mcp`) and makes an API key. Claude gets the same tools as `maquettiste mcp`, limited by your role, and what it saves
   shows in open editors under your name. A public server connects as a custom connector; a server on a company network
-  goes through `maquettiste mcp --url <address>` (key in `MAQUETTISTE_MCP_KEY` or `--key`), which passes every message
+  goes through `maquettiste mcp --url <address>` (key in `MAQUETTISTE_KEY` or `--key`), which passes every message
   through.
+- **Pull a hosted model into a repository.** `maquettiste pull --url <address>` (key in `MAQUETTISTE_KEY` or `--key`;
+  the address can sit in `MAQUETTISTE_URL`) replaces the repository's model and packs with the server's and says what
+  changed. What generation recorded stays, so CI can run `maquettiste pull && maquettiste generate`. `maquettiste push
+  --packs` sends pack files changed since the pull back to the server, and refuses (naming it) a file someone changed
+  on the server since then. The model itself is never pushed: change it in the browser or through Claude.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

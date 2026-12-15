@@ -13,7 +13,7 @@ namespace Maquettiste.Cli.Commands;
 /// <c>generate</c> would use (<c>--repo</c>, else the nearest ancestor holding <c>.maquettiste/maquettiste.json</c>) with the same cache
 /// folder (<c>--cache-dir</c>, <c>$MAQUETTISTE_CACHE_DIR</c>, else the user cache folder). Stdout carries JSON-RPC messages only;
 /// messages for people go to stderr. The command ends with exit code 0 when the client closes stdin (after answering the requests it has read) or on Ctrl+C.
-/// With <c>--url &lt;server&gt;</c> and <c>--key</c> (or <c>$MAQUETTISTE_MCP_KEY</c>) it serves no model of its own: it passes every message
+/// With <c>--url &lt;server&gt;</c> and <c>--key</c> (or <c>$MAQUETTISTE_KEY</c>) it serves no model of its own: it passes every message
 /// through to that hosted server's <c>/mcp</c> (<see cref="McpBridge"/>).
 /// </summary>
 internal static class McpCommand
@@ -93,7 +93,7 @@ internal static class McpCommand
     /// <param name="options">The engine options.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>A task.</returns>
-    private static async Task RefreshSchemasAsync(GlobalContext context, EngineOptions options, CancellationToken ct)
+    internal static async Task RefreshSchemasAsync(GlobalContext context, EngineOptions options, CancellationToken ct)
     {
         try
         {

@@ -167,6 +167,18 @@ the new archive once as an opened snapshot would, and refuses it when a document
 (MQ1003) or names an unsupported format (MQ1007). Then it is stored under a new id; the working model is never touched.
 Every refusal is MQ1011 (or the document's rule) with the entry's path.
 
+A pull (`maquettiste pull`) is the same export and check end to end: a hosted server answers `GET /api/project/export` (viewer)
+with `ExportWorkingAsync` and the packs, and the CLI hands the download to `ReplaceWorkingAsync`, which runs the import checks
+without the upload size limit and without storing a snapshot, then writes the documents that differ and deletes the ones the
+archive lacks under `maquettiste.json`, `model/`, `extensions/`, `branding/` and `templates/`, all or nothing under the run lock,
+after removing staged leftovers (`.mq-*.tmp`, `.bak`) of a killed write. A guard decides what happens to local documents that
+differ from the archive's or that it lacks: a first pull (no `.cache/pull.json`) refuses and lists them; `--force` keeps them in a
+safety snapshot (`before-pull-<time>`, origin `before-restore`, with packs) first. Everything else in the model folder (manifests,
+schema snapshots, stored snapshots, `.cache/`) stays. Before loading an archive's central directory, an import reads the zip's end
+records and refuses a declared entry count over the limit; the CLI stops a download past 4 GB. The export reads under the store's
+write gate, so a batch save in progress is in it whole or not at all.
+The index's hash of a pack file is the ETag of the pack file requests, which `push --packs` sends back as `If-Match`.
+
 ## 8. Surfaces
 
 | | List | Take | Read, rename, publish | Delete | Compare | Restore | Export | Import |

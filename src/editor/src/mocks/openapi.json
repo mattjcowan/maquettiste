@@ -1941,6 +1941,46 @@
         }
       }
     },
+    "/api/project/export": {
+      "get": {
+        "tags": [
+          "project"
+        ],
+        "operationId": "exportProject",
+        "summary": "Download the working model and its packs (hosted)",
+        "description": "Hosted mode only. The working model and its packs as one snapshot archive, the same zip `snapshot export --current --packs` writes, for `maquettiste pull`. Its `snapshot-index.json` lists every document's path and hash; for a file under `templates/<pack>/` that hash is the ETag `GET /api/packs/{pack}/file` answers, so `maquettiste push --packs` sends it as `If-Match` and a file changed on the server since the pull is refused. Settings and element documents are in canonical form. Viewers may download it.",
+        "x-maquettiste-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "The archive (`Content-Disposition` names it `model.zip`).",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          },
+          "422": {
+            "description": "A document of the model is not valid JSON (`invalid-model`); the title names the files.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/project/settings": {
       "get": {
         "tags": [

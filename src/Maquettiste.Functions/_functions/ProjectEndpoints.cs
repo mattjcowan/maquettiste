@@ -211,6 +211,54 @@ public static class ProjectEndpoints
         return Api.Json(result, Api.StatusOf(result.Outcome));
     });
 
+    /// <summary>
+    /// Hosted mode: the working model and its packs as one snapshot archive (the zip <c>snapshot export --current --packs</c> writes), for
+    /// <c>maquettiste pull</c>. Its <c>snapshot-index.json</c> lists every document with the hash the pack file requests take as
+    /// <c>If-Match</c>, so <c>maquettiste push --packs</c> knows which version each pack file was. Viewers may call it: they read all of it
+    /// in the editor already. The archive is written to a temporary file under the cache folder (deleted once sent), then streamed.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <param name="snapshots">The snapshot library (the archive writer).</param>
+    /// <param name="settings">The editor settings (the cache folder).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>200 <c>application/zip</c>, 404 <c>not-hosted</c> in local mode, or 422 when a document is not valid JSON.</returns>
+    [HttpGet("/api/project/export")]
+    public static Task<IResult> Export(HttpContext context, SnapshotLibrary snapshots, EditorSettings settings, EditorAuth auth, CancellationToken ct) =>
+        Api.GuardAsync(context, async () =>
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(snapshots);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(auth);
+        if (!auth.IsHosted(context))
+            return Api.NotHosted();
+        var folder = Path.Combine(settings.Engine.CacheDirectory, "exports");
+        Directory.CreateDirectory(folder);
+        var temp = new FileStream(Path.Combine(folder, Guid.NewGuid().ToString("N") + ".zip"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+            256 * 1024, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        try
+        {
+            var name = context.User.Identity?.Name is { Length: > 0 } who ? who : null;
+            await snapshots.ExportWorkingAsync(new SnapshotCreateRequest("Pulled model", "The working model and its packs, as pulled", true, name), temp, ct)
+                .ConfigureAwait(false);
+            temp.Position = 0;
+        }
+        catch (InvalidDataException ex)
+        {
+            await temp.DisposeAsync().ConfigureAwait(false);
+            return Api.Problem("invalid-model", ex.Message, StatusCodes.Status422UnprocessableEntity);
+        }
+        catch
+        {
+            await temp.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.File(temp, "application/zip", "model.zip");
+    });
+
     /// <summary>Whether a settings body's <c>branding</c> differs from the saved one (a body that is not a JSON object changes nothing here).</summary>
     /// <param name="store">The model store.</param>
     /// <param name="body">The settings document sent.</param>
