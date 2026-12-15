@@ -318,7 +318,7 @@ public sealed class SnapshotEndpointTests
         {
             var context = TestRequest.Local("POST", "/api/snapshots/import").ToContext(host.Site, host.Services);
             context.Request.ContentType = "application/zip";
-            context.User = new EditorUser("maintainer-1", "Maintainer", "maintainer", "cookie").ToPrincipal();
+            context.User = new EditorUser("editor-1", "Editor", "editor", "cookie").ToPrincipal();
             context.Features.Set<IHttpMaxRequestBodySizeFeature>(new BodyBound(1024));
             arrange(context);
             context.Response.Body = new MemoryStream();

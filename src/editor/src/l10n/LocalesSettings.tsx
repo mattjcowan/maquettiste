@@ -258,6 +258,7 @@ function Matrix({ onOpen, current }: { onOpen(q: { locale: string; shard: string
                   <td key={l} className="py-1">
                     <button
                       type="button"
+                      data-view
                       className={cn(
                         "rounded-control border px-2 py-0.5 text-12 hover:border-accent",
                         active ? "border-accent bg-accent-subtle" : "border-default",

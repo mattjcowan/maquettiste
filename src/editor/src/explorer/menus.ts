@@ -284,5 +284,32 @@ export function menuFor(targets: readonly MenuTarget[]): MenuItem[] {
   return at < 0 ? [...shared, find] : [...shared.slice(0, at), find, ...shared.slice(at)];
 }
 
+/** What a viewer (or a snapshot shown as of) may still do from a row's menu: look, navigate, copy and export; nothing that changes the model. */
+const VIEW_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
+  "open",
+  "open-database",
+  "show-in-database",
+  "show-on-canvas",
+  "where-used",
+  "go-to-table",
+  "go-to-ends",
+  "select-all",
+  "expand-all",
+  "search-in-domain",
+  "favorite",
+  "open-new-tab",
+  "open-as-table",
+  "export-seeds",
+  "export-rows",
+  "export-xstate",
+  "simulate",
+  "verify-scenarios",
+]);
+
+/** The items of `menuFor` a read-only view keeps: no create, rename, move, delete, import or bulk-edit action. */
+export function viewOnlyItems(items: readonly MenuItem[]): MenuItem[] {
+  return items.filter((i) => VIEW_ACTIONS.has(i.id)).map((i, n) => (n === 0 && i.separator ? { ...i, separator: false } : i));
+}
+
 /** The explorer header's menu (1.8): the explorers the current one can be pinned beside. */
 export const HEADER_ACTIONS = { collapseAll: "Collapse all", pin: "Pin beside…", unpin: "Unpin", highlight: "Highlight related elements" } as const;

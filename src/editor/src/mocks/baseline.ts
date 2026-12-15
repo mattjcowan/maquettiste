@@ -39,6 +39,7 @@ const PATTERN_SAMPLES: [RegExp, string][] = [
   [/\[0-9a-f\]\{64\}/, "0".repeat(64)],
   [/\\d\{2\}:\\d\{2\}:\\d\{2\}/, "00:00:00"],
   [/\^MQ/, "MQ1001"],
+  [/\^mq_\[/, "mq_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE"],
 ];
 
 /** A minimal instance of a schema: required members only, first enum values, fixed scalars. */

@@ -39,7 +39,7 @@ export const closeCompare = (): void => snapshotUi.setState({ compare: null });
 
 // ---------------------------------------------------------------- roles
 
-const RANK: Record<Role, number> = { viewer: 0, editor: 1, maintainer: 2, admin: 3 };
+const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
 
 /** What each snapshot action needs (the API's x-maquettiste-role). */
 export const SNAPSHOT_ROLES = {
@@ -49,9 +49,9 @@ export const SNAPSHOT_ROLES = {
   edit: "editor",
   publish: "editor",
   export: "editor",
-  restore: "maintainer",
-  delete: "maintainer",
-  import: "maintainer",
+  restore: "editor",
+  delete: "editor",
+  import: "editor",
 } as const satisfies Record<string, Role>;
 
 export type SnapshotAction = keyof typeof SNAPSHOT_ROLES;

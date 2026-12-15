@@ -23,6 +23,8 @@ interface Conversation {
 export class MockAssist {
   configured: boolean;
   canApply = true;
+  /** Hosted mode: the chat is refused for a viewer when an administrator turned the assistant off for viewers. */
+  chatOff: () => boolean = () => false;
   usedToday = 0;
   /** Milliseconds between streamed events (0 in unit tests). */
   stepMs = 15;
@@ -183,6 +185,7 @@ export function assistHandlers(assist: MockAssist, baseUrl = ""): HttpHandler[] 
   return [
     http.get(`${baseUrl}/api/assist/status`, () => HttpResponse.json(assist.status())),
     http.post(`${baseUrl}/api/assist/chat`, async ({ request }) => {
+      if (assist.chatOff()) return problem(403, "assistant-off", "The assistant is off for viewers on this server.");
       const value = await body(request);
       if (!value) return problem(400, "bad-request", "The request body is not a JSON object.");
       const message = value.message;

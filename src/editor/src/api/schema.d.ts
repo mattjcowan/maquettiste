@@ -48,20 +48,270 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who the caller is */
+        /**
+         * Who the caller is
+         * @description Answered also to an account that must change its password (`user.mustChangePassword`), so the editor can send it to `/account/password`.
+         */
         get: operations["getSession"];
         put?: never;
         /**
-         * Sign in with the editor token
-         * @description Phase 2 sign-in for a non-loopback browser: the caller presents `MAQUETTISTE_EDITOR_TOKEN` once and receives the
-         *     host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the `Host` header names a
-         *     port: browsers share a host's cookies across its ports, so two editors on one host keep a session each), protected
-         *     with the host's data-protection keys and bound to a fingerprint of the token, so rotating the token ends every session. The middleware's own sign-in page
-         *     posts the same field as a form. Passwords and invite links arrive with accounts (phase 4).
+         * Sign in with the editor token (local mode) or a user name and password (hosted mode)
+         * @description The caller receives the host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the
+         *     `Host` header names a port: browsers share a host's cookies across its ports, so two editors on one host keep a
+         *     session each), protected with the host's data-protection keys and honoured for 7 days. The sign-in page posts the
+         *     same fields as a form.
+         *
+         *     Local mode: the caller presents `MAQUETTISTE_EDITOR_TOKEN` (`token`); the cookie is bound to a fingerprint of the
+         *     token, so rotating the token ends every session. On an open editor nothing is checked and no cookie is set.
+         *
+         *     Hosted mode: the caller presents `username` (any case) and `password`; the cookie carries the account id, its
+         *     security stamp and the issue time. A pending account answers 403 `account-pending` ("Your account is waiting for
+         *     an administrator's approval") and a blocked one 403 `account-blocked` ("This account cannot sign in"), only
+         *     after the right password. An account that must change its password is signed in with
+         *     `user.mustChangePassword` true (the form redirects to `/account/password`).
          */
         post: operations["signIn"];
         /** Sign out */
         delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for an account (hosted mode, when sign-up requests are on)
+         * @description Creates a `pending` viewer an admin approves (`POST /api/users/{id}/approve`) or rejects (`DELETE /api/users/{id}`).
+         *     It cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and answers
+         *     the page with "Request sent. An administrator will approve it." Failed requests count toward the sign-in throttle.
+         */
+        post: operations["requestAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a password with a one-time link and sign in (hosted mode)
+         * @description `token` is the last segment of the link (`/invite/<token>`) an admin gave out. Sets the password, uses up the link,
+         *     clears `mustChangePassword` and signs in (the session cookie, as `POST /api/session`). The `/invite/<token>` page
+         *     posts the same fields as a form (with `confirm`) and redirects to `/`. A link lasts 7 days; a newer link for the
+         *     same account replaces it.
+         */
+        post: operations["acceptInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the caller's own password (hosted mode)
+         * @description Needs the current password, also when the account must change it (after a temporary password from an admin).
+         *     Clears `mustChangePassword` and changes the account's security stamp, so its other sessions end; the caller's
+         *     cookie is issued again. The `/account/password` page posts the same fields as a form (with `confirm`) and
+         *     redirects to `/`. Reachable while the account must change its password. Five wrong current passwords a minute
+         *     from one address answer 429.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own API keys (hosted mode)
+         * @description Newest first. A key's secret is never shown again after it is made; `prefix` tells keys apart.
+         */
+        get: operations["listApiKeys"];
+        put?: never;
+        /**
+         * Make a personal API key (hosted mode)
+         * @description The answer holds the key itself (`secret`), shown this once. The key acts with the caller's role, whatever it becomes later. Only a signed-in session makes keys: a caller using an API key gets 403 `key-cannot-make-keys`.
+         */
+        post: operations["createApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the caller's own API keys (hosted mode)
+         * @description The key stops working at once. Another account's key is `not-found`.
+         */
+        delete: operations["deleteApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every account on the server (hosted mode)
+         * @description Ordered by user name. No secrets.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Add an account with a one-time link or a temporary password (hosted mode)
+         * @description `credential: link` answers a one-time link (7 days) the admin gives the person, who sets a password with it.
+         *     `credential: password` answers a generated temporary password the person must change at the first sign-in.
+         *     Either is shown this once. The account is `active`.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an account, or reject a sign-up request (hosted mode)
+         * @description Its sessions end and its API keys are deleted. What it changed in the model stays.
+         */
+        delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an account's role, name or email, or block it (hosted mode)
+         * @description Members left out stay as they are; `email: null` clears the email. `blocked: true` blocks an account (its
+         *     sessions end and its keys stop); `blocked: false` makes a blocked account active again (a pending one is approved
+         *     with `POST /api/users/{id}/approve`). A role change applies to the account's next request. The account's open
+         *     editors get `session.changed`.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/api/users/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an account a new one-time link; also the password reset (hosted mode)
+         * @description Clears the account's password, replaces any earlier link and ends its sessions; the person sets a new password
+         *     with the link (7 days). Its API keys keep working. A pending account is approved first (409 `account-pending`).
+         */
+        post: operations["createUserLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a sign-up request with a role (hosted mode)
+         * @description The account becomes `active` with the role given and can sign in with the password it chose. Rejecting is `DELETE /api/users/{id}`.
+         */
+        post: operations["approveUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/server/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's own settings (hosted mode)
+         * @description Every account reads the same flags in `GET /api/session` (`server`).
+         */
+        get: operations["getServerSettings"];
+        /**
+         * Save the server's own settings (hosted mode)
+         * @description Every member is sent. Takes effect at once; every connection gets `session.changed`.
+         */
+        put: operations["saveServerSettings"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -93,7 +343,10 @@ export interface paths {
         };
         /** The canonical maquettiste.json with its hash */
         get: operations["getSettings"];
-        /** Save maquettiste.json (conventions, type maps, outputs, packs) */
+        /**
+         * Save maquettiste.json (conventions, type maps, outputs, packs)
+         * @description Editors save the settings (tags, locales, conventions and the rest are model content). Only an admin changes `branding`: an editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`.
+         */
         put: operations["saveSettings"];
         post?: never;
         delete?: never;
@@ -1586,7 +1839,7 @@ export interface paths {
         put?: never;
         /**
          * Apply a plan by id as a job
-         * @description The job's `applyResult.outcome` is `stale` (with `staleUnits` and `stalePaths`, nothing written) when any input or planned path changed since planning, `failed` when the plan is unknown or its stored bytes are gone, `invalid` when the plan or the model now has errors. Only `failed` (and `cancelled`) change the job's `state`; a `stale`, `invalid` or `conflicts` apply is a job in state `succeeded`, so check `applyResult.outcome`.
+         * @description The job's `applyResult.outcome` is `stale` (with `staleUnits` and `stalePaths`, nothing written) when any input or planned path changed since planning, `failed` when the plan is unknown or its stored bytes are gone, `invalid` when the plan or the model now has errors. Only `failed` (and `cancelled`) change the job's `state`; a `stale`, `invalid` or `conflicts` apply is a job in state `succeeded`, so check `applyResult.outcome`. In hosted mode, while the server setting `generationWrites` is off, nothing is queued and the answer is 409 `generation-writes-off`; plans, diffs, previews and explain still run.
          */
         post: operations["startApply"];
         delete?: never;
@@ -1664,7 +1917,7 @@ export interface paths {
          *     With `unitOverride`, `overlay` or `parameters` the unit renders with unsaved text (generation-ui.md section 5.2): the
          *     pack loads even when disabled, the sandbox limits apply and the render has a deadline of 4 x `limits.scriptTimeoutMs`,
          *     or 8000 ms when it is 0 (MQ6007 when it is hit). Unsaved text is code the server runs, so such a request needs the
-         *     maintainer role (403 below it). Nothing is written.
+         *     editor role (403 below it). Nothing is written.
          *
          *     Bounds (generation-ui.md section 5.2): only this unit is rendered, for this element, and no unit is planned. The
          *     server keeps a preview session per pack (the model validated and resolved once per model version, shared with
@@ -1700,7 +1953,7 @@ export interface paths {
          *     with a preview the user asks for. Diagnostics carry MQ6019 (the pattern cannot stay under an allowed root), MQ6020
          *     (two of the rendered elements render the same path), MQ6005 (paths that differ only by case), MQ6004 per refused
          *     path, and MQ6007 when the deadline (4 x `limits.scriptTimeoutMs`, or 8000 ms when it is 0) is hit. With
-         *     `unitOverride`, `overlay` or `parameters` it uses unsaved text, which needs the maintainer role (403 below it).
+         *     `unitOverride`, `overlay` or `parameters` it uses unsaved text, which needs the editor role (403 below it).
          *     Nothing is written.
          */
         post: operations["unitPaths"];
@@ -2550,6 +2803,26 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "session.changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Realtime event `session.changed` (group: the account's connections; (all) after a server settings change)
+         * @description Delivered over the host hub `/_host/realtime`, not as an HTTP request. Hosted mode only. Sent to an account's own connections (`PublishToUserAsync` with its user name) when an admin changes its role, display name or email, blocks or deletes it, or gives it a new one-time link, and when its password changes; sent to every connection when an admin saves the server settings. The editor reads `GET /api/session` again; a 401 there sends it to the sign-in page.
+         */
+        post: operations["realtimeSessionChanged"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "site.deployed": {
         parameters: {
             query?: never;
@@ -2588,28 +2861,197 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported";
+            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported" | "not-hosted" | "bad-credentials" | "account-pending" | "account-blocked" | "password-change-required" | "wrong-password" | "weak-password" | "passwords-differ" | "invalid-username" | "invalid-email" | "username-taken" | "invalid-link" | "sign-up-off" | "not-pending" | "last-admin" | "generation-writes-off" | "assistant-off" | "key-cannot-make-keys" | "branding-admin-only";
             traceId?: string;
         };
+        /** @description `token` in local mode; `username` and `password` in hosted mode. A missing member is a failed sign-in. */
         SignInRequest: {
-            token: string;
+            /** @description Local mode; the editor token. */
+            token?: string;
+            /** @description Hosted mode; any case. */
+            username?: string;
+            /** @description Hosted mode. */
+            password?: string;
             /** @description Form posts only; a local path to redirect to. */
             returnUrl?: string;
         };
         SessionUser: {
-            /** @description The name realtime presence and PublishToUserAsync use. */
+            /** @description The name realtime presence and PublishToUserAsync use: the account's user name in hosted mode; `local` (or `MAQUETTISTE_LOCAL_USER`) or `token` in local mode. */
             name: string;
             displayName: string;
             role: components["schemas"]["Role"];
+            /** @description The account id in hosted mode; null in local mode. */
+            id: components["schemas"]["Ulid"] | null;
+            /** @description The account's email in hosted mode, when it has one; null in local mode. */
+            email: string | null;
+            /** @description Hosted mode: the account signed in with a temporary password and reaches only `/account/password` until it changes it. Always false in local mode. */
+            mustChangePassword: boolean;
         };
-        /** @enum {string} */
-        Role: "viewer" | "editor" | "maintainer" | "admin";
+        /**
+         * @description `viewer` < `editor` < `admin`; each includes the one before (see the authentication notes in `info`).
+         * @enum {string}
+         */
+        Role: "viewer" | "editor" | "admin";
         SessionInfo: {
             user: components["schemas"]["SessionUser"];
-            /** @enum {string} */
-            via: "local" | "token" | "cookie";
+            /**
+             * @description `local` on an open editor, `token` for the editor token as a bearer, `cookie` for a session cookie, `key` for an API key (hosted mode).
+             * @enum {string}
+             */
+            via: "local" | "token" | "cookie" | "key";
             /** @enum {string} */
             mode: "local" | "hosted";
+            /** @description Hosted mode: the server settings the editor needs; null in local mode. */
+            server: components["schemas"]["ServerSettings"] | null;
+        };
+        /** @description Settings of a hosted server, kept with its accounts and never in the model. All three are read and saved together. */
+        ServerSettings: {
+            /** @description People may ask for an account at `/signup`; each request waits as a `pending` viewer until an admin approves it. Off by default. */
+            signUpRequests: boolean;
+            /** @description Viewers may use the assistant (read-only for them). On by default. */
+            assistantForViewers: boolean;
+            /** @description Generation may write files on the server (`POST /api/generate/apply`); plans, diffs, previews and explain run either way. Off by default. */
+            generationWrites: boolean;
+        };
+        /**
+         * @description `pending`: a sign-up request an admin has not approved; `blocked`: cannot sign in and its keys do not work.
+         * @enum {string}
+         */
+        UserStatus: "active" | "pending" | "blocked";
+        /**
+         * @description An account as admins see it; never a password, hash or link.
+         * @example {
+         *       "id": "01M3P4Q5R6S7T8V9W0X1Y2Z3A4",
+         *       "username": "dana",
+         *       "displayName": "Dana Reyes",
+         *       "email": "dana@example.com",
+         *       "role": "editor",
+         *       "status": "active",
+         *       "mustChangePassword": false,
+         *       "linkExpiresUtc": null,
+         *       "createdUtc": "2026-12-14T09:00:00+00:00",
+         *       "lastSignInUtc": "2026-12-14T09:05:12+00:00"
+         *     }
+         */
+        UserInfo: {
+            id: components["schemas"]["Ulid"];
+            /** @description Unique whatever the case; stored in lower case. It does not change. */
+            username: string;
+            displayName: string;
+            email: string | null;
+            role: components["schemas"]["Role"];
+            status: components["schemas"]["UserStatus"];
+            /** @description The account has a temporary password it must change at the next sign-in. */
+            mustChangePassword: boolean;
+            /**
+             * Format: date-time
+             * @description When an unused one-time link expires; null when none waits. While one waits, the account has no password.
+             */
+            linkExpiresUtc: string | null;
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            lastSignInUtc: string | null;
+        };
+        UserCreateRequest: {
+            /** @description 3 to 64 characters of `a-z 0-9 . _ -`, any case (stored in lower case). */
+            username: string;
+            displayName: string;
+            email?: string | null;
+            role: components["schemas"]["Role"];
+            /**
+             * @description `link`: a one-time link the person sets a password with; `password`: a temporary password they change at the first sign-in.
+             * @enum {string}
+             */
+            credential: "link" | "password";
+        };
+        /** @description Members left out stay as they are. */
+        UserUpdateRequest: {
+            role?: components["schemas"]["Role"];
+            displayName?: string;
+            /** @description null clears it. */
+            email?: string | null;
+            /** @description `true` blocks the account; `false` makes a blocked account active again. */
+            blocked?: boolean;
+        };
+        UserApproveRequest: {
+            role: components["schemas"]["Role"];
+        };
+        /**
+         * @description An account with what the admin gives the person, shown this once. Exactly one of `link` and `password` is set.
+         * @example {
+         *       "user": {
+         *         "id": "01M3P4Q5R6S7T8V9W0X1Y2Z3A4",
+         *         "username": "dana",
+         *         "displayName": "Dana Reyes",
+         *         "email": "dana@example.com",
+         *         "role": "editor",
+         *         "status": "active",
+         *         "mustChangePassword": false,
+         *         "linkExpiresUtc": "2026-12-21T09:00:00+00:00",
+         *         "createdUtc": "2026-12-14T09:00:00+00:00",
+         *         "lastSignInUtc": null
+         *       },
+         *       "link": "https://maquettiste.example.com/invite/3q2-7wEXAMPLEtokenvalueX9a",
+         *       "password": null
+         *     }
+         */
+        UserCredential: {
+            user: components["schemas"]["UserInfo"];
+            /**
+             * Format: uri
+             * @description The one-time link, an absolute URL on this server (`https://<host>/invite/<token>`), valid 7 days.
+             */
+            link: string | null;
+            /** @description The temporary password; the person changes it at the first sign-in. */
+            password: string | null;
+        };
+        SignUpRequest: {
+            displayName: string;
+            /** @description 3 to 64 characters of `a-z 0-9 . _ -`, any case. */
+            username: string;
+            email: string;
+            /** @description At least 12 characters. */
+            password: string;
+            /** @description Form posts; must equal `password` (else `passwords-differ`). */
+            confirm?: string;
+        };
+        InviteAcceptRequest: {
+            token: string;
+            /** @description At least 12 characters. */
+            password: string;
+            /** @description Form posts; must equal `password` (else `passwords-differ`). */
+            confirm?: string;
+        };
+        PasswordChangeRequest: {
+            current: string;
+            /** @description At least 12 characters. */
+            next: string;
+            /** @description Form posts; must equal `next` (else `passwords-differ`). */
+            confirm?: string;
+        };
+        /** @description A personal API key, without its secret. */
+        ApiKeyInfo: {
+            id: components["schemas"]["Ulid"];
+            name: string;
+            /** @description The first 8 characters of the key (`mq_` and five more), to tell keys apart. */
+            prefix: string;
+            /** Format: date-time */
+            createdUtc: string;
+            /**
+             * Format: date-time
+             * @description Updated at most once a minute.
+             */
+            lastUsedUtc: string | null;
+        };
+        ApiKeyCreateRequest: {
+            /** @description What the key is for, such as "Claude Desktop" or "CI pull". */
+            name: string;
+        };
+        ApiKeyCreated: {
+            key: components["schemas"]["ApiKeyInfo"];
+            /** @description The key itself, shown this once: `Authorization: Bearer <secret>`. */
+            secret: string;
         };
         EditorHealth: {
             /**
@@ -3521,6 +3963,8 @@ export interface components {
             id: string | null;
             /** @description The new hash when saved; the disk hash on conflict. */
             hash: components["schemas"]["Hash"] | null;
+            /** @description Added by the functions, hosted mode, on a `conflict` outcome: the display name of the account whose save through this server made the disk version, when the server knows it (kept in memory only). Left out otherwise. */
+            savedBy?: string;
             /** @description The new document when saved; the disk version on conflict. */
             current: components["schemas"]["ElementDocument"] | null;
             diagnostics: components["schemas"]["Diagnostic"][];
@@ -6948,13 +7392,13 @@ export interface components {
             unit: string;
             /** @description An element id or a resolved table key; `null` for a `model` unit. */
             elementId?: string | null;
-            /** @description The unsaved unit used instead of the saved one; its `id` must equal `unit` (else 400). Needs maintainer. */
+            /** @description The unsaved unit used instead of the saved one; its `id` must equal `unit` (else 400). Needs the editor role. */
             unitOverride?: components["schemas"]["PackUnit"] | null;
-            /** @description Pack-relative path to unsaved text of templates, partials and scripts (not `pack.json`). Needs maintainer. */
+            /** @description Pack-relative path to unsaved text of templates, partials and scripts (not `pack.json`). Needs the editor role. */
             overlay?: {
                 [key: string]: string;
             } | null;
-            /** @description Effective parameter values used instead of the defaults and project values. Needs maintainer. */
+            /** @description Effective parameter values used instead of the defaults and project values. Needs the editor role. */
             parameters?: {
                 [key: string]: unknown;
             } | null;
@@ -7204,13 +7648,13 @@ export interface components {
             elementIds?: string[] | null;
             /** @description How many elements of the scope to list in `elements` (default 200, at most 2000); listing renders nothing. */
             limit?: number | null;
-            /** @description The unsaved unit; its `id` must equal `unit`. Needs maintainer. */
+            /** @description The unsaved unit; its `id` must equal `unit`. Needs the editor role. */
             unitOverride?: components["schemas"]["PackUnit"] | null;
-            /** @description Pack-relative path to unsaved text. Needs maintainer. */
+            /** @description Pack-relative path to unsaved text. Needs the editor role. */
             overlay?: {
                 [key: string]: string;
             } | null;
-            /** @description Unsaved parameter values. Needs maintainer. */
+            /** @description Unsaved parameter values. Needs the editor role. */
             parameters?: {
                 [key: string]: unknown;
             } | null;
@@ -8146,7 +8590,10 @@ export interface components {
         };
         PresenceEntry: {
             connectionId: string;
+            /** @description The user name (`SessionUser.name`). */
             user: string;
+            /** @description The name to show (`SessionUser.displayName`); in hosted mode the account's current display name. */
+            displayName: string;
             elementId: string | null;
             workspace: string | null;
             /** Format: date-time */
@@ -8179,6 +8626,8 @@ export interface components {
             }[];
             /** @description `translations` was dropped to fit 200 KB; the editor refetches the index for its content locale. */
             translationsTruncated?: boolean;
+            /** @description Hosted mode: the display name of the signed-in account whose request made the change. Left out for disk changes and when unknown. */
+            by?: string;
         };
         /** @description `validation.completed` to every connection: a whole-model ValidationReport (cut to 200 KB; counts stay whole). The editor replaces its problems list with it, or refetches when `truncated`. */
         RealtimeValidationCompleted: components["schemas"]["ValidationReport"];
@@ -8249,6 +8698,19 @@ export interface components {
         /** @description `presence.changed` to `editors`: every live editor connection and its selection. */
         RealtimePresenceChanged: {
             editors: components["schemas"]["PresenceEntry"][];
+        };
+        /**
+         * @description `session.changed`, hosted mode: something about the caller's account or the server settings changed; read `GET /api/session` again.
+         * @example {
+         *       "reason": "role"
+         *     }
+         */
+        RealtimeSessionChanged: {
+            /**
+             * @description `role`, `profile` (display name or email), `blocked`, `deleted` or `password` (a new password or a new one-time link) for the account; `settings` for the server settings, sent to every connection.
+             * @enum {string}
+             */
+            reason: "role" | "profile" | "blocked" | "deleted" | "password" | "settings";
         };
         /**
          * @description `site.deployed`, sent by the host to every page after a deploy, rollback or functions upload went live.
@@ -14632,7 +15094,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description The caller's role is below the one the operation needs (`forbidden`). */
+        /** @description The caller's role is below the one the operation needs (`forbidden`), or, hosted mode, the account must change its password first (`password-change-required`). */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -14641,9 +15103,60 @@ export interface components {
                 /**
                  * @example {
                  *       "type": "about:blank",
-                 *       "title": "This needs the maintainer role.",
+                 *       "title": "This needs the editor role.",
                  *       "status": 403,
                  *       "code": "forbidden"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The server runs in local mode, which has no accounts (`not-hosted`). */
+        NotHosted: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "This server runs in local mode, which has no accounts.",
+                 *       "status": 404,
+                 *       "code": "not-hosted"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The change would leave the server without an active admin that has a password (`last-admin`; an admin waiting on a one-time link does not count); nothing changed. */
+        LastAdmin: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "The server needs at least one active admin.",
+                 *       "status": 409,
+                 *       "code": "last-admin"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A field is not valid: `invalid-username` (3 to 64 characters of `a-z 0-9 . _ -`), `invalid-email`, `weak-password` (fewer than 12 characters), `passwords-differ` (form posts: `confirm` is not `password`), or `bad-request` for another field. */
+        AccountInputInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "A password needs at least 12 characters.",
+                 *       "status": 422,
+                 *       "code": "weak-password"
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Problem"];
@@ -14754,7 +15267,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Too many failed sign-ins from this address (`too-many-attempts`); five per minute. */
+        /** @description Too many failed sign-ins, sign-up requests, one-time link uses or current-password checks from this address (`too-many-attempts`); five per minute. */
         TooManyRequests: {
             headers: {
                 [name: string]: unknown;
@@ -14911,23 +15424,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed in (loopback, token or cookie). */
+            /** @description Signed in (open editor, token, cookie or API key). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "user": {
-                     *         "name": "local",
-                     *         "displayName": "Local developer",
-                     *         "role": "admin"
-                     *       },
-                     *       "via": "local",
-                     *       "mode": "local"
-                     *     }
-                     */
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
@@ -14959,7 +15461,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
-            /** @description Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path). */
+            /** @description Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password. */
             303: {
                 headers: {
                     Location?: string;
@@ -14967,7 +15469,40 @@ export interface operations {
                 };
                 content?: never;
             };
-            401: components["responses"]["Unauthenticated"];
+            /** @description A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers the sign-in page again with the message. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "The user name or password is not right.",
+                     *       "status": 401,
+                     *       "code": "bad-credentials"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Hosted mode: the account waits for approval (`account-pending`) or is blocked (`account-blocked`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Your account is waiting for an administrator's approval.",
+                     *       "status": 403,
+                     *       "code": "account-pending"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -14980,7 +15515,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cookie is cleared. A loopback caller in local mode stays signed in. */
+            /** @description The cookie is cleared. On an open editor (local mode, no token) the caller stays the local developer. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -14988,6 +15523,578 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    requestAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "displayName": "Dana Reyes",
+                 *       "username": "dana",
+                 *       "email": "dana@example.com",
+                 *       "password": "correct horse battery"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SignUpRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignUpRequest"];
+            };
+        };
+        responses: {
+            /** @description The request is recorded; an admin approves it. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Local mode (`not-hosted`), or sign-up requests are off on this server (`sign-up-off`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The user name is taken (`username-taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["AccountInputInvalid"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    acceptInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteAcceptRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["InviteAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description The password is set and the cookie is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Form post; redirects to `/`. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotHosted"];
+            /** @description The link has expired, was used, or was replaced (`invalid-link`). */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "This link has expired or was already used.",
+                     *       "status": 410,
+                     *       "code": "invalid-link"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["AccountInputInvalid"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed; the cookie is issued again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Form post; redirects to `/`. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The current password is not right (`wrong-password`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "The current password is not right.",
+                     *       "status": 403,
+                     *       "code": "wrong-password"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["NotHosted"];
+            422: components["responses"]["AccountInputInvalid"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listApiKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "01M3P5B7C9D1E3F5G7H9J1K3M5",
+                     *         "name": "Claude Desktop",
+                     *         "prefix": "mq_Xb4kQ",
+                     *         "createdUtc": "2026-12-14T09:12:03+00:00",
+                     *         "lastUsedUtc": "2026-12-14T10:40:00+00:00"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["ApiKeyInfo"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Claude Desktop"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ApiKeyCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description The caller uses an API key (`key-cannot-make-keys`), or must change its password first (`password-change-required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "API keys are made from a signed-in session, not with another API key.",
+                     *       "status": 403,
+                     *       "code": "key-cannot-make-keys"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    deleteApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Local mode (`not-hosted`), or the caller has no key with that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInfo"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "username": "dana",
+                 *       "displayName": "Dana Reyes",
+                 *       "email": "dana@example.com",
+                 *       "role": "editor",
+                 *       "credential": "link"
+                 *     }
+                 */
+                "application/json": components["schemas"]["UserCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCredential"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+            /** @description The user name is taken (`username-taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["AccountInputInvalid"];
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no account has that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: components["responses"]["LastAdmin"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "role": "viewer"
+                 *     }
+                 */
+                "application/json": components["schemas"]["UserUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInfo"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no account has that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: components["responses"]["LastAdmin"];
+            422: components["responses"]["AccountInputInvalid"];
+        };
+    };
+    createUserLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new link, shown this once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCredential"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no account has that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account waits for approval (`account-pending`), or it is the last active admin with a password (`last-admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approveUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Ulid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "role": "viewer"
+                 *     }
+                 */
+                "application/json": components["schemas"]["UserApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInfo"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no account has that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account is not pending (`not-pending`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getServerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    saveServerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "signUpRequests": true,
+                 *       "assistantForViewers": true,
+                 *       "generationWrites": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServerSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
         };
     };
     getProject: {
@@ -15073,6 +16180,23 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            /** @description The caller's role is below editor (`forbidden`), or an editor's save changes `branding` (`branding-admin-only`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Only administrators change branding.",
+                     *       "status": 403,
+                     *       "code": "branding-admin-only"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The file changed on disk since it was loaded; `current` is the disk version. */
             409: {
                 headers: {
@@ -18002,6 +19126,23 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            /** @description Hosted mode: writing generated files is off on this server (`generation-writes-off`); an admin turns it on in the server settings. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Writing generated files is off on this server.",
+                     *       "status": 409,
+                     *       "code": "generation-writes-off"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             503: components["responses"]["QueueFull"];
         };
     };
@@ -19181,6 +20322,23 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            /** @description Hosted mode: the server setting `assistantForViewers` is off and the caller is a viewer (`assistant-off`). A viewer's assistant otherwise reads only (`canApply` false in `GET /api/assist/status`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "The assistant is off for viewers on this server.",
+                     *       "status": 403,
+                     *       "code": "assistant-off"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             404: components["responses"]["NotFound"];
             /** @description The conversation is already answering another message (`assist-busy`). */
             409: {
@@ -19846,6 +21004,28 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RealtimePresenceChanged"];
+            };
+        };
+        responses: {
+            /** @description Not applicable; realtime events have no response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    realtimeSessionChanged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RealtimeSessionChanged"];
             };
         };
         responses: {

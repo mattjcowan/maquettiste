@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { TranslationsSection } from "@/l10n/TranslationsSection";
 import { Loader2, Trash2 } from "lucide-react";
+import { useCanEdit } from "@/api/access";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIndex, usePack, useProject, useReferences } from "@/api/queries";
 import type { DeletePlan, DeleteResolution, ElementKind, ModelJson, ReferenceInfo, StereotypeDoc } from "@/api/types";
@@ -467,6 +468,7 @@ export function DeleteButton({ id, name, text }: { id: string; name: string; tex
   const { select } = useEditorNavigation();
   const [plans, setPlans] = useState<DeletePlans | null>(null);
   const [busy, setBusy] = useState(false);
+  const canEdit = useCanEdit();
   const run = async (resolution: DeleteResolution, plan: DeletePlan) => {
     setPlans(null);
     setBusy(true);
@@ -497,6 +499,7 @@ export function DeleteButton({ id, name, text }: { id: string; name: string; tex
       setBusy(false);
     }
   };
+  if (!canEdit) return null;
   return (
     <>
       {text ? (

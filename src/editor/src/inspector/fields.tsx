@@ -1,5 +1,6 @@
 // Property forms for the kinds the phase 2 workspaces edit. Every edit goes through the draft;
 // text fields save 600 ms after the last keystroke or on blur.
+import { useCanEdit } from "@/api/access";
 import { HeaderTextFields } from "@/l10n/HeaderTextFields";
 import { useDefinition } from "./definition";
 import { useMemo, useRef, useState } from "react";
@@ -123,6 +124,7 @@ export function ChipsEditor({
   whenNone?: string;
 }) {
   const [adding, setAdding] = useState("");
+  const canEdit = useCanEdit();
   const remaining = options.filter((o) => !values.includes(o.value));
   return (
     <Field label={label}>
@@ -135,17 +137,23 @@ export function ChipsEditor({
         {values.map((v) => (
           <span key={v} className="inline-flex h-6 items-center gap-1 rounded-control border border-default bg-app px-1.5 text-12">
             {options.find((o) => o.value === v)?.label ?? v}
-            <button
-              type="button"
-              {...iconLabel(`Remove ${options.find((o) => o.value === v)?.label ?? v} from ${label}`)}
-              onClick={() => onChange(values.filter((x) => x !== v))}
-              className="rounded-[3px] text-secondary hover:text-primary"
-            >
-              <X className="size-3" />
-            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                {...iconLabel(`Remove ${options.find((o) => o.value === v)?.label ?? v} from ${label}`)}
+                onClick={() => onChange(values.filter((x) => x !== v))}
+                className="rounded-[3px] text-secondary hover:text-primary"
+              >
+                <X className="size-3" />
+              </button>
+            ) : null}
           </span>
         ))}
-        {allowFree ? (
+        {!canEdit ? (
+          !values.length && !whenNone ? (
+            <span className="text-12 text-secondary">None</span>
+          ) : null
+        ) : allowFree ? (
           <Input
             aria-label={`Add to ${label}`}
             className="h-6 w-28 text-12"
@@ -177,7 +185,7 @@ export function ChipsEditor({
             ))}
           </Select>
         ) : null}
-        {allowFree ? (
+        {canEdit && allowFree ? (
           <datalist id={`${label}-options`}>
             {remaining.map((o) => (
               <option key={o.value} value={o.value} label={o.label} />

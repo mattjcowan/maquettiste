@@ -20,6 +20,7 @@ import { Download, LayoutGrid, Link2, Plus, Share2 } from "lucide-react";
 import { activeTab } from "@/editors/tabs";
 import { applySaveResult, elementQuery, keys, loadElement, useElement, useElements, useIndex, useValidation } from "@/api/queries";
 import { ApiProblem } from "@/api/client";
+import { canEditNow, useCanEdit } from "@/api/access";
 import * as endpoints from "@/api/endpoints";
 import type { CategoryTreeDoc, DiagramDoc, EntityDoc, ModelJson, PackageDoc, RelationDoc } from "@/api/types";
 import { useEditor } from "@/state/store";
@@ -561,7 +562,7 @@ function EntitiesCanvas() {
   }, [viewKey]);
   const createDomainDiagram = useCallback(
     async (packageId: string, positions: StoredPositions, viewport: Viewport | null, collapsed?: readonly string[]) => {
-      if (creatingDomain.current === packageId) return;
+      if (!canEditNow() || creatingDomain.current === packageId) return;
       creatingDomain.current = packageId;
       const made = createdDomain.current.get(packageId);
       if (made) {
@@ -674,7 +675,7 @@ function EntitiesCanvas() {
   }, []);
   const persistViewport = useCallback(
     (viewport: Viewport) => {
-      if (!view) return;
+      if (!view || !canEditNow()) return;
       const next = roundViewport(viewport);
       if (view.type === "package") {
         if (!domainDiagram) void createDomainDiagram(view.id, drawnPositions(), next);
@@ -978,24 +979,27 @@ function EntitiesCanvas() {
     setCentered(centerRequest.id);
   }, [centerRequest, nodes, flow, lookup, relations, programmatic]);
 
+  const canEdit = useCanEdit();
   const [newEntityOpen, setNewEntityOpen] = useState(false);
   const removable = view?.type === "diagram" && !diagramDomain;
   const diagramMenuTitle = diagramMenu?.target === "pane" ? "Diagram" : (lookup.byId.get(diagramMenu?.id ?? "")?.name ?? "");
   const diagramMenuItems = useMemo<RowMenuItem<DiagramMenuAction>[]>(() => {
     if (!diagramMenu) return [];
     if (diagramMenu.target === "pane")
-      return [
-        { id: "new-entity", label: "New entity" },
-        { id: "fit-view", label: "Fit view", separator: true },
-        { id: "auto-layout", label: "Auto-layout", disabled: layingOut },
-      ];
+      return canEdit
+        ? [
+            { id: "new-entity", label: "New entity" },
+            { id: "fit-view", label: "Fit view", separator: true },
+            { id: "auto-layout", label: "Auto-layout", disabled: layingOut },
+          ]
+        : [{ id: "fit-view", label: "Fit view" }];
     const items: RowMenuItem<DiagramMenuAction>[] = [{ id: "open", label: "Open editor" }];
     if (diagramMenu.collapsed !== null) items.push({ id: "toggle-lines", label: toggleLabel(diagramMenu.collapsed), testId: "relation-lines-menu-toggle" });
     items.push({ id: "where-used", label: USED_LABEL });
-    if (diagramMenu.target === "entity" && removable) items.push({ id: "remove", label: "Remove from diagram" });
-    items.push({ id: "delete", label: "Delete…", danger: true });
+    if (canEdit && diagramMenu.target === "entity" && removable) items.push({ id: "remove", label: "Remove from diagram" });
+    if (canEdit) items.push({ id: "delete", label: "Delete…", danger: true });
     return items;
-  }, [diagramMenu, removable, layingOut]);
+  }, [diagramMenu, removable, layingOut, canEdit]);
   const runDiagramMenu = (action: DiagramMenuAction) => {
     const target = diagramMenu;
     setDiagramMenu(null);
@@ -1037,8 +1041,8 @@ function EntitiesCanvas() {
   useEffect(() => {
     if (command?.name !== "new-entity") return;
     store.getState().requestCommand(null);
-    setNewEntityOpen(true);
-  }, [command, store]);
+    if (canEdit) setNewEntityOpen(true);
+  }, [command, store, canEdit]);
   const [connecting, setConnecting] = useState<{ source: string; target: string } | null>(null);
   const [depth, setDepth] = useState("1");
 
@@ -1175,7 +1179,14 @@ function EntitiesCanvas() {
         <label htmlFor="diagram-picker" className="sr-only">
           Diagram
         </label>
-        <Select id="diagram-picker" className="w-56" value={activeDiagram ?? ""} onChange={(e) => openDiagram(e.target.value)} data-testid="diagram-picker">
+        <Select
+          id="diagram-picker"
+          className="w-56"
+          value={activeDiagram ?? ""}
+          onChange={(e) => openDiagram(e.target.value)}
+          viewOnly
+          data-testid="diagram-picker"
+        >
           <optgroup label="Diagrams">
             {diagrams.map((d) => (
               <option key={d.id} value={d.id}>
@@ -1191,21 +1202,25 @@ function EntitiesCanvas() {
             ))}
           </optgroup>
         </Select>
-        <Button size="sm" onClick={() => setNewEntityOpen(true)} data-testid="new-entity">
-          <Plus /> New entity
-        </Button>
-        <Button
-          size="sm"
-          disabled={selectedPair === null}
-          title={
-            selectedPair ? undefined : "Select two entities (Shift+click, or Shift+Enter on a focused card), or drag from one card's right handle to another."
-          }
-          onClick={() => selectedPair && setConnecting(selectedPair)}
-          data-testid="new-relation"
-        >
-          <Link2 /> New relation
-        </Button>
-        {view.type === "diagram" && !diagramDomain ? (
+        {canEdit ? (
+          <Button size="sm" onClick={() => setNewEntityOpen(true)} data-testid="new-entity">
+            <Plus /> New entity
+          </Button>
+        ) : null}
+        {canEdit ? (
+          <Button
+            size="sm"
+            disabled={selectedPair === null}
+            title={
+              selectedPair ? undefined : "Select two entities (Shift+click, or Shift+Enter on a focused card), or drag from one card's right handle to another."
+            }
+            onClick={() => selectedPair && setConnecting(selectedPair)}
+            data-testid="new-relation"
+          >
+            <Link2 /> New relation
+          </Button>
+        ) : null}
+        {canEdit && view.type === "diagram" && !diagramDomain ? (
           <div className="flex items-center gap-1">
             <Button size="sm" onClick={() => void addRelated()} data-testid="add-related">
               <Share2 /> Add related
@@ -1222,9 +1237,11 @@ function EntitiesCanvas() {
             </Select>
           </div>
         ) : null}
-        <Button size="sm" onClick={() => void autoLayout(true)} disabled={layingOut} data-testid="auto-layout">
-          <LayoutGrid /> {layingOut ? "Laying out…" : "Auto-layout"}
-        </Button>
+        {canEdit ? (
+          <Button size="sm" onClick={() => void autoLayout(true)} disabled={layingOut} data-testid="auto-layout">
+            <LayoutGrid /> {layingOut ? "Laying out…" : "Auto-layout"}
+          </Button>
+        ) : null}
         <div className="ml-auto flex items-center gap-1">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1308,6 +1325,8 @@ function EntitiesCanvas() {
           onConnect={(c: Connection) => c.source && c.target && setConnecting({ source: c.source, target: c.target })}
           onMoveEnd={onMoveEnd}
           minZoom={0.1}
+          nodesDraggable={canEdit}
+          nodesConnectable={canEdit}
           onlyRenderVisibleElements={nodes.length > 100}
           proOptions={{ hideAttribution: false }}
           deleteKeyCode={null}

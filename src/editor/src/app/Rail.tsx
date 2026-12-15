@@ -2,12 +2,14 @@
 // Diagrams and Generate at the top; Settings and the account menu at the bottom. An explorer icon shows that one
 // explorer in the sidebar and brings its home screen to the centre (the diagram canvas, or the Database screen);
 // the selection outlives the switch. Generate shows its packs in the sidebar and its screen in the centre.
-import { Boxes, CircleUserRound, Database, LogOut, Network, Route, Settings, Wand2, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, CircleUserRound, Database, KeyRound, LockKeyhole, LogOut, Network, Route, Settings, Wand2, Workflow, type LucideIcon } from "lucide-react";
 import * as queries from "@/api/queries";
 import * as endpoints from "@/api/endpoints";
 import { useEditor, type SidebarView, type Workspace } from "@/state/store";
 import { Tooltip } from "@/components/ui/tooltip";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
+import { useState } from "react";
+import { ApiKeysDialog, ChangePasswordDialog } from "./AccountDialogs";
 import { cn } from "@/lib/cn";
 import { useServices } from "./context";
 import { useEditorNavigation } from "./navigation";
@@ -36,6 +38,8 @@ export function Rail() {
   const sidebar = useEditor(store, (s) => s.explorer.active);
   const explorerCollapsed = useEditor(store, (s) => s.explorerCollapsed);
   const session = queries.useSession();
+  const hosted = session.data?.mode === "hosted";
+  const [dialog, setDialog] = useState<"password" | "keys" | null>(null);
   const { openWorkspace } = useEditorNavigation();
   const show = (view: SidebarView, home: Workspace) => {
     const s = store.getState();
@@ -110,7 +114,27 @@ export function Rail() {
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent side="right" align="end">
-          <DropdownMenuLabel>{session.data?.user.displayName ?? "Signed in"}</DropdownMenuLabel>
+          <DropdownMenuLabel>
+            {session.data?.user.displayName ?? "Signed in"}
+            {hosted && session.data ? (
+              <span className="block text-11 font-normal capitalize text-secondary" data-testid="account-role">
+                {session.data.user.role}
+              </span>
+            ) : null}
+          </DropdownMenuLabel>
+          {hosted ? (
+            <>
+              <DropdownMenuItem onSelect={() => setDialog("password")} data-testid="account-password">
+                <LockKeyhole aria-hidden />
+                Change password…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog("keys")} data-testid="account-keys">
+                <KeyRound aria-hidden />
+                API keys…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem
             onSelect={() => {
               void endpoints.signOut().finally(() => window.location.reload());
@@ -121,6 +145,8 @@ export function Rail() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {dialog === "password" ? <ChangePasswordDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "keys" ? <ApiKeysDialog onClose={() => setDialog(null)} /> : null}
     </nav>
   );
 }

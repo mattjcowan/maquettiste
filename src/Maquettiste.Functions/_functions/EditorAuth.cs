@@ -12,18 +12,56 @@ namespace Maquettiste.Functions;
 /// <summary>A signed-in caller.</summary>
 /// <param name="Name">The user name (realtime presence and <c>PublishToUserAsync</c> use it).</param>
 /// <param name="DisplayName">The name shown in the editor.</param>
-/// <param name="Role"><c>viewer</c>, <c>editor</c>, <c>maintainer</c> or <c>admin</c>; phase 2 callers are all <c>admin</c>.</param>
-/// <param name="Via">How the caller signed in: <c>local</c>, <c>token</c> or <c>cookie</c>.</param>
+/// <param name="Role"><c>viewer</c>, <c>editor</c> or <c>admin</c>; local-mode callers are all <c>admin</c>.</param>
+/// <param name="Via">How the caller signed in: <c>local</c>, <c>token</c>, <c>cookie</c> or <c>key</c> (an API key, hosted mode).</param>
 public sealed record EditorUser(string Name, string DisplayName, string Role, string Via)
 {
     /// <summary>The claim type holding <see cref="Via"/>.</summary>
     public const string ViaClaim = "mq:via";
 
+    /// <summary>The claim type holding <see cref="Id"/>.</summary>
+    public const string IdClaim = "mq:id";
+
+    /// <summary>The claim type holding <see cref="MustChangePassword"/>.</summary>
+    public const string MustChangeClaim = "mq:must-change-password";
+
+    /// <summary>The account id in hosted mode; <see langword="null"/> in local mode.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The account's email in hosted mode, when it has one.</summary>
+    public string? Email { get; init; }
+
+    /// <summary>Hosted mode: the account signed in with a temporary password and must change it before anything else.</summary>
+    public bool MustChangePassword { get; init; }
+
     /// <summary>The principal the sign-in gate puts on the request.</summary>
     /// <returns>The principal.</returns>
-    public ClaimsPrincipal ToPrincipal() => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.Name, Name), new Claim(ClaimTypes.GivenName, DisplayName), new Claim(ClaimTypes.Role, Role), new Claim(ViaClaim, Via)],
-        "maquettiste", ClaimTypes.Name, ClaimTypes.Role));
+    public ClaimsPrincipal ToPrincipal()
+    {
+        List<Claim> claims = [new(ClaimTypes.Name, Name), new(ClaimTypes.GivenName, DisplayName), new(ClaimTypes.Role, Role), new(ViaClaim, Via)];
+        if (Id is not null)
+            claims.Add(new Claim(IdClaim, Id));
+        if (Email is not null)
+            claims.Add(new Claim(ClaimTypes.Email, Email));
+        if (MustChangePassword)
+            claims.Add(new Claim(MustChangeClaim, "true"));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, "maquettiste", ClaimTypes.Name, ClaimTypes.Role));
+    }
+
+    /// <summary>The user of a hosted account.</summary>
+    /// <param name="account">The account.</param>
+    /// <param name="via"><c>cookie</c> or <c>key</c>.</param>
+    /// <returns>The user.</returns>
+    public static EditorUser Of(AccountRecord account, string via)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return new EditorUser(account.Username, account.DisplayName, account.Role, via)
+        {
+            Id = account.Id,
+            Email = account.Email,
+            MustChangePassword = account.MustChangePassword,
+        };
+    }
 
     /// <summary>Reads the user the sign-in gate put on the request.</summary>
     /// <param name="principal">The request's principal.</param>
@@ -33,15 +71,22 @@ public sealed record EditorUser(string Name, string DisplayName, string Role, st
         if (principal.Identity is not { IsAuthenticated: true } || principal.FindFirst(ClaimTypes.Name)?.Value is not { } name)
             return null;
         return new EditorUser(name, principal.FindFirst(ClaimTypes.GivenName)?.Value ?? name, principal.FindFirst(ClaimTypes.Role)?.Value ?? "viewer",
-            principal.FindFirst(ViaClaim)?.Value ?? "token");
+            principal.FindFirst(ViaClaim)?.Value ?? "token")
+        {
+            Id = principal.FindFirst(IdClaim)?.Value,
+            Email = principal.FindFirst(ClaimTypes.Email)?.Value,
+            MustChangePassword = principal.FindFirst(MustChangeClaim) is not null,
+        };
     }
 }
 
 /// <summary>
 /// Who a request is (phase2-design.md section 3.3, PD9, PD11). In local mode without an editor token the editor is open: every request is
 /// the local developer and nobody signs in. Once a token is set, a caller is a bearer of the token or the holder of a session cookie
-/// issued for it; plus the failed sign-in throttle. Variables are read at call time, so setting, rotating or clearing the token takes
-/// effect at once, and rotating it ends every cookie session.
+/// issued for it. Variables are read at call time, so setting, rotating or clearing the token takes effect at once, and rotating it ends
+/// every cookie session. In hosted mode the token is ignored: a caller holds a session cookie for an account (its id, security stamp and
+/// issue time) or presents one of its API keys; the account is read from <see cref="AccountStore"/> on every request, so its role and
+/// name apply at once, and a changed stamp or a blocked, pending or deleted account ends the session. Plus the failed sign-in throttle.
 /// </summary>
 public sealed class EditorAuth
 {
@@ -69,6 +114,8 @@ public sealed class EditorAuth
 
     private readonly ISiteVariables _variables;
     private readonly IDataProtector _protector;
+    private readonly IDataProtector _hostedProtector;
+    private readonly AccountStore _accounts;
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Queue<DateTimeOffset>> _failures = new(StringComparer.Ordinal);
@@ -77,18 +124,48 @@ public sealed class EditorAuth
     /// <param name="variables">The site's variables, used outside a request (a request reads its own).</param>
     /// <param name="protection">The host's data protection, for the session cookie.</param>
     /// <param name="time">The clock.</param>
-    public EditorAuth(ISiteVariables variables, IDataProtectionProvider protection, TimeProvider time)
+    /// <param name="accounts">The accounts (hosted mode).</param>
+    public EditorAuth(ISiteVariables variables, IDataProtectionProvider protection, TimeProvider time, AccountStore accounts)
     {
         ArgumentNullException.ThrowIfNull(protection);
         _variables = variables ?? throw new ArgumentNullException(nameof(variables));
+        _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _protector = protection.CreateProtector("Maquettiste.Session.v1");
+        _hostedProtector = protection.CreateProtector("Maquettiste.Session.Hosted.v1");
         _time = time ?? throw new ArgumentNullException(nameof(time));
     }
 
+    /// <summary>The accounts.</summary>
+    public AccountStore Accounts => _accounts;
+
+    /// <summary>The request item the sign-in gate puts this service in (<see cref="Of"/>).</summary>
+    public const string ItemKey = "mq:auth";
+
+    /// <summary>
+    /// The sign-in state for a request: the one the sign-in gate put in the request's items, else the request's services. On the host a
+    /// middleware's <c>RequestServices</c> is not the site's container, so the pages the gate writes must take the first.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <returns>The sign-in state, or <see langword="null"/>.</returns>
+    public static EditorAuth? Of(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Items.TryGetValue(ItemKey, out var item) && item is EditorAuth auth ? auth : Api.Service<EditorAuth>(context);
+    }
+
+    /// <summary>
+    /// Whether the request is in hosted mode: the functions loaded in hosted mode (the accounts are in use), whatever the variables say
+    /// now, so a mode changed to local after the start never opens a hosted server; or the variables name hosted mode (a server started
+    /// in local mode then answers 503 until it restarts).
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <returns><see langword="true"/> in hosted mode.</returns>
+    public bool IsHosted(HttpContext context) => _accounts.Available || EditorSettings.ModeOf(VariablesFor(context)) == "hosted";
+
     /// <summary>
     /// Who the caller is. An open editor (<see cref="IsOpen"/>) answers the local developer for every request, whatever its address, host
-    /// name or headers. Otherwise: a bearer of the token, or a valid session cookie; a wrong bearer token identifies nobody
-    /// (<see cref="HasWrongBearer"/> says so).
+    /// name or headers. Otherwise, local mode: a bearer of the token, or a valid session cookie; hosted mode: a bearer of an API key, or a
+    /// valid session cookie of an active account. A wrong bearer identifies nobody (<see cref="HasWrongBearer"/> says so).
     /// </summary>
     /// <param name="context">The request.</param>
     /// <returns>The user, or <see langword="null"/>.</returns>
@@ -96,6 +173,15 @@ public sealed class EditorAuth
     {
         ArgumentNullException.ThrowIfNull(context);
         var variables = VariablesFor(context);
+        if (IsHosted(context))
+        {
+            if (!_accounts.Available)
+                return null;
+            if (Bearer(context) is { } key)
+                return _accounts.FindByKey(key) is { } owner ? EditorUser.Of(owner, "key") : null;
+            return FromHostedCookie(context);
+        }
+
         if (IsOpen(variables))
             return new EditorUser(LocalUserName(variables), "Local developer", "admin", "local");
         if (Bearer(context) is { } bearer)
@@ -121,7 +207,11 @@ public sealed class EditorAuth
     public bool HasWrongBearer(HttpContext context)
     {
         var variables = VariablesFor(context);
-        return Bearer(context) is { } bearer && !IsOpen(variables) && !TokenMatches(variables, bearer);
+        if (Bearer(context) is not { } bearer)
+            return false;
+        if (IsHosted(context))
+            return !_accounts.Available || _accounts.FindByKey(bearer) is null;
+        return !IsOpen(variables) && !TokenMatches(variables, bearer);
     }
 
     /// <summary>Whether a presented token is the editor token (compared in fixed time; never when no token is set).</summary>
@@ -138,6 +228,17 @@ public sealed class EditorAuth
         var payload = new CookiePayload(user.Name, user.DisplayName, user.Role, _time.GetUtcNow().ToUnixTimeSeconds(),
             Fingerprint(VariablesFor(context).Get(EditorSettings.TokenVariable)));
         var value = _protector.Protect(JsonSerializer.Serialize(payload, Api.JsonOptions));
+        context.Response.Cookies.Append(CookieNameFor(context), value, CookieOptions(context));
+    }
+
+    /// <summary>Sets the hosted session cookie for an account: its id, its security stamp and the issue time.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="account">The account.</param>
+    public void IssueCookie(HttpContext context, AccountRecord account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var payload = new HostedCookiePayload(account.Id, account.SecurityStamp, _time.GetUtcNow().ToUnixTimeSeconds());
+        var value = _hostedProtector.Protect(JsonSerializer.Serialize(payload, Api.JsonOptions));
         context.Response.Cookies.Append(CookieNameFor(context), value, CookieOptions(context));
     }
 
@@ -226,6 +327,30 @@ public sealed class EditorAuth
         return new EditorUser(payload.Name, payload.DisplayName, payload.Role, "cookie");
     }
 
+    private EditorUser? FromHostedCookie(HttpContext context)
+    {
+        if (!context.Request.Cookies.TryGetValue(CookieNameFor(context), out var value) || string.IsNullOrEmpty(value))
+            return null;
+        HostedCookiePayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<HostedCookiePayload>(_hostedProtector.Unprotect(value), Api.JsonOptions);
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
+        {
+            return null;
+        }
+
+        if (payload is null)
+            return null;
+        var age = _time.GetUtcNow() - DateTimeOffset.FromUnixTimeSeconds(payload.IssuedUnix);
+        if (age >= SessionLifetime || age < TimeSpan.FromMinutes(-5))
+            return null;
+        if (_accounts.Find(payload.Id) is not { Status: "active" } account || !string.Equals(account.SecurityStamp, payload.Stamp, StringComparison.Ordinal))
+            return null;
+        return EditorUser.Of(account, "cookie");
+    }
+
     private int Recent(string address)
     {
         if (!_failures.TryGetValue(address, out var queue))
@@ -246,6 +371,8 @@ public sealed class EditorAuth
         Secure = context.Request.IsHttps,
         IsEssential = true,
     };
+
+    private sealed record HostedCookiePayload(string Id, string Stamp, long IssuedUnix);
 
     private sealed record CookiePayload(string Name, string DisplayName, string Role, long IssuedUnix, string Fingerprint);
 }

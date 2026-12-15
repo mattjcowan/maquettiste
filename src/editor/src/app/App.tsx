@@ -38,8 +38,9 @@ import { useGlobalShortcuts } from "./shortcuts";
 import { BrandingSync } from "./branding";
 import { TopBar } from "./TopBar";
 import { SCREEN_LABELS } from "@/model/labels";
-import { ReadOnlyProvider } from "@/components/ui/readOnly";
+import { ReadOnlyPane, ReadOnlyProvider } from "@/components/ui/readOnly";
 import { useSnapshotScope, useSnapshotUrlSync } from "@/snapshots/state";
+import { useCanEdit, useSessionRoleSync } from "@/api/access";
 import { SnapshotDialogs } from "@/snapshots/SnapshotDialogs";
 import { CompareView } from "@/snapshots/CompareView";
 import { NotForSnapshot } from "@/snapshots/NotForSnapshot";
@@ -160,10 +161,12 @@ function PageStateGate({ children }: { children: ReactNode }) {
 function ScopedShell() {
   useSnapshotUrlSync();
   const scope = useSnapshotScope();
+  useSessionRoleSync();
+  const canEdit = useCanEdit();
   return (
     <>
-      {/* As of a snapshot the shell's fields are read-only (components/ui/readOnly.tsx; search fields stay usable). */}
-      <ReadOnlyProvider value={!!scope}>
+      {/* As of a snapshot, and for a viewer, the shell's fields are read-only (components/ui/readOnly.tsx; search fields stay usable). */}
+      <ReadOnlyProvider value={!canEdit}>
         <Shell key={scope ?? "working"} asOf={scope} />
       </ReadOnlyProvider>
       <SnapshotDialogs />
@@ -174,6 +177,7 @@ function ScopedShell() {
 
 function Shell({ asOf }: { asOf: string | null }) {
   const { store } = useServices();
+  const canEdit = useCanEdit();
   useLocationSync();
   useThemeSync();
   useLayoutPersistence();
@@ -265,12 +269,15 @@ function Shell({ asOf }: { asOf: string | null }) {
                 </div>
               }
             >
-              <RegionBoundary name={workspace}>
-                {asOf && SNAPSHOT_UNAVAILABLE.has(workspace) ? <NotForSnapshot what={SCREEN_LABELS[workspace]} /> : <View />}
-              </RegionBoundary>
-              <RegionBoundary name="editor">
-                <EditorArea />
-              </RegionBoundary>
+              {/* For a viewer, and as of a snapshot, the editing controls of the screens and editors are locked (components/ui/readOnly.tsx). */}
+              <ReadOnlyPane readOnly={!canEdit && workspace !== "generate" && workspace !== "settings"} className="contents">
+                <RegionBoundary name={workspace}>
+                  {asOf && SNAPSHOT_UNAVAILABLE.has(workspace) ? <NotForSnapshot what={SCREEN_LABELS[workspace]} /> : <View />}
+                </RegionBoundary>
+                <RegionBoundary name="editor">
+                  <EditorArea />
+                </RegionBoundary>
+              </ReadOnlyPane>
             </Suspense>
           </main>
           {!bottomCollapsed && (
@@ -316,7 +323,10 @@ function Shell({ asOf }: { asOf: string | null }) {
         {inspectorHidden && inspectorContext.mode !== "none" ? <EdgeToggle panel="inspector" side="right" /> : null}
         {asOf ? null : (
           <RegionBoundary name="assistant">
-            <AssistantDrawer />
+            {/* The assistant's own fields stay usable for a viewer. */}
+            <ReadOnlyProvider value={false}>
+              <AssistantDrawer />
+            </ReadOnlyProvider>
           </RegionBoundary>
         )}
       </div>

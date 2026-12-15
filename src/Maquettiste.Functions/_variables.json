@@ -1,15 +1,20 @@
 {
   "MAQUETTISTE_MODE": {
     "default": "${env:MAQUETTISTE_MODE}",
-    "description": "local (also when empty) or hosted; phase 2 answers 503 model-unavailable in hosted mode."
+    "description": "local (also when empty) or hosted: named accounts with viewer, editor and admin roles, the model in <data>/model, the server's accounts in <data>/server. Read when the functions load."
   },
   "MAQUETTISTE_REPO_ROOT": {
     "default": "${env:MAQUETTISTE_REPO_ROOT}",
-    "description": "The repository root the model and the outputs belong to (EngineOptions.RepoRoot); /repo in the image."
+    "description": "The repository root the model and the outputs belong to (EngineOptions.RepoRoot); /repo in the image. Hosted mode: <data>/output when empty."
   },
   "MAQUETTISTE_EDITOR_TOKEN": {
     "default": "${env:MAQUETTISTE_EDITOR_TOKEN}",
-    "description": "When set, every caller signs in with it (bearer token or the sign-in page's cookie); empty in local mode means nobody signs in.",
+    "description": "Local mode: when set, every caller signs in with it (bearer token or the sign-in page's cookie); empty means nobody signs in. Ignored in hosted mode.",
+    "secret": true
+  },
+  "MAQUETTISTE_ADMIN_PASSWORD": {
+    "default": "${env:MAQUETTISTE_ADMIN_PASSWORD}",
+    "description": "Hosted mode: the password of the first account, admin, made when the server has no accounts. Empty means a generated one, logged once and written to <data>/server/bootstrap-password.txt, that must be changed at the first sign-in.",
     "secret": true
   },
   "MAQUETTISTE_CACHE_DIR": {

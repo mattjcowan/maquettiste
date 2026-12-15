@@ -10,6 +10,7 @@
 import createClient, { type Client, type Middleware } from "openapi-fetch";
 import type { paths, Problem, ProblemCode } from "./types";
 import { scopedUrl, snapshotScope } from "./snapshotScope";
+import { viewerRefused } from "./viewerGuard";
 
 export class ApiProblem extends Error {
   readonly status: number;
@@ -64,12 +65,25 @@ export function snapshotRefusal(kind: "unsupported" | "read-only" | string, id: 
   return new ApiProblem(problem.status, problem);
 }
 
+/** The refusal a viewer's write meets before it leaves the page. */
+function viewerRefusal(): ApiProblem {
+  const problem: Problem = {
+    type: "about:blank",
+    status: 403,
+    code: "forbidden",
+    title: "You have viewing rights only; an administrator can give you editing rights.",
+  };
+  return new ApiProblem(403, problem);
+}
+
 const contract: Middleware = {
   async onRequest({ request }) {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
       request.headers.set("Content-Type", "application/json");
     }
     request.headers.set("Accept", "application/json, application/problem+json, text/x-diff, text/csv");
+    // A viewer's writes are refused here too; the server says the same (403).
+    if (viewerRefused(request.method, new URL(request.url, "http://x").pathname)) throw viewerRefusal();
     // As of a snapshot: its reads carry ?snapshot=, the rest is refused here (snapshotScope.ts).
     const id = snapshotScope();
     if (!id) return request;

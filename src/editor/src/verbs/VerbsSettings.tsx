@@ -179,6 +179,7 @@ function ElementLinks({ elements, onOpen }: { elements: readonly ElementSummary[
           {i ? ", " : ""}
           <button
             type="button"
+            data-view
             className="text-accent underline focus-visible:outline-2 focus-visible:outline-accent"
             title={`Open ${KIND_LABELS[e.kind].toLowerCase()} ${displayName(e)}`}
             data-testid="verb-user-link"
@@ -327,6 +328,7 @@ export function VerbsSettings() {
     return isUsed(used) ? (
       <button
         type="button"
+        data-view
         className="text-accent underline focus-visible:outline-2 focus-visible:outline-accent"
         title={`Show what uses ${key}`}
         data-testid={`verb-used-by-${key}`}

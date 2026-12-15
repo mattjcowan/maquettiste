@@ -16,6 +16,7 @@ import { useServices } from "@/app/context";
 import { useEditor } from "@/state/store";
 import { teamScopes } from "@/explorer/FilterBar";
 import { useEditorNavigation, parseLocation } from "@/app/navigation";
+import { ReadOnlyPane } from "@/components/ui/readOnly";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -35,6 +36,8 @@ import { GeneralSettings } from "./GeneralSettings";
 import { StrategiesHint } from "./StrategiesHint";
 import { ValidationSettings } from "./ValidationSettings";
 import { AssistantSettings } from "./AssistantSettings";
+import { UsersSettings } from "./UsersSettings";
+import { useCanEdit, useIsAdmin } from "@/api/access";
 import { CommentsConvention } from "./CommentsConvention";
 import { onListArrowKeys } from "@/lib/listKeys";
 import { STEREOTYPE_KIND_GROUPS, STEREOTYPE_KINDS } from "./stereotypeKinds";
@@ -47,13 +50,28 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
 
-const TABS = ["general", "tags", "categories", "stereotypes", "verbs", "conventions", "locales", "validation", "project", "explorer", "assistant"] as const;
+const TABS = [
+  "general",
+  "tags",
+  "categories",
+  "stereotypes",
+  "verbs",
+  "conventions",
+  "locales",
+  "validation",
+  "project",
+  "explorer",
+  "assistant",
+  "users",
+] as const;
 
 import { VerbsSettings } from "@/verbs/VerbsSettings";
 
 export function SettingsWorkspace() {
   const location = useLocation();
   const { openSettings } = useEditorNavigation();
+  const admin = useIsAdmin();
+  const canEdit = useCanEdit();
   const tab = parseLocation(location.pathname, location.search).settingsTab ?? "general";
   return (
     <Tabs value={tab} onValueChange={(v) => openSettings(v)} className="flex h-full min-h-0 flex-col bg-app" data-testid="settings-workspace">
@@ -69,39 +87,44 @@ export function SettingsWorkspace() {
         <TabsTrigger value="project">Type maps, outputs, formatters</TabsTrigger>
         <TabsTrigger value="explorer">Explorer</TabsTrigger>
         <TabsTrigger value="assistant">Assistant</TabsTrigger>
+        {admin ? <TabsTrigger value="users">Users</TabsTrigger> : null}
       </TabsList>
-      {TABS.map((t) => (
+      {TABS.filter((t) => t !== "users" || admin).map((t) => (
         <TabsContent
           key={t}
           value={t}
           className={t === "stereotypes" ? "overflow-hidden p-2" : t === "verbs" ? "overflow-auto p-2 [scrollbar-gutter:stable]" : "overflow-auto p-2"}
         >
-          {t === "general" ? (
-            <GeneralSettings />
-          ) : t === "tags" ? (
-            <TagVocabularyEditor scope={null} />
-          ) : t === "categories" ? (
-            <CategoryTreeEditor scope={null} />
-          ) : t === "stereotypes" ? (
-            <StereotypesSettings />
-          ) : t === "verbs" ? (
-            <VerbsSettings />
-          ) : t === "conventions" ? (
-            <>
-              <StrategiesHint />
-              <ConventionsSettings />
-            </>
-          ) : t === "locales" ? (
-            <LocalesSettings />
-          ) : t === "validation" ? (
-            <ValidationSettings />
-          ) : t === "explorer" ? (
-            <ExplorerPreferences />
-          ) : t === "assistant" ? (
-            <AssistantSettings />
-          ) : (
-            <ReadOnlySettings />
-          )}
+          <ReadOnlyPane readOnly={!canEdit && t !== "explorer"} className={t === "stereotypes" ? "h-full" : undefined}>
+            {t === "general" ? (
+              <GeneralSettings />
+            ) : t === "tags" ? (
+              <TagVocabularyEditor scope={null} />
+            ) : t === "categories" ? (
+              <CategoryTreeEditor scope={null} />
+            ) : t === "stereotypes" ? (
+              <StereotypesSettings />
+            ) : t === "verbs" ? (
+              <VerbsSettings />
+            ) : t === "conventions" ? (
+              <>
+                <StrategiesHint />
+                <ConventionsSettings />
+              </>
+            ) : t === "locales" ? (
+              <LocalesSettings />
+            ) : t === "validation" ? (
+              <ValidationSettings />
+            ) : t === "explorer" ? (
+              <ExplorerPreferences />
+            ) : t === "assistant" ? (
+              <AssistantSettings />
+            ) : t === "users" ? (
+              <UsersSettings />
+            ) : (
+              <ReadOnlySettings />
+            )}
+          </ReadOnlyPane>
         </TabsContent>
       ))}
     </Tabs>
@@ -122,7 +145,7 @@ function StereotypeStorage({ stereotype, onEdit }: { stereotype: Record<string, 
         stereotype an earlier one.
       </p>
       <Field label="Dialect" htmlFor="st-storage-dialect">
-        <Select id="st-storage-dialect" className="max-w-xs" value={dialect} onChange={(e) => setDialect(e.target.value)}>
+        <Select id="st-storage-dialect" viewOnly className="max-w-xs" value={dialect} onChange={(e) => setDialect(e.target.value)}>
           {STORAGE_DIALECTS.map((d) => (
             <option key={d} value={d}>
               {d}
@@ -246,6 +269,7 @@ function StereotypesSettings() {
               <li key={id}>
                 <button
                   type="button"
+                  data-view
                   className={`w-full rounded-control px-2 py-1 text-left text-13 ${id === current ? "bg-accent-subtle" : "hover:bg-surface"}`}
                   onClick={() => setSelected(id)}
                   aria-current={id === current || undefined}

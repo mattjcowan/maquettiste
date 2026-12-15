@@ -1,0 +1,31 @@
+# Hosted mode: one Maquettiste server for a whole team, with named accounts (viewer, editor, admin). Everything lives on one named
+# volume: the host's own state, and the site's data folder with the model (model/), the accounts (server/) and the outputs (output/).
+#
+#   MAQUETTISTE_ADMIN_PASSWORD='<a long password>' docker compose -f docker/compose.hosted.yaml up -d
+#
+# then sign in at http://localhost:8080 as admin. Without MAQUETTISTE_ADMIN_PASSWORD the first start generates a password, logs it
+# once (docker compose logs maquettiste) and asks for a new one at the first sign-in. Admins add people in Settings > Users.
+#
+# Behind a reverse proxy that terminates TLS: set MAQUETTISTE_EDITOR_HOST to the public name and MAQUETTISTE_TRUST_PROXY=true, and let
+# the proxy be the only way in. Back up the volume; never delete or rename the site maquettiste.localhost in the host's admin app.
+services:
+  maquettiste:
+    image: ${MAQUETTISTE_IMAGE:-mattjcowan/maquettiste:latest}
+    ports: ["127.0.0.1:${MAQUETTISTE_PORT:-8080}:8080"]               # publish on 0.0.0.0 or behind the proxy as you need
+    volumes:
+      - maquettiste-data:/data                                       # host state, model, accounts, outputs
+    environment:
+      MAQUETTISTE_MODE: hosted
+      MAQUETTISTE_REPO_ROOT: ""                                      # empty: generated files go to the data folder's output/
+      MAQUETTISTE_ADMIN_PASSWORD: ${MAQUETTISTE_ADMIN_PASSWORD:-}    # the first admin's password; empty = generated and logged once
+      MAQUETTISTE_EDITOR_HOST: ${MAQUETTISTE_EDITOR_HOST:-localhost,127.0.0.1}   # the names people use, comma-separated
+      MAQUETTISTE_TRUST_PROXY: ${MAQUETTISTE_TRUST_PROXY:-false}     # true only when a reverse proxy is the only way in
+      MAQUETTISTE_ADMIN_HOST: ${MAQUETTISTE_ADMIN_HOST:-maquettiste-admin.localhost}   # the host's admin app (AI providers)
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+volumes:
+  maquettiste-data:

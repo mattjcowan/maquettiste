@@ -10,6 +10,10 @@ import type { SettingsJson } from "@/api/types";
 import { useServices } from "@/app/context";
 import { projectIconUrl } from "@/app/branding";
 import { Plus, X } from "lucide-react";
+import { useIsAdmin, useIsHosted } from "@/api/access";
+import { accountMessage } from "@/api/accounts";
+import { CheckboxField } from "@/components/ui/checkbox";
+import { useServerSettings } from "./UsersSettings";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { SectionTitle, Spinner } from "@/components/ui/misc";
@@ -24,6 +28,9 @@ import {
   type ThemeName,
 } from "@/design/branding";
 import { colorProblem, fileToBase64, generalOf, iconContentType, propertyProblems, sameGeneral, withGeneral, type GeneralDraft } from "./general";
+
+/** Hosted mode: an editor saves the settings, but only an administrator changes branding (the server refuses it too). */
+const BRANDING_ADMIN_ONLY = "Only administrators change branding";
 
 const THEMES: { theme: ThemeName; label: string }[] = [
   { theme: "light", label: "Light theme" },
@@ -42,6 +49,8 @@ export function GeneralSettings() {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const admin = useIsAdmin();
+  const brandingLocked = useIsHosted() && !admin;
   const value = draft ?? base;
   const dirty = !!draft && !!base && !sameGeneral(draft, base);
 
@@ -228,95 +237,131 @@ export function GeneralSettings() {
         )}
       </div>
 
-      <div>
-        <SectionTitle>Icon</SectionTitle>
-        <div className="flex items-center gap-2">
-          {iconPreview ? (
-            <img src={iconPreview} alt="Project icon" className="size-6 rounded-control object-contain" data-testid="general-icon-preview" />
-          ) : (
-            <span aria-label="Default mark" className="grid size-6 place-items-center rounded-control bg-accent text-12 font-semibold text-accent-foreground">
-              M
-            </span>
-          )}
-          <input
-            ref={fileInput}
-            id="general-icon"
-            type="file"
-            accept=".svg,.png,image/svg+xml,image/png"
-            className="sr-only"
-            aria-label="Upload an icon"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
-            }}
-          />
-          <Button onClick={() => fileInput.current?.click()} disabled={busy}>
-            {value.icon ? "Change icon" : "Upload icon"}
-          </Button>
-          {value.icon ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                edit({ icon: null });
-                setLocalIcon(null);
+      <fieldset
+        className="flex min-w-0 flex-col gap-2"
+        disabled={brandingLocked}
+        title={brandingLocked ? BRANDING_ADMIN_ONLY : undefined}
+        data-testid="general-branding"
+      >
+        <div>
+          <SectionTitle>Icon</SectionTitle>
+          <div className="flex items-center gap-2">
+            {iconPreview ? (
+              <img src={iconPreview} alt="Project icon" className="size-6 rounded-control object-contain" data-testid="general-icon-preview" />
+            ) : (
+              <span aria-label="Default mark" className="grid size-6 place-items-center rounded-control bg-accent text-12 font-semibold text-accent-foreground">
+                M
+              </span>
+            )}
+            <input
+              ref={fileInput}
+              id="general-icon"
+              type="file"
+              accept=".svg,.png,image/svg+xml,image/png"
+              className="sr-only"
+              aria-label="Upload an icon"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void upload(file);
               }}
-              disabled={busy}
-            >
-              Use the default mark
+            />
+            <Button onClick={() => fileInput.current?.click()} disabled={busy}>
+              {value.icon ? "Change icon" : "Upload icon"}
             </Button>
-          ) : null}
-          <span className="text-12 text-secondary">{value.icon ?? "SVG or PNG, at most 512 KB; stored under .maquettiste/branding/."}</span>
+            {value.icon ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  edit({ icon: null });
+                  setLocalIcon(null);
+                }}
+                disabled={busy}
+              >
+                Use the default mark
+              </Button>
+            ) : null}
+            <span className="text-12 text-secondary">{value.icon ?? "SVG or PNG, at most 512 KB; stored under .maquettiste/branding/."}</span>
+          </div>
+          {notes.map((n, i) => (
+            <p key={i} role="status" className="text-12 text-secondary">
+              {n}
+            </p>
+          ))}
         </div>
-        {notes.map((n, i) => (
-          <p key={i} role="status" className="text-12 text-secondary">
-            {n}
-          </p>
-        ))}
-      </div>
 
-      <div>
-        <SectionTitle>Primary color</SectionTitle>
-        <div className="grid grid-cols-2 gap-2">
-          {THEMES.map(({ theme, label }) => {
-            const color = value[theme];
-            const problem = colorProblem(color);
-            const warning = color && !problem ? contrastWarning(color, surfaces[theme]) : null;
-            const id = `general-color-${theme}`;
-            return (
-              <Field key={theme} label={label} htmlFor={id}>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label={`${label} color picker`}
-                    className="h-6 w-8 cursor-pointer rounded-control border border-input bg-surface p-0"
-                    value={normalizeHexColor(color) ?? defaults[theme] ?? undefined}
-                    onChange={(e) => edit({ [theme]: e.target.value })}
-                  />
-                  <Input
-                    id={id}
-                    className="w-40 font-mono"
-                    value={color ?? ""}
-                    placeholder={defaults[theme] ? `built-in ${defaults[theme]}` : "built-in"}
-                    onChange={(e) => edit({ [theme]: e.target.value.trim() || null })}
-                    aria-invalid={!!problem}
-                  />
-                  {color ? (
-                    <Button variant="ghost" onClick={() => edit({ [theme]: null })}>
-                      Reset
-                    </Button>
+        <div>
+          <SectionTitle>Primary color</SectionTitle>
+          <div className="grid grid-cols-2 gap-2">
+            {THEMES.map(({ theme, label }) => {
+              const color = value[theme];
+              const problem = colorProblem(color);
+              const warning = color && !problem ? contrastWarning(color, surfaces[theme]) : null;
+              const id = `general-color-${theme}`;
+              return (
+                <Field key={theme} label={label} htmlFor={id}>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label={`${label} color picker`}
+                      className="h-6 w-8 cursor-pointer rounded-control border border-input bg-surface p-0"
+                      value={normalizeHexColor(color) ?? defaults[theme] ?? undefined}
+                      onChange={(e) => edit({ [theme]: e.target.value })}
+                    />
+                    <Input
+                      id={id}
+                      className="w-40 font-mono"
+                      value={color ?? ""}
+                      placeholder={defaults[theme] ? `built-in ${defaults[theme]}` : "built-in"}
+                      onChange={(e) => edit({ [theme]: e.target.value.trim() || null })}
+                      aria-invalid={!!problem}
+                    />
+                    {color ? (
+                      <Button variant="ghost" onClick={() => edit({ [theme]: null })}>
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                  {problem ? <p className="text-11 text-danger">{problem}</p> : null}
+                  {warning ? (
+                    <p className="text-11 text-warning" role="status" data-testid={`contrast-${theme}`}>
+                      {contrastWarningText(warning, theme)}
+                    </p>
                   ) : null}
-                </div>
-                {problem ? <p className="text-11 text-danger">{problem}</p> : null}
-                {warning ? (
-                  <p className="text-11 text-warning" role="status" data-testid={`contrast-${theme}`}>
-                    {contrastWarningText(warning, theme)}
-                  </p>
-                ) : null}
-              </Field>
-            );
-          })}
+                </Field>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </fieldset>
+      {admin ? <ThisServer /> : null}
     </section>
+  );
+}
+
+/** Hosted mode, administrators: settings of the server itself (kept with the accounts, never in the model). */
+function ThisServer() {
+  const { query, save } = useServerSettings();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1" data-testid="this-server">
+      <SectionTitle>This server</SectionTitle>
+      <CheckboxField
+        id="server-generation-writes"
+        label="Write generated files on this server"
+        checked={query.data?.generationWrites ?? false}
+        disabled={!query.data || save.isPending}
+        onChange={(v) => {
+          if (!query.data) return;
+          setError(null);
+          save.mutate({ ...query.data, generationWrites: v }, { onError: (e) => setError(accountMessage(e)) });
+        }}
+      />
+      <p className="text-11 text-secondary">Off: plans and previews still work; developers generate in their own repository with maquettiste pull.</p>
+      {error ? (
+        <p role="alert" className="text-12 text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -16,7 +16,8 @@ public static class EditorSetup
     /// </summary>
     /// <param name="services">The functions' services.</param>
     /// <param name="variables">The site's variables.</param>
-    /// <param name="data">The site's data folder, which is the model root (the compose file mounts <c>.maquettiste/</c> there).</param>
+    /// <param name="data">The site's data folder: the model root in local mode (the compose file mounts <c>.maquettiste/</c> there); in hosted
+    /// mode it holds <c>model/</c>, <c>server/</c> and <c>output/</c> (<see cref="EditorSettings.From"/>).</param>
     [ConfigureServices]
     public static void Configure(IServiceCollection services, ISiteVariables variables, DirectoryInfo data)
     {
@@ -38,6 +39,8 @@ public static class EditorSetup
         services.AddSingleton<PresenceRegistry>();
         services.AddSingleton<GitStatusReader>();
         services.AddSingleton<AssistService>();
+        services.AddSingleton<AccountStore>();
+        services.AddSingleton<SaveAuthors>();
     }
 }
 
@@ -52,6 +55,9 @@ public sealed class EditorSettings
 
     /// <summary>The secret variable holding the editor token.</summary>
     public const string TokenVariable = "MAQUETTISTE_EDITOR_TOKEN";
+
+    /// <summary>The secret variable holding the first admin's password in hosted mode; empty means a generated one.</summary>
+    public const string AdminPasswordVariable = "MAQUETTISTE_ADMIN_PASSWORD";
 
     /// <summary>The variable naming the index cache root.</summary>
     public const string CacheVariable = "MAQUETTISTE_CACHE_DIR";
@@ -75,8 +81,16 @@ public sealed class EditorSettings
     public required bool RepoRootConfigured { get; init; }
 
     /// <summary>
-    /// Builds the settings: <c>RepoRoot</c> from <c>MAQUETTISTE_REPO_ROOT</c> (else the data folder's parent), <c>ModelRoot</c> the data
-    /// folder, <c>CacheDirectory</c> <c>&lt;cache root&gt;/&lt;first 16 hex of SHA-256(full RepoRoot)&gt;</c>, parallelism 0.
+    /// Hosted mode only: the folder of the server's own state (accounts, keys, server settings), <c>&lt;data&gt;/server</c>, never inside
+    /// the model root; <see langword="null"/> in local mode, which has no accounts.
+    /// </summary>
+    public string? ServerRoot { get; init; }
+
+    /// <summary>
+    /// Builds the settings. Local mode: <c>RepoRoot</c> from <c>MAQUETTISTE_REPO_ROOT</c> (else the data folder's parent), <c>ModelRoot</c>
+    /// the data folder. Hosted mode (<c>MAQUETTISTE_MODE=hosted</c> when the functions load): <c>ModelRoot</c> <c>&lt;data&gt;/model</c>,
+    /// <see cref="ServerRoot"/> <c>&lt;data&gt;/server</c>, <c>RepoRoot</c> from <c>MAQUETTISTE_REPO_ROOT</c> else <c>&lt;data&gt;/output</c>.
+    /// Either way <c>CacheDirectory</c> is <c>&lt;cache root&gt;/&lt;first 16 hex of SHA-256(full RepoRoot)&gt;</c>, parallelism 0.
     /// </summary>
     /// <param name="variables">The site's variables.</param>
     /// <param name="data">The site's data folder.</param>
@@ -85,10 +99,11 @@ public sealed class EditorSettings
     {
         ArgumentNullException.ThrowIfNull(variables);
         ArgumentNullException.ThrowIfNull(data);
+        var hosted = ModeOf(variables) == "hosted";
         var configured = variables.Get(RepoRootVariable).Trim();
         var repoRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(configured.Length > 0
             ? configured
-            : data.Parent?.FullName ?? data.FullName));
+            : hosted ? Path.Combine(data.FullName, "output") : data.Parent?.FullName ?? data.FullName));
         var cacheRoot = variables.Get(CacheVariable).Trim();
         if (cacheRoot.Length == 0)
             cacheRoot = Path.Combine(Path.GetTempPath(), "maquettiste-cache");
@@ -98,12 +113,13 @@ public sealed class EditorSettings
             Engine = new EngineOptions
             {
                 RepoRoot = repoRoot,
-                ModelRoot = data.FullName,
+                ModelRoot = hosted ? Path.Combine(data.FullName, "model") : data.FullName,
                 CacheDirectory = Path.Combine(cacheRoot, key),
                 MaxDegreeOfParallelism = 0,
             },
             CacheRoot = cacheRoot,
             RepoRootConfigured = configured.Length > 0,
+            ServerRoot = hosted ? Path.Combine(data.FullName, "server") : null,
         };
     }
 

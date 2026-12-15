@@ -69,7 +69,7 @@ public sealed record ExtensionFileWrite(string? Text);
 
 /// <summary>
 /// The model's <c>extensions/</c> folder for the editor's Extensions screen: the custom property schemas (<c>extensions/*.json</c>) and the
-/// script rules (<c>extensions/rules/*.js</c>), edited in place through the engine's write guard. Reads need viewer, writes maintainer;
+/// script rules (<c>extensions/rules/*.js</c>), edited in place through the engine's write guard. Reads need viewer, writes editor;
 /// every write takes <c>If-Match</c> (or <c>If-None-Match: *</c> to create) and answers 409 with the disk hash and text when the file
 /// changed. The path travels as the <c>path</c> query parameter (<c>retention.json</c>, <c>rules/naming.js</c>). A write publishes
 /// <c>project.changed</c> (the editor reloads the project's extension schemas) and starts a validation, so a rule's findings follow.
@@ -112,7 +112,7 @@ public static class ExtensionEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (string.IsNullOrEmpty(path))
             return Api.BadRequest("path is required.");
@@ -141,7 +141,7 @@ public static class ExtensionEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (string.IsNullOrEmpty(path))
             return Api.BadRequest("path is required.");
@@ -160,7 +160,7 @@ public static class ExtensionEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();

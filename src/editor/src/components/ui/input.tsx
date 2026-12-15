@@ -6,9 +6,17 @@ export const controlClass =
   "h-7 w-full min-w-0 rounded-control border border-input bg-surface px-2 text-13 text-primary placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent disabled:opacity-60 aria-[invalid=true]:border-danger";
 
 // In a read-only region (a snapshot shown as of) a text field takes readOnly, except a search or filter field.
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => {
-  const regionReadOnly = useReadOnly() && props.type !== "search";
-  return <input ref={ref} className={cn(controlClass, className)} {...props} readOnly={props.readOnly || regionReadOnly || undefined} />;
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { viewOnly?: boolean }>(({ className, viewOnly, ...props }, ref) => {
+  const regionReadOnly = useReadOnly() && props.type !== "search" && !viewOnly;
+  return (
+    <input
+      ref={ref}
+      className={cn(controlClass, className)}
+      {...props}
+      data-view={viewOnly ? "" : undefined}
+      readOnly={props.readOnly || regionReadOnly || undefined}
+    />
+  );
 });
 Input.displayName = "Input";
 
@@ -20,10 +28,24 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 });
 Textarea.displayName = "Textarea";
 
-/** A native select: fully keyboard accessible and usable inside grids. */
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...props }, ref) => (
-  <select ref={ref} className={cn(controlClass, "pr-6", className)} {...props} />
-));
+export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  /** A select that only changes the view (a diagram picker, a filter): it stays usable in a read-only region. */
+  viewOnly?: boolean;
+}
+
+/** A native select (disabled in a read-only region unless `viewOnly`): fully keyboard accessible and usable inside grids. */
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(({ className, viewOnly, ...props }, ref) => {
+  const regionReadOnly = useReadOnly() && !viewOnly;
+  return (
+    <select
+      ref={ref}
+      className={cn(controlClass, "pr-6", className)}
+      {...props}
+      data-view={viewOnly ? "" : undefined}
+      disabled={props.disabled || regionReadOnly || undefined}
+    />
+  );
+});
 Select.displayName = "Select";
 
 export function Field({

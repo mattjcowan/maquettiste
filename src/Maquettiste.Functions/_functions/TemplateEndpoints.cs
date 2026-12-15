@@ -10,9 +10,9 @@ namespace Maquettiste.Functions;
 /// <param name="Pack">The pack name.</param>
 /// <param name="Unit">The unit id.</param>
 /// <param name="ElementId">An element id or a resolved table key; <see langword="null"/> for a <c>model</c> unit.</param>
-/// <param name="UnitOverride">The unsaved unit used instead of the saved one; its id must equal <paramref name="Unit"/> (maintainer).</param>
-/// <param name="Overlay">Pack-relative path to unsaved text of templates, partials and scripts (maintainer).</param>
-/// <param name="Parameters">Effective parameter values to use (maintainer).</param>
+/// <param name="UnitOverride">The unsaved unit used instead of the saved one; its id must equal <paramref name="Unit"/> (editor).</param>
+/// <param name="Overlay">Pack-relative path to unsaved text of templates, partials and scripts (editor).</param>
+/// <param name="Parameters">Effective parameter values to use (editor).</param>
 public sealed record PreviewRequest(string? Pack, string? Unit, string? ElementId, PackUnit? UnitOverride = null,
     IReadOnlyDictionary<string, string>? Overlay = null, IReadOnlyDictionary<string, JsonElement>? Parameters = null);
 
@@ -21,9 +21,9 @@ public sealed record PreviewRequest(string? Pack, string? Unit, string? ElementI
 /// <param name="Unit">The unit id.</param>
 /// <param name="ElementIds">The elements to render (at most 20; more is 400); without them nothing is rendered and the scope is listed.</param>
 /// <param name="Limit">How many elements of the scope to list (default 200, at most 2000); listing renders nothing.</param>
-/// <param name="UnitOverride">An unsaved unit (maintainer).</param>
-/// <param name="Overlay">Unsaved pack files (maintainer).</param>
-/// <param name="Parameters">Unsaved parameter values (maintainer).</param>
+/// <param name="UnitOverride">An unsaved unit (editor).</param>
+/// <param name="Overlay">Unsaved pack files (editor).</param>
+/// <param name="Parameters">Unsaved parameter values (editor).</param>
 public sealed record PathsRequest(string? Pack, string? Unit, IReadOnlyList<string>? ElementIds = null, int? Limit = null, PackUnit? UnitOverride = null,
     IReadOnlyDictionary<string, string>? Overlay = null, IReadOnlyDictionary<string, JsonElement>? Parameters = null);
 
@@ -69,7 +69,7 @@ public static class TemplateEndpoints
             Connection = ClientKey(context) is { } client ? "preview:" + client : null,
         };
         // Unsaved text is code the server renders or runs (generation-ui.md section 5.1): it needs the role that may save it.
-        if (options.CarriesUnsavedText && Api.Require(context, "maintainer") is { } forbidden)
+        if (options.CarriesUnsavedText && Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         try
         {
@@ -108,7 +108,7 @@ public static class TemplateEndpoints
             Parameters = request.Parameters,
             Connection = ClientKey(context) is { } client ? "paths:" + client : null,
         };
-        if (options.CarriesUnsavedText && Api.Require(context, "maintainer") is { } forbidden)
+        if (options.CarriesUnsavedText && Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         try
         {

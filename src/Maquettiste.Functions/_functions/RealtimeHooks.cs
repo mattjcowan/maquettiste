@@ -5,7 +5,8 @@ namespace Maquettiste.Functions;
 
 /// <summary>
 /// The realtime and AI hooks (phase2-design.md section 3.4). Hooks run without middleware, so each identifies the caller itself
-/// through <see cref="EditorAuth.Identify"/>, the same rules as the sign-in gate; they register nothing on the request.
+/// through <see cref="EditorAuth.Identify"/>, the same rules as the sign-in gate (an account that must change its password is refused,
+/// as the gate refuses it everything but that change); they register nothing on the request.
 /// </summary>
 public static class RealtimeHooks
 {
@@ -23,7 +24,7 @@ public static class RealtimeHooks
         ArgumentNullException.ThrowIfNull(auth);
         if (context.Request.Headers.Origin is { Count: > 0 } origin && !SignInGate.SameOrigin(origin.ToString(), context.Request))
             return null;
-        return auth.Identify(context)?.Name;
+        return Admitted(context, auth)?.Name;
     }
 
     /// <summary>Admits a signed-in connection to <c>editors</c> and to <c>job:{id}</c> for a job id (a ULID); refuses every other group.</summary>
@@ -38,13 +39,13 @@ public static class RealtimeHooks
         ArgumentNullException.ThrowIfNull(auth);
         if (!IsEditorGroup(group))
             return false;
-        return auth.Identify(context) is not null;
+        return Admitted(context, auth) is not null;
     }
 
     /// <summary>
-    /// Admits signed-in callers to <c>/_host/ai/chat</c>. The editor does not chat there: its assistant runs in the functions
-    /// (<c>POST /api/assist/chat</c>, which checks the caller itself because function calls bypass this hook); the hook keeps the
-    /// browser endpoint closed to everyone else.
+    /// Admits signed-in callers to <c>/_host/ai/chat</c> in local mode. The editor does not chat there: its assistant runs in the functions
+    /// (<c>POST /api/assist/chat</c>, which checks the caller itself because function calls bypass this hook). A hosted server refuses
+    /// everyone, so the server's AI budget is spent only through the assistant and its checks.
     /// </summary>
     /// <param name="context">The request.</param>
     /// <param name="auth">The sign-in state.</param>
@@ -54,8 +55,17 @@ public static class RealtimeHooks
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(auth);
-        return auth.Identify(context) is not null;
+        if (auth.IsHosted(context))
+            return false;
+        return Admitted(context, auth) is not null;
     }
+
+    /// <summary>The caller when it may use the hub: signed in and not held to a password change.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="auth">The sign-in state.</param>
+    /// <returns>The user, or <see langword="null"/> to refuse.</returns>
+    private static EditorUser? Admitted(HttpContext context, EditorAuth auth) =>
+        auth.Identify(context) is { MustChangePassword: false } user ? user : null;
 
     /// <summary>Whether a group is one the editor uses: <c>editors</c>, or <c>job:</c> and a ULID.</summary>
     /// <param name="group">The group.</param>

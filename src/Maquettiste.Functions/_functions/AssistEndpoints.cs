@@ -25,7 +25,7 @@ public sealed record AssistProposalStateRequest(string? State);
 /// </summary>
 public static class AssistEndpoints
 {
-    private static readonly string[] Roles = ["viewer", "editor", "maintainer", "admin"];
+    private static readonly string[] Roles = AccountStore.Roles;
 
     /// <summary>Whether the site has an AI provider, its model, the budgets and the caller's usage today.</summary>
     /// <param name="context">The request.</param>
@@ -56,14 +56,14 @@ public static class AssistEndpoints
                 ["maxTurns"] = settings.MaxTurns,
                 ["tokenBudgetPerRequest"] = settings.TokenBudgetPerRequest,
                 ["tokenBudgetPerDayPerUser"] = settings.TokenBudgetPerDayPerUser,
-                ["usedToday"] = await assist.UsedTodayAsync(user.Name, ct).ConfigureAwait(false),
+                ["usedToday"] = await assist.UsedTodayAsync(Owner(user), ct).ConfigureAwait(false),
                 ["hasInstructions"] = !string.IsNullOrWhiteSpace(settings.Instructions),
             });
         });
 
     /// <summary>
-    /// Sends one message and streams the answer as server-sent events. Checks before the stream opens: the caller (401), the body (400),
-    /// the provider (503 <c>assist-not-configured</c>), the day's budget (429 <c>assist-budget-exhausted</c>), the conversation (404) and
+    /// Sends one message and streams the answer as server-sent events. Checks before the stream opens: the caller (401), a viewer on a
+    /// hosted server whose assistant is off for viewers (403 <c>assistant-off</c>), the body (400), the provider (503 <c>assist-not-configured</c>), the day's budget (429 <c>assist-budget-exhausted</c>), the conversation (404) and
     /// that it is not already answering (409 <c>assist-busy</c>).
     /// </summary>
     /// <param name="context">The request.</param>
@@ -84,6 +84,8 @@ public static class AssistEndpoints
             ArgumentNullException.ThrowIfNull(time);
             if (Caller(context, auth) is not { } user)
                 return Unauthenticated();
+            if (user.Role == "viewer" && AccountEndpoints.ServerSettingsOf(context) is { AssistantForViewers: false })
+                return Api.Problem("assistant-off", "The assistant is off for viewers on this server.", StatusCodes.Status403Forbidden);
             var (request, error) = await Api.ReadJsonAsync<AssistChatRequest>(context.Request, null, ct).ConfigureAwait(false);
             if (error is not null)
                 return error;
@@ -101,13 +103,13 @@ public static class AssistEndpoints
             }
 
             var budget = (await store.GetSnapshotAsync(ct).ConfigureAwait(false)).Settings.Assistant.TokenBudgetPerDayPerUser;
-            if (await assist.UsedTodayAsync(user.Name, ct).ConfigureAwait(false) >= budget)
+            if (await assist.UsedTodayAsync(Owner(user), ct).ConfigureAwait(false) >= budget)
                 return Api.Problem("assist-budget-exhausted", "Your assistant budget for today is spent; it resets at midnight UTC.", StatusCodes.Status429TooManyRequests);
 
             AssistConversationFile conversation;
             if (request.ConversationId is { } id)
             {
-                if (await assist.LoadAsync(user.Name, id, ct).ConfigureAwait(false) is not { } loaded)
+                if (await assist.LoadAsync(Owner(user), id, ct).ConfigureAwait(false) is not { } loaded)
                     return Api.NotFound("conversation", id);
                 conversation = loaded;
             }
@@ -117,7 +119,7 @@ public static class AssistEndpoints
                 conversation = new AssistConversationFile
                 {
                     Id = assist.NewId(),
-                    User = user.Name,
+                    User = Owner(user),
                     Title = message.Length <= 80 ? message.ReplaceLineEndings(" ") : message[..80].ReplaceLineEndings(" ") + "…",
                     CreatedUtc = now,
                     UpdatedUtc = now,
@@ -127,7 +129,7 @@ public static class AssistEndpoints
             if (!assist.TryEnter(conversation.Id))
                 return Api.Problem("assist-busy", "This conversation is answering another message.", StatusCodes.Status409Conflict);
             var context2 = request.Context is { } c ? c with { Selection = c.Selection?.Take(200).ToList() } : null;
-            return new EventStream(assist, ai, new AssistRun(user.Name, conversation, message, context2));
+            return new EventStream(assist, ai, new AssistRun(Owner(user), conversation, message, context2));
         });
 
     /// <summary>The caller's conversations in this project, newest first.</summary>
@@ -143,7 +145,7 @@ public static class AssistEndpoints
         if (Caller(context, auth) is not { } user)
             return Unauthenticated();
         var items = new JsonArray();
-        foreach (var c in await assist.ListAsync(user.Name, ct).ConfigureAwait(false))
+        foreach (var c in await assist.ListAsync(Owner(user), ct).ConfigureAwait(false))
         {
             items.Add(new JsonObject
             {
@@ -172,7 +174,7 @@ public static class AssistEndpoints
         ArgumentNullException.ThrowIfNull(assist);
         if (Caller(context, auth) is not { } user)
             return Unauthenticated();
-        if (await assist.LoadAsync(user.Name, id, ct).ConfigureAwait(false) is not { } c)
+        if (await assist.LoadAsync(Owner(user), id, ct).ConfigureAwait(false) is not { } c)
             return Api.NotFound("conversation", id);
         context.Response.Headers.CacheControl = "no-store";
         return Api.Json(new JsonObject
@@ -201,7 +203,7 @@ public static class AssistEndpoints
             return Unauthenticated();
         if (assist.IsBusy(id))
             return Api.Problem("assist-busy", "This conversation is answering a message; stop it first.", StatusCodes.Status409Conflict);
-        return assist.Delete(user.Name, id) ? Results.NoContent() : Api.NotFound("conversation", id);
+        return assist.Delete(Owner(user), id) ? Results.NoContent() : Api.NotFound("conversation", id);
     });
 
     /// <summary>Records that the user applied or discarded a pending proposal.</summary>
@@ -224,7 +226,7 @@ public static class AssistEndpoints
                 return error;
             if (request!.State is not ("applied" or "discarded"))
                 return Api.BadRequest("state must be applied or discarded.");
-            var (proposal, notPending) = await assist.SetProposalStateAsync(user.Name, id, proposalId, request.State, ct).ConfigureAwait(false);
+            var (proposal, notPending) = await assist.SetProposalStateAsync(Owner(user), id, proposalId, request.State, ct).ConfigureAwait(false);
             if (proposal is null)
                 return Api.NotFound("proposal", proposalId);
             if (notPending)
@@ -241,6 +243,12 @@ public static class AssistEndpoints
             return null;
         return EditorUser.From(context.User) ?? auth.Identify(context);
     }
+
+    /// <summary>
+    /// Whose conversations and usage these are: the account id in hosted mode (a deleted account's user name can be taken again, and must
+    /// not inherit its conversations or budget), the user name in local mode.
+    /// </summary>
+    private static string Owner(EditorUser user) => user.Id is { } id ? "account:" + id : user.Name;
 
     private static bool CanApply(EditorUser user) => Array.IndexOf(Roles, user.Role) >= Array.IndexOf(Roles, "editor");
 

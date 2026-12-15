@@ -13,6 +13,7 @@ import { clone } from "@/lib/json";
 import type { Draft, EditorState, EditorStore, UndoEntry } from "./store";
 import type { DraftManager } from "./drafts";
 import { snapshotScope } from "@/api/snapshotScope";
+import { canEditNow } from "@/api/access";
 import { activeTab } from "@/editors/tabs";
 
 export interface UndoDeps {
@@ -68,6 +69,7 @@ export class UndoManager {
   private async step(direction: "undo" | "redo"): Promise<UndoOutcome> {
     // The stacks hold the working model's edits; a snapshot shown read-only has none of its own.
     if (snapshotScope()) return { ok: false, reason: `Cannot ${direction} while a snapshot is shown: it is read-only.` };
+    if (!canEditNow()) return { ok: false, reason: `Cannot ${direction}: you have viewing rights only.` };
     await this.deps.drafts.flushAll();
     if (direction === "undo") {
       const dropped = this.discardInvalidDraft();

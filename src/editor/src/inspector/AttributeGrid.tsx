@@ -9,6 +9,7 @@
 // Shift+Enter adds a line, and one kept in a sidecar file is shown, not edited, here.
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { useCanEdit } from "@/api/access";
 import { GripVertical, KeyRound, Plus, Trash2 } from "lucide-react";
 import type { AttributeDoc, ElementSummary, ModelJson } from "@/api/types";
 import { isBuiltin } from "@/model/model";
@@ -149,6 +150,7 @@ export function AttributeGrid({
   // The selected rows (a click, Shift, Ctrl/Cmd, Shift+arrows); the active row alone until more are picked.
   const [sel, setSel] = useState<RowSelection>(() => selectOne(0));
   const [dragging, setDragging] = useState(false);
+  const canEdit = useCanEdit();
   const services = useOptionalServices();
   const notify = (text: string, error = false) => services?.store.getState().notify(text, error ? "error" : "info");
   // The entity editor keeps the grid mounted from one entity to the next (General mode, §4.5): another owner starts
@@ -209,6 +211,7 @@ export function AttributeGrid({
   };
 
   const addRow = () => {
+    if (!canEdit) return;
     const id = newId();
     const used = new Set(attributes.map((a) => a.name));
     let n = attributes.length + 1;
@@ -222,6 +225,7 @@ export function AttributeGrid({
   };
 
   const removeRows = (rows: number[]) => {
+    if (!canEdit) return;
     const ids = new Set(rows.map((r) => attributes[r]?.id).filter((id): id is string => !!id));
     if (!ids.size) return;
     if (!change((json) => deleteAttributes(json, ids))) return;
@@ -232,7 +236,7 @@ export function AttributeGrid({
   const startEdit = (row: number, col: number, initial?: string) => {
     const column = columns[col];
     const a = attributes[row];
-    if (!a || !column) return;
+    if (!canEdit || !a || !column) return;
     if (column.kind === "toggle") {
       apply(row, column.key, !(a as unknown as Record<string, unknown>)[column.key], true);
       return;
@@ -260,6 +264,7 @@ export function AttributeGrid({
 
   /** Alt+Up, Alt+Down: the selected rows move one place; the selection goes with them. */
   const moveRows = (delta: -1 | 1) => {
+    if (!canEdit) return;
     const ids = chosenIds();
     const rows = chosen();
     const edge = rows[delta < 0 ? 0 : rows.length - 1];
@@ -274,7 +279,7 @@ export function AttributeGrid({
 
   /** A drop on row `to`: the selected rows go there (a dragged row that is not selected goes alone). */
   const dropOn = (to: number) => {
-    const from = dragFrom.current;
+    const from = canEdit ? dragFrom.current : null;
     dragFrom.current = null;
     if (from === null) return;
     const rows = sel.rows.has(from) ? chosen() : [from];
@@ -288,6 +293,7 @@ export function AttributeGrid({
   };
 
   const duplicateRows = () => {
+    if (!canEdit) return;
     const ids = chosenIds();
     const rows = chosen();
     if (!rows.length) return;
@@ -299,6 +305,7 @@ export function AttributeGrid({
 
   /** Space on a yes/no column over many rows: all yes, unless every one is yes already. */
   const toggleRows = (col: number) => {
+    if (!canEdit) return;
     const flag = columns[col].key as AttributeFlag;
     const rows = chosen();
     const on = toggleTarget(
@@ -331,7 +338,7 @@ export function AttributeGrid({
   };
 
   const onPaste = (e: ClipboardEvent<HTMLElement>) => {
-    if (editing) return;
+    if (editing || !canEdit) return;
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;
     e.preventDefault();
@@ -484,10 +491,10 @@ export function AttributeGrid({
                 >
                   <td className="w-4 px-0 text-center align-middle">
                     <span
-                      draggable
+                      draggable={canEdit}
                       data-testid={`attribute-handle-${a.name}`}
                       {...iconLabel("Drag to move the row", "Alt+Up, Alt+Down move the selected rows")}
-                      className="inline-flex cursor-grab text-secondary"
+                      className={cn("inline-flex text-secondary", canEdit && "cursor-grab")}
                       onDragStart={(e) => {
                         dragFrom.current = r;
                         setDragging(true);
@@ -496,7 +503,7 @@ export function AttributeGrid({
                       }}
                       onDragEnd={() => setDragging(false)}
                     >
-                      <GripVertical className="size-3" aria-hidden />
+                      {canEdit ? <GripVertical className="size-3" aria-hidden /> : null}
                     </span>
                   </td>
                   {columns.map((column, c) => {
@@ -605,9 +612,11 @@ export function AttributeGrid({
                     );
                   })}
                   <td className="px-1">
-                    <Button variant="ghost" size="icon-row" label={`Remove attribute ${a.name}`} onClick={() => removeRows([r])} tabIndex={-1}>
-                      <Trash2 />
-                    </Button>
+                    {canEdit ? (
+                      <Button variant="ghost" size="icon-row" label={`Remove attribute ${a.name}`} onClick={() => removeRows([r])} tabIndex={-1}>
+                        <Trash2 />
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               );
@@ -616,12 +625,17 @@ export function AttributeGrid({
         </table>
       </div>
       <div className="flex items-center justify-between">
-        <Button size="sm" variant="ghost" onClick={addRow}>
-          <Plus /> Add attribute
-        </Button>
+        {canEdit ? (
+          <Button size="sm" variant="ghost" onClick={addRow}>
+            <Plus /> Add attribute
+          </Button>
+        ) : (
+          <span />
+        )}
         <span className="text-11 text-secondary">
-          Enter edits · Tab moves · Shift selects rows · Space toggles a check box · Ctrl+C/V copy and paste · Ctrl+Enter adds · Ctrl+D duplicates · Alt+Up/Down
-          moves · Ctrl+Delete removes
+          {canEdit
+            ? "Enter edits · Tab moves · Shift selects rows · Space toggles a check box · Ctrl+C/V copy and paste · Ctrl+Enter adds · Ctrl+D duplicates · Alt+Up/Down moves · Ctrl+Delete removes"
+            : "Tab and the arrow keys move · Shift selects rows · Ctrl+C copies"}
         </span>
       </div>
     </div>

@@ -24,6 +24,7 @@ import { processHandlers } from "./processHandlers";
 import { previewExpression } from "./model/expressionPreview";
 import { assistHandlers } from "./assist";
 import { snapshotHandlers } from "./snapshots";
+import { accountHandlers, sessionOf } from "./accounts";
 // Recorded by the functions test of GET /api/validation/rules, which fails when the catalog changes without a new recording.
 import validationRules from "./recorded/validation-rules.json";
 
@@ -150,9 +151,8 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
         watcher: "watching",
       }),
     ),
-    http.get("/api/session", ({ response }) =>
-      response(200).json({ user: { name: "local", displayName: "Local developer", role: backend.role }, via: "local", mode: "local" }),
-    ),
+    ...accountHandlers(backend, baseUrl),
+    http.get("/api/session", ({ response }) => response(200).json(sessionOf(backend))),
     http.post("/api/session", async ({ request, response }) => {
       const text = await request.text();
       const token =
@@ -165,7 +165,12 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
           }
         })();
       if (!token) return problem(401, "bad-token", "That is not the editor token.");
-      return response(200).json({ user: { name: "token", displayName: "Token user", role: "admin" }, via: "cookie", mode: "local" });
+      return response(200).json({
+        user: { name: "token", displayName: "Token user", role: "admin", id: null, email: null, mustChangePassword: false },
+        via: "cookie",
+        mode: "local",
+        server: null,
+      });
     }),
     http.delete("/api/session", ({ response }) => response(204).empty()),
     http.get("/api/project", ({ response }) => response(200).json(model.project())),
@@ -177,6 +182,13 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       const hash = ifMatch(request);
       if (!hash) return problem(428, "precondition-required", "Send the hash you loaded in If-Match.");
       const body = await jsonBody(request);
+      // Editors save the settings; only an admin changes branding (hosted mode; local callers are admins).
+      if (backend.role === "viewer") return problem(403, "forbidden", "This needs the editor role.");
+      if (backend.role !== "admin" && body.ok) {
+        const sent = (body.value as { branding?: unknown } | null)?.branding;
+        const saved = (model.settingsDocument().json as { branding?: unknown }).branding;
+        if (JSON.stringify(sent ?? null) !== JSON.stringify(saved ?? null)) return problem(403, "branding-admin-only", "Only administrators change branding.");
+      }
       // updateSettings declares no 400: a body that is not JSON fails the schema (422).
       const { status, body: result } = model.saveSettings(body.ok ? body.value : (null as unknown as Json), hash);
       return HttpResponse.json(result, { status, headers: result.hash && status === 200 ? etag(result.hash) : {} });
@@ -716,6 +728,8 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       return new HttpResponse(diff, { headers: { "Content-Type": "text/x-diff; charset=utf-8" } });
     }),
     http.post("/api/generate/apply", async ({ request }) => {
+      if (backend.accounts.hosted && !backend.accounts.settings.generationWrites)
+        return problem(409, "generation-writes-off", "This server does not write generated files; generate in your own repository with maquettiste pull.");
       const body = await jsonBody(request);
       if (!body.ok) return body.response;
       if (typeof body.value.planId !== "string") return problem(400, "bad-request", "Name the plan with planId.");

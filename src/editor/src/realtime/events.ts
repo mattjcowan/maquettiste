@@ -24,6 +24,7 @@ export interface RealtimeEventMap {
   "site.deployed": RealtimeSiteDeployed;
   "templates.changed": components["schemas"]["RealtimeTemplatesChanged"];
   "packs.changed": components["schemas"]["RealtimePacksChanged"];
+  "session.changed": components["schemas"]["RealtimeSessionChanged"];
 }
 
 export type RealtimeEventName = keyof RealtimeEventMap;
@@ -38,6 +39,7 @@ export const REALTIME_EVENTS: RealtimeEventName[] = [
   "site.deployed",
   "templates.changed",
   "packs.changed",
+  "session.changed",
 ];
 
 export type RealtimeState = "disconnected" | "connecting" | "connected" | "reconnecting";

@@ -4,7 +4,7 @@
     "title": "Maquettiste editor API",
     "version": "0.2.0-phase2",
     "summary": "The JSON API the Maquettiste editor's C# functions expose on the editor's own domain (SPEC Section 16), phase 2 subset.",
-    "description": "The editor site's `_functions/` answer this API on the editor's domain (`http://maquettiste.localhost:8080` in local\nmode). Every handler is route parsing, the sign-in check and one call into `Maquettiste.Engine`\n(`docs/engineering/engine-design.md` section 15, `docs/engineering/phase2-design.md` section 3). The binding\ndesign is `docs/engineering/phase2-design.md`; this file is the contract the editor SPA, its generated client and its\nMSW mocks are built from.\n\n**Serialization.** Every body that mirrors an engine record is that record serialized by `System.Text.Json` with\n`JsonSerializerDefaults.Web` and no custom converters (host-contracts requirement 5): camelCase names, every\nproperty written, `null` included, enums as the kebab-case strings the engine declares, `TimeSpan` as\n`[-][d.]hh:mm:ss[.fffffff]`, `DateTimeOffset` as ISO 8601 with offset, and non-ASCII and HTML-sensitive characters\nescaped as `\\uXXXX` (the default encoder). Computed public properties are serialized too (`ChangeSet.isEmpty`,\n`ValidationReport.hasErrors`). Schemas marked `x-engine-record` name the C# record they mirror; a change to that\nrecord is a change to this file in the same commit.\n\n**Model documents.** Request bodies that carry an element, and `ElementDocument.json`, are canonical model files\nas `schemas/v1/<kind>.json` defines them (canonical JSON omits defaults). `ElementDocument.element` is the same\nelement as the engine's typed record, with every property present (defaults and `null`s written). The editor edits\nand sends `json`, never `element`.\n\n**Hashes and ETags.** An element's hash is the lowercase hex SHA-256 of its canonical file bytes (64 characters,\nno prefix). Responses carry it as a strong ETag (`ETag: \"<hash>\"`); `If-Match` accepts the quoted or bare hash.\n\n**Authentication.** One middleware (`[Middleware(Order = 0)]`) gates every request to the site, static files\nincluded. In local mode (`MAQUETTISTE_MODE=local`, the default) with no `MAQUETTISTE_EDITOR_TOKEN` set, the\neditor is open: every request is the local admin, with no credential, whatever its address, `Host` or headers.\nOnce a token is set, every caller presents one of: (1) `Authorization: Bearer <MAQUETTISTE_EDITOR_TOKEN>` (the\nCLI and scripts); (2) the `mq_session` cookie (`mq_session_<port>` on a host with a port) set by `POST /api/session`. Phase 2\nhas one role in use, `admin`; each operation names the least role it will need once accounts land\n(`x-maquettiste-role`). A state-changing request whose `Origin` header is present and is not the site's own origin\nis refused with 403 `forbidden-origin`, and a `POST` or `PUT` body must be `application/json` (cross-site request\nforgery defence for the credential-less local mode).\n\n**Errors.** Outcomes of engine calls come back as engine records (`SaveResult`, `BatchResult`, `ValidationReport`,\n`PreviewResult`, `JobInfo`) with the status the outcome maps to. Everything else (authentication, routing, bad\ninput, a full job queue, an unexpected failure) is an RFC 9457 problem document (`Problem`) with a stable `code`.\n\n**Realtime.** Long work runs as jobs; progress and model changes arrive over the host's SignalR hub at\n`/_host/realtime` (`site.realtime` from `/_host/site.js` in the browser), not over this API. The event payloads\nare the `Realtime*` schemas under `components.schemas`; `x-maquettiste-realtime` at the root lists each event,\nits group and its schema.\n\n**Engine additions.** Operations and schemas marked `x-engine-addition` need an engine call that phase 1 does not\nhave (E1 to E4 in `phase2-design.md` section 3.8); their shapes are binding for that work.\n",
+    "description": "The editor site's `_functions/` answer this API on the editor's domain (`http://maquettiste.localhost:8080` in local\nmode). Every handler is route parsing, the sign-in check and one call into `Maquettiste.Engine`\n(`docs/engineering/engine-design.md` section 15, `docs/engineering/phase2-design.md` section 3). The binding\ndesign is `docs/engineering/phase2-design.md`; this file is the contract the editor SPA, its generated client and its\nMSW mocks are built from.\n\n**Serialization.** Every body that mirrors an engine record is that record serialized by `System.Text.Json` with\n`JsonSerializerDefaults.Web` and no custom converters (host-contracts requirement 5): camelCase names, every\nproperty written, `null` included, enums as the kebab-case strings the engine declares, `TimeSpan` as\n`[-][d.]hh:mm:ss[.fffffff]`, `DateTimeOffset` as ISO 8601 with offset, and non-ASCII and HTML-sensitive characters\nescaped as `\\uXXXX` (the default encoder). Computed public properties are serialized too (`ChangeSet.isEmpty`,\n`ValidationReport.hasErrors`). Schemas marked `x-engine-record` name the C# record they mirror; a change to that\nrecord is a change to this file in the same commit.\n\n**Model documents.** Request bodies that carry an element, and `ElementDocument.json`, are canonical model files\nas `schemas/v1/<kind>.json` defines them (canonical JSON omits defaults). `ElementDocument.element` is the same\nelement as the engine's typed record, with every property present (defaults and `null`s written). The editor edits\nand sends `json`, never `element`.\n\n**Hashes and ETags.** An element's hash is the lowercase hex SHA-256 of its canonical file bytes (64 characters,\nno prefix). Responses carry it as a strong ETag (`ETag: \"<hash>\"`); `If-Match` accepts the quoted or bare hash.\n\n**Authentication.** One middleware (`[Middleware(Order = 0)]`) gates every request to the site, static files\nincluded. The server runs in one of two modes, named by `MAQUETTISTE_MODE`.\n\n*Local mode* (`local`, the default). With no `MAQUETTISTE_EDITOR_TOKEN` set the editor is open: every request is\nthe local admin, with no credential, whatever its address, `Host` or headers. Once a token is set, every caller\npresents one of: (1) `Authorization: Bearer <MAQUETTISTE_EDITOR_TOKEN>` (the CLI and scripts); (2) the\n`mq_session` cookie (`mq_session_<port>` on a host with a port) set by `POST /api/session`. Every local caller is\n`admin`.\n\n*Hosted mode* (`hosted`). One server for a whole team, with named accounts kept by the server (never in the model,\na snapshot or an export). A caller presents one of: (1) the session cookie, set by signing in with a user name and\npassword (`POST /api/session`, or the server's sign-in page); (2) `Authorization: Bearer mq_...`, a personal API\nkey (`POST /api/account/keys`) that acts with its owner's current role. `MAQUETTISTE_EDITOR_TOKEN` is ignored. The\nrole and display name are read from the account on every request, so a role change applies at once; blocking or\ndeleting an account, or changing its password, ends its sessions and stops its keys. The server renders its own\npages before the editor loads: sign-in, `/signup` (a sign-up request, when the server allows them),\n`/invite/<token>` (a one-time link that sets a password) and `/account/password`. A signed-in account that must\nchange its password reaches only that page, `GET` and `DELETE /api/session` and `POST /api/account/password`;\nevery other API request answers 403 `password-change-required`. The account and user operations answer 404\n`not-hosted` in local mode.\n\n*Roles.* Three, each including the one before: `viewer` reads the model and uses the read-only tools (previews,\nvalidation, simulation, compare, the assistant without changes); `editor` also changes the model, diagrams,\nprocesses, translations, snapshots, packs, templates and generation settings, and runs generation; `admin` also\nchanges branding and project settings and, in hosted mode, manages users and server settings. Each operation names\nthe least role it needs (`x-maquettiste-role`); below it the answer is 403 `forbidden`.\n\nA state-changing request whose `Origin` header is present and is not the site's own origin is refused with 403\n`forbidden-origin`, and a `POST` or `PUT` body must be `application/json` (cross-site request forgery defence for\nthe credential-less local mode); the server's own pages post forms to the operations that say they accept them.\n\n**Errors.** Outcomes of engine calls come back as engine records (`SaveResult`, `BatchResult`, `ValidationReport`,\n`PreviewResult`, `JobInfo`) with the status the outcome maps to. Everything else (authentication, routing, bad\ninput, a full job queue, an unexpected failure) is an RFC 9457 problem document (`Problem`) with a stable `code`.\n\n**Realtime.** Long work runs as jobs; progress and model changes arrive over the host's SignalR hub at\n`/_host/realtime` (`site.realtime` from `/_host/site.js` in the browser), not over this API. The event payloads\nare the `Realtime*` schemas under `components.schemas`; `x-maquettiste-realtime` at the root lists each event,\nits group and its schema.\n\n**Engine additions.** Operations and schemas marked `x-engine-addition` need an engine call that phase 1 does not\nhave (E1 to E4 in `phase2-design.md` section 3.8); their shapes are binding for that work.\n",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -21,7 +21,7 @@
     },
     {
       "url": "/",
-      "description": "The editor's own origin (hosted mode, later)"
+      "description": "The editor's own origin (hosted mode)"
     }
   ],
   "security": [
@@ -30,12 +30,23 @@
     },
     {
       "editorToken": []
+    },
+    {
+      "accountKey": []
     }
   ],
   "tags": [
     {
       "name": "session",
-      "description": "Who the caller is; token sign-in for non-loopback access."
+      "description": "Who the caller is; sign-in with the editor token (local mode) or a user name and password (hosted mode)."
+    },
+    {
+      "name": "accounts",
+      "description": "Hosted mode: the caller's own account (password, API keys), sign-up requests, one-time links, and the users admins manage."
+    },
+    {
+      "name": "server",
+      "description": "Hosted mode: settings of the server itself, never stored in the model."
     },
     {
       "name": "health",
@@ -113,7 +124,7 @@
   "x-maquettiste-realtime": {
     "hub": "/_host/realtime",
     "browser": "site.realtime from /_host/site.js (on, off, join, leave, state, connectionId, onStateChange)",
-    "notes": "The browser only listens and joins; the functions publish with IRealtime. Payloads are at most 256 KB of JSON:\nmodel.changed and validation.completed are cut with ChangeSet.TruncateTo and ValidationReport.TruncateTo to 200 KB\nand carry `truncated: true` when cut, and the editor then refetches (`GET /api/model/index`, `POST /api/validate`).\njob.completed is a fixed-size summary (RealtimeJobCompleted), never the JobInfo, whose stale lists and diagnostics\ncan exceed the limit; the editor reads `GET /api/jobs/{id}` for the record.\n[RealtimeConnect] admits the same callers as the middleware and returns their user name; [RealtimeJoin] admits a\nsigned-in connection to `editors` and to `job:{id}` for any job id (a ULID).\n",
+    "notes": "The browser only listens and joins; the functions publish with IRealtime. Payloads are at most 256 KB of JSON:\nmodel.changed and validation.completed are cut with ChangeSet.TruncateTo and ValidationReport.TruncateTo to 200 KB\nand carry `truncated: true` when cut, and the editor then refetches (`GET /api/model/index`, `POST /api/validate`).\njob.completed is a fixed-size summary (RealtimeJobCompleted), never the JobInfo, whose stale lists and diagnostics\ncan exceed the limit; the editor reads `GET /api/jobs/{id}` for the record.\n[RealtimeConnect] admits the same callers as the middleware and returns their user name (the account's user name in\nhosted mode, which `session.changed` is published to); [RealtimeJoin] admits a\nsigned-in connection to `editors` and to `job:{id}` for any job id (a ULID).\n",
     "events": "See `webhooks`. Each realtime event is described there as a webhook so client generators emit its payload type; nothing is POSTed, the hub delivers it."
   },
   "paths": {
@@ -195,23 +206,53 @@
         ],
         "operationId": "getSession",
         "summary": "Who the caller is",
+        "description": "Answered also to an account that must change its password (`user.mustChangePassword`), so the editor can send it to `/account/password`.",
         "x-maquettiste-role": "viewer",
         "responses": {
           "200": {
-            "description": "Signed in (loopback, token or cookie).",
+            "description": "Signed in (open editor, token, cookie or API key).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionInfo"
                 },
-                "example": {
-                  "user": {
-                    "name": "local",
-                    "displayName": "Local developer",
-                    "role": "admin"
+                "examples": {
+                  "local": {
+                    "summary": "Local mode, open editor",
+                    "value": {
+                      "user": {
+                        "name": "local",
+                        "displayName": "Local developer",
+                        "role": "admin",
+                        "id": null,
+                        "email": null,
+                        "mustChangePassword": false
+                      },
+                      "via": "local",
+                      "mode": "local",
+                      "server": null
+                    }
                   },
-                  "via": "local",
-                  "mode": "local"
+                  "hosted": {
+                    "summary": "Hosted mode, a signed-in editor",
+                    "value": {
+                      "user": {
+                        "name": "dana",
+                        "displayName": "Dana Reyes",
+                        "role": "editor",
+                        "id": "01M3P4Q5R6S7T8V9W0X1Y2Z3A4",
+                        "email": "dana@example.com",
+                        "mustChangePassword": false
+                      },
+                      "via": "cookie",
+                      "mode": "hosted",
+                      "server": {
+                        "signUpRequests": false,
+                        "assistantForViewers": true,
+                        "generationWrites": false
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -226,8 +267,8 @@
           "session"
         ],
         "operationId": "signIn",
-        "summary": "Sign in with the editor token",
-        "description": "Phase 2 sign-in for a non-loopback browser: the caller presents `MAQUETTISTE_EDITOR_TOKEN` once and receives the\nhost-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the `Host` header names a\nport: browsers share a host's cookies across its ports, so two editors on one host keep a session each), protected\nwith the host's data-protection keys and bound to a fingerprint of the token, so rotating the token ends every session. The middleware's own sign-in page\nposts the same field as a form. Passwords and invite links arrive with accounts (phase 4).\n",
+        "summary": "Sign in with the editor token (local mode) or a user name and password (hosted mode)",
+        "description": "The caller receives the host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the\n`Host` header names a port: browsers share a host's cookies across its ports, so two editors on one host keep a\nsession each), protected with the host's data-protection keys and honoured for 7 days. The sign-in page posts the\nsame fields as a form.\n\nLocal mode: the caller presents `MAQUETTISTE_EDITOR_TOKEN` (`token`); the cookie is bound to a fingerprint of the\ntoken, so rotating the token ends every session. On an open editor nothing is checked and no cookie is set.\n\nHosted mode: the caller presents `username` (any case) and `password`; the cookie carries the account id, its\nsecurity stamp and the issue time. A pending account answers 403 `account-pending` (\"Your account is waiting for\nan administrator's approval\") and a blocked one 403 `account-blocked` (\"This account cannot sign in\"), only\nafter the right password. An account that must change its password is signed in with\n`user.mustChangePassword` true (the form redirects to `/account/password`).\n",
         "security": [],
         "x-maquettiste-role": "anonymous",
         "requestBody": {
@@ -265,7 +306,7 @@
             }
           },
           "303": {
-            "description": "Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path).",
+            "description": "Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password.",
             "headers": {
               "Location": {
                 "schema": {
@@ -275,7 +316,36 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthenticated"
+            "description": "A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers the sign-in page again with the message.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "The user name or password is not right.",
+                  "status": 401,
+                  "code": "bad-credentials"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Hosted mode: the account waits for approval (`account-pending`) or is blocked (`account-blocked`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Your account is waiting for an administrator's approval.",
+                  "status": 403,
+                  "code": "account-pending"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -291,10 +361,788 @@
         "x-maquettiste-role": "viewer",
         "responses": {
           "204": {
-            "description": "The cookie is cleared. A loopback caller in local mode stays signed in."
+            "description": "The cookie is cleared. On an open editor (local mode, no token) the caller stays the local developer."
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/signup": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "requestAccount",
+        "summary": "Ask for an account (hosted mode, when sign-up requests are on)",
+        "description": "Creates a `pending` viewer an admin approves (`POST /api/users/{id}/approve`) or rejects (`DELETE /api/users/{id}`).\nIt cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and answers\nthe page with \"Request sent. An administrator will approve it.\" Failed requests count toward the sign-in throttle.\n",
+        "security": [],
+        "x-maquettiste-role": "anonymous",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpRequest"
+              },
+              "example": {
+                "displayName": "Dana Reyes",
+                "username": "dana",
+                "email": "dana@example.com",
+                "password": "correct horse battery"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request is recorded; an admin approves it."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or sign-up requests are off on this server (`sign-up-off`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user name is taken (`username-taken`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/AccountInputInvalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/invite": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "acceptInvite",
+        "summary": "Set a password with a one-time link and sign in (hosted mode)",
+        "description": "`token` is the last segment of the link (`/invite/<token>`) an admin gave out. Sets the password, uses up the link,\nclears `mustChangePassword` and signs in (the session cookie, as `POST /api/session`). The `/invite/<token>` page\nposts the same fields as a form (with `confirm`) and redirects to `/`. A link lasts 7 days; a newer link for the\nsame account replaces it.\n",
+        "security": [],
+        "x-maquettiste-role": "anonymous",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteAcceptRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The password is set and the cookie is set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "Form post; redirects to `/`.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          },
+          "410": {
+            "description": "The link has expired, was used, or was replaced (`invalid-link`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "This link has expired or was already used.",
+                  "status": 410,
+                  "code": "invalid-link"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/AccountInputInvalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/account/password": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "changePassword",
+        "summary": "Change the caller's own password (hosted mode)",
+        "description": "Needs the current password, also when the account must change it (after a temporary password from an admin).\nClears `mustChangePassword` and changes the account's security stamp, so its other sessions end; the caller's\ncookie is issued again. The `/account/password` page posts the same fields as a form (with `confirm`) and\nredirects to `/`. Reachable while the account must change its password. Five wrong current passwords a minute\nfrom one address answer 429.\n",
+        "x-maquettiste-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed; the cookie is issued again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "Form post; redirects to `/`.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "The current password is not right (`wrong-password`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "The current password is not right.",
+                  "status": 403,
+                  "code": "wrong-password"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccountInputInvalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/account/keys": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "listApiKeys",
+        "summary": "The caller's own API keys (hosted mode)",
+        "description": "Newest first. A key's secret is never shown again after it is made; `prefix` tells keys apart.",
+        "x-maquettiste-role": "viewer",
+        "responses": {
+          "200": {
+            "description": "The keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyInfo"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "01M3P5B7C9D1E3F5G7H9J1K3M5",
+                    "name": "Claude Desktop",
+                    "prefix": "mq_Xb4kQ",
+                    "createdUtc": "2026-12-14T09:12:03+00:00",
+                    "lastUsedUtc": "2026-12-14T10:40:00+00:00"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "createApiKey",
+        "summary": "Make a personal API key (hosted mode)",
+        "description": "The answer holds the key itself (`secret`), shown this once. The key acts with the caller's role, whatever it becomes later. Only a signed-in session makes keys: a caller using an API key gets 403 `key-cannot-make-keys`.",
+        "x-maquettiste-role": "viewer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyCreateRequest"
+              },
+              "example": {
+                "name": "Claude Desktop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "The caller uses an API key (`key-cannot-make-keys`), or must change its password first (`password-change-required`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "API keys are made from a signed-in session, not with another API key.",
+                  "status": 403,
+                  "code": "key-cannot-make-keys"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          }
+        }
+      }
+    },
+    "/api/account/keys/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Ulid"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "deleteApiKey",
+        "summary": "Delete one of the caller's own API keys (hosted mode)",
+        "description": "The key stops working at once. Another account's key is `not-found`.",
+        "x-maquettiste-role": "viewer",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or the caller has no key with that id (`not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "listUsers",
+        "summary": "Every account on the server (hosted mode)",
+        "description": "Ordered by user name. No secrets.",
+        "x-maquettiste-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserInfo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "createUser",
+        "summary": "Add an account with a one-time link or a temporary password (hosted mode)",
+        "description": "`credential: link` answers a one-time link (7 days) the admin gives the person, who sets a password with it.\n`credential: password` answers a generated temporary password the person must change at the first sign-in.\nEither is shown this once. The account is `active`.\n",
+        "x-maquettiste-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateRequest"
+              },
+              "example": {
+                "username": "dana",
+                "displayName": "Dana Reyes",
+                "email": "dana@example.com",
+                "role": "editor",
+                "credential": "link"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          },
+          "409": {
+            "description": "The user name is taken (`username-taken`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/AccountInputInvalid"
+          }
+        }
+      }
+    },
+    "/api/users/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Ulid"
+          }
+        }
+      ],
+      "patch": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "updateUser",
+        "summary": "Change an account's role, name or email, or block it (hosted mode)",
+        "description": "Members left out stay as they are; `email: null` clears the email. `blocked: true` blocks an account (its\nsessions end and its keys stop); `blocked: false` makes a blocked account active again (a pending one is approved\nwith `POST /api/users/{id}/approve`). A role change applies to the account's next request. The account's open\neditors get `session.changed`.\n",
+        "x-maquettiste-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateRequest"
+              },
+              "example": {
+                "role": "viewer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or no account has that id (`not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/LastAdmin"
+          },
+          "422": {
+            "$ref": "#/components/responses/AccountInputInvalid"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "deleteUser",
+        "summary": "Delete an account, or reject a sign-up request (hosted mode)",
+        "description": "Its sessions end and its API keys are deleted. What it changed in the model stays.",
+        "x-maquettiste-role": "admin",
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or no account has that id (`not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/LastAdmin"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/link": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Ulid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "createUserLink",
+        "summary": "Give an account a new one-time link; also the password reset (hosted mode)",
+        "description": "Clears the account's password, replaces any earlier link and ends its sessions; the person sets a new password\nwith the link (7 days). Its API keys keep working. A pending account is approved first (409 `account-pending`).\n",
+        "x-maquettiste-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The new link, shown this once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCredential"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or no account has that id (`not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account waits for approval (`account-pending`), or it is the last active admin with a password (`last-admin`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/approve": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Ulid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "operationId": "approveUser",
+        "summary": "Approve a sign-up request with a role (hosted mode)",
+        "description": "The account becomes `active` with the role given and can sign in with the password it chose. Rejecting is `DELETE /api/users/{id}`.",
+        "x-maquettiste-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserApproveRequest"
+              },
+              "example": {
+                "role": "viewer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Local mode (`not-hosted`), or no account has that id (`not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account is not pending (`not-pending`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/server/settings": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "getServerSettings",
+        "summary": "The server's own settings (hosted mode)",
+        "description": "Every account reads the same flags in `GET /api/session` (`server`).",
+        "x-maquettiste-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "saveServerSettings",
+        "summary": "Save the server's own settings (hosted mode)",
+        "description": "Every member is sent. Takes effect at once; every connection gets `session.changed`.",
+        "x-maquettiste-role": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettings"
+              },
+              "example": {
+                "signUpRequests": true,
+                "assistantForViewers": true,
+                "generationWrites": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotHosted"
           }
         }
       }
@@ -565,7 +1413,8 @@
         ],
         "operationId": "saveSettings",
         "summary": "Save maquettiste.json (conventions, type maps, outputs, packs)",
-        "x-maquettiste-role": "admin",
+        "description": "Editors save the settings (tags, locales, conventions and the rest are model content). Only an admin changes `branding`: an editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`.",
+        "x-maquettiste-role": "editor",
         "x-engine-addition": "E3 ModelStore.SaveSettingsAsync",
         "parameters": [
           {
@@ -600,6 +1449,22 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "The caller's role is below editor (`forbidden`), or an editor's save changes `branding` (`branding-admin-only`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Only administrators change branding.",
+                  "status": 403,
+                  "code": "branding-admin-only"
+                }
+              }
+            }
           },
           "409": {
             "description": "The file changed on disk since it was loaded; `current` is the disk version.",
@@ -740,7 +1605,7 @@
         "operationId": "savePackSettings",
         "summary": "Save one pack's entry of maquettiste.json",
         "description": "Replaces `packs.<pack>` (enabled, output, parameters) and nothing else in the file, with the settings ETag; an empty object removes the entry. The save is validated as `saveSettings` is (MQ6023 and MQ6024 among its diagnostics) and publishes `project.changed`.",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.SavePackSettingsAsync(pack, section, expectedHash)",
         "parameters": [
           {
@@ -4404,7 +5269,7 @@
         "operationId": "saveDiagram",
         "summary": "Save diagram membership, positions and viewport with If-Match",
         "description": "The same save as `PUT /api/model/elements/{id}`, restricted to diagrams. The editor debounces position changes (500 ms) and, on `409`, re-applies its positions and viewport onto the disk version and retries once.",
-        "x-maquettiste-role": "viewer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "ModelStore.SaveAsync(id, json, expectedHash, ChangeSource.Editor)",
         "parameters": [
           {
@@ -6811,7 +7676,7 @@
         "operationId": "startPlan",
         "summary": "Start a dry run as a job",
         "description": "Queues a plan job and returns it at once. Join the realtime group `job:{id}` for `job.progress` and\n`job.completed`, then read `GET /api/jobs/{id}` once, so an event sent before the join is not missed. The\nfunctions force `includeDiffs: false`, `stageBarriers: false` and `lock: wait`; `mode` is ignored (a plan is\nalways a dry run). `against` diffs the schema from a model snapshot for this plan instead of the committed\nphysical snapshots, which its apply leaves alone; the functions take snapshot ids only, so a folder, or an id\nthat names no snapshot, is 400 `bad-request`. `units` and `elements` limit the plan to some units (scoped\ngeneration): it holds those units only, and its apply writes their files and leaves every other file alone.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "JobQueue.TryEnqueue(new JobRequest(JobKind.Plan, request, null))",
         "requestBody": {
           "required": false,
@@ -7106,8 +7971,8 @@
         ],
         "operationId": "startApply",
         "summary": "Apply a plan by id as a job",
-        "description": "The job's `applyResult.outcome` is `stale` (with `staleUnits` and `stalePaths`, nothing written) when any input or planned path changed since planning, `failed` when the plan is unknown or its stored bytes are gone, `invalid` when the plan or the model now has errors. Only `failed` (and `cancelled`) change the job's `state`; a `stale`, `invalid` or `conflicts` apply is a job in state `succeeded`, so check `applyResult.outcome`.",
-        "x-maquettiste-role": "maintainer",
+        "description": "The job's `applyResult.outcome` is `stale` (with `staleUnits` and `stalePaths`, nothing written) when any input or planned path changed since planning, `failed` when the plan is unknown or its stored bytes are gone, `invalid` when the plan or the model now has errors. Only `failed` (and `cancelled`) change the job's `state`; a `stale`, `invalid` or `conflicts` apply is a job in state `succeeded`, so check `applyResult.outcome`. In hosted mode, while the server setting `generationWrites` is off, nothing is queued and the answer is 409 `generation-writes-off`; plans, diffs, previews and explain still run.",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "JobQueue.TryEnqueue(new JobRequest(JobKind.Apply, null, planId))",
         "requestBody": {
           "required": true,
@@ -7146,6 +8011,22 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          },
+          "409": {
+            "description": "Hosted mode: writing generated files is off on this server (`generation-writes-off`); an admin turns it on in the server settings.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Writing generated files is off on this server.",
+                  "status": 409,
+                  "code": "generation-writes-off"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/QueueFull"
@@ -7189,7 +8070,7 @@
         "operationId": "clearJobHistory",
         "summary": "Clear the run history and its stored plans",
         "description": "Deletes every finished job record (succeeded, failed, cancelled) and every stored plan that no queued or running job\nnames. Queued and running jobs and the plan an apply job of theirs names are kept; so is a plan still being made and,\nwhile a plan job runs, every plan no cleared job names. Applying needs the stored plan, so a plan not yet applied must be\nmade again. Sends `jobs.cleared` to every connection.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "JobQueue.ClearHistoryAsync",
         "responses": {
           "200": {
@@ -7421,7 +8302,7 @@
         "operationId": "cancelJob",
         "summary": "Cancel a queued or running job",
         "description": "A queued job is removed and recorded `cancelled` at once; a running one stops within one second and its `job.completed` follows.",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "JobQueue.Cancel (then JobQueue.GetAsync for the body)",
         "responses": {
           "202": {
@@ -7453,7 +8334,7 @@
         ],
         "operationId": "previewTemplate",
         "summary": "Render one unit against one element, with no writes",
-        "description": "The Database workspace's DDL preview calls `sql-ddl`/`table` with a table file's id and `sql-ddl`/`schema` with a database id.\nThe unit renders even when its `where` filter would not plan it. A model with errors returns the errors and no\nfiles. An element outside the unit's scope (another kind than its `each`, one its selector does not return, an\nelement for a `model` unit, or none for an element unit) returns MQ6026 and no files, before anything renders\n(pointer `/units/<i>/for` of the pack's `pack.json`).\nWith `unitOverride`, `overlay` or `parameters` the unit renders with unsaved text (generation-ui.md section 5.2): the\npack loads even when disabled, the sandbox limits apply and the render has a deadline of 4 x `limits.scriptTimeoutMs`,\nor 8000 ms when it is 0 (MQ6007 when it is hit). Unsaved text is code the server runs, so such a request needs the\nmaintainer role (403 below it). Nothing is written.\n\nBounds (generation-ui.md section 5.2): only this unit is rendered, for this element, and no unit is planned. The\nserver keeps a preview session per pack (the model validated and resolved once per model version, shared with\nvalidation; the pack; schema diffs computed per database on first read), reused until the model, the settings, the\npack's files or the committed schema snapshots change. A unit whose one render covers the whole model (`for: model`),\na database or a locale renders all of it, so the editor sends it only when the user asks.\n",
+        "description": "The Database workspace's DDL preview calls `sql-ddl`/`table` with a table file's id and `sql-ddl`/`schema` with a database id.\nThe unit renders even when its `where` filter would not plan it. A model with errors returns the errors and no\nfiles. An element outside the unit's scope (another kind than its `each`, one its selector does not return, an\nelement for a `model` unit, or none for an element unit) returns MQ6026 and no files, before anything renders\n(pointer `/units/<i>/for` of the pack's `pack.json`).\nWith `unitOverride`, `overlay` or `parameters` the unit renders with unsaved text (generation-ui.md section 5.2): the\npack loads even when disabled, the sandbox limits apply and the render has a deadline of 4 x `limits.scriptTimeoutMs`,\nor 8000 ms when it is 0 (MQ6007 when it is hit). Unsaved text is code the server runs, so such a request needs the\neditor role (403 below it). Nothing is written.\n\nBounds (generation-ui.md section 5.2): only this unit is rendered, for this element, and no unit is planned. The\nserver keeps a preview session per pack (the model validated and resolved once per model version, shared with\nvalidation; the pack; schema diffs computed per database on first read), reused until the model, the settings, the\npack's files or the committed schema snapshots change. A unit whose one render covers the whole model (`for: model`),\na database or a locale renders all of it, so the editor sends it only when the user asks.\n",
         "x-maquettiste-role": "viewer",
         "x-maquettiste-engine": "GenerationService.PreviewAsync(pack, unit, elementId, options)",
         "parameters": [
@@ -7588,7 +8469,7 @@
         ],
         "operationId": "unitPaths",
         "summary": "A unit's scope, and the output paths of the elements asked for, with collisions and root checks",
-        "description": "Plans this unit alone as the planner does (its scope, then `generation.skip` hints, then its filter) and renders\nnothing for that: `count` is how many elements it plans and `elements` lists them (up to `limit`, default 200, at most\n2000) with their names and kinds, which is what an element picker shows. Output paths are rendered only for\n`elementIds`, the elements the caller asks for (at most 20; more is 400): `count` and `elements` are then those of the\nlisted elements the unit plans, `rendered` how many were rendered, and `paths` their files. Without `elementIds`\nnothing is rendered (generation-ui.md section 5.2, \"Bounds\"). `wide` is true for a unit whose one render covers the\nwhole model, a database or a locale (`for: model`, `each locale`, a selector that returns databases): its paths come\nwith a preview the user asks for. Diagnostics carry MQ6019 (the pattern cannot stay under an allowed root), MQ6020\n(two of the rendered elements render the same path), MQ6005 (paths that differ only by case), MQ6004 per refused\npath, and MQ6007 when the deadline (4 x `limits.scriptTimeoutMs`, or 8000 ms when it is 0) is hit. With\n`unitOverride`, `overlay` or `parameters` it uses unsaved text, which needs the maintainer role (403 below it).\nNothing is written.\n",
+        "description": "Plans this unit alone as the planner does (its scope, then `generation.skip` hints, then its filter) and renders\nnothing for that: `count` is how many elements it plans and `elements` lists them (up to `limit`, default 200, at most\n2000) with their names and kinds, which is what an element picker shows. Output paths are rendered only for\n`elementIds`, the elements the caller asks for (at most 20; more is 400): `count` and `elements` are then those of the\nlisted elements the unit plans, `rendered` how many were rendered, and `paths` their files. Without `elementIds`\nnothing is rendered (generation-ui.md section 5.2, \"Bounds\"). `wide` is true for a unit whose one render covers the\nwhole model, a database or a locale (`for: model`, `each locale`, a selector that returns databases): its paths come\nwith a preview the user asks for. Diagnostics carry MQ6019 (the pattern cannot stay under an allowed root), MQ6020\n(two of the rendered elements render the same path), MQ6005 (paths that differ only by case), MQ6004 per refused\npath, and MQ6007 when the deadline (4 x `limits.scriptTimeoutMs`, or 8000 ms when it is 0) is hit. With\n`unitOverride`, `overlay` or `parameters` it uses unsaved text, which needs the editor role (403 below it).\nNothing is written.\n",
         "x-maquettiste-role": "viewer",
         "x-maquettiste-engine": "GenerationService.PathsAsync(pack, unit, elementIds, options, limit)",
         "parameters": [
@@ -7727,7 +8608,7 @@
         "operationId": "createPack",
         "summary": "Create a pack from empty or from a pack of this project",
         "description": "`from` is `empty` (one `each entity` unit and its template) or the name of a pack of this project, whose files are copied with the new name in `pack.json`. `pack.json` is written in canonical form. 409 when the folder exists.",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.CreatePackAsync(name, from)",
         "requestBody": {
           "required": true,
@@ -7833,7 +8714,7 @@
         "operationId": "savePack",
         "summary": "Save the whole pack.json document in canonical form",
         "description": "Every member is kept (`version`, `description`, `engine`, `scripts`, `usesSchemaDiff`, `units`, `parameters`, `parameterSchema`). A schema failure (MQ6001, MQ6021) or a `name` that is not the folder is 422 and writes nothing; unit problems (MQ6019, MQ6022) are saved and reported in `diagnostics`.",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.SavePackAsync(pack, document, expectedHash)",
         "parameters": [
           {
@@ -7914,7 +8795,7 @@
         "operationId": "deletePack",
         "summary": "Remove a pack, leaving the files it generated on disk",
         "description": "`If-Match` carries the `pack.json` hash read. Removes the `packs.<pack>` entry of `maquettiste.json` (through the settings\nsave), then the folder `.maquettiste/templates/<pack>/`, then the pack's manifest and its unit states.\nThe files the pack generated stay on disk and are no longer tracked: `untracked` lists them. Waits for a generation run in\nprogress. 409 when `pack.json` changed (or `maquettiste.json` kept changing meanwhile); 422 (nothing removed) when the settings save is refused. Sends `project.changed`\nwhen the settings changed, then `templates.changed` (empty `files`) and `packs.changed`.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.DeletePackAsync(pack, expectedHash)",
         "parameters": [
           {
@@ -7987,7 +8868,7 @@
         "operationId": "renamePack",
         "summary": "Rename a pack, keeping the files it generated tracked",
         "description": "`If-Match` carries the `pack.json` hash read. The new name follows the pack-name rule (lowercase letters and digits separated\nby single hyphens, starting with a letter) and must not be used by another pack folder, a `packs.<name>` settings entry or\nthe manifests of a former pack. Moves the `packs.<pack>` entry of `maquettiste.json` to `packs.<name>` with its values\n(through the settings save), renames the folder `.maquettiste/templates/<pack>/` (never a copy), writes the new name into\n`pack.json`, and moves the pack's manifest and its unit states, so the files it generated stay tracked\nand no later run deletes them as orphans. Generation hints keyed by the old name are listed in `hints` and left as they are:\nthe editor moves them with one model batch after the rename, so they are one undo step.\nWith `dryRun` every check runs and the answer says what would move, writing nothing. Waits for a generation run in\nprogress. 409 when `pack.json` changed (or `maquettiste.json` kept changing meanwhile); 422 (nothing changed) when the\nname is refused or the settings save is. Sends `project.changed` when the settings changed, then\n`templates.changed` (empty `files`) for both names and `packs.changed`. The ETag is the new `pack.json` hash.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.RenamePackAsync(pack, newName, expectedHash)",
         "parameters": [
           {
@@ -8141,7 +9022,7 @@
         "operationId": "putPackFile",
         "summary": "Write one pack file",
         "description": "`If-Match` with the hash read, or `If-None-Match: *` to create. The text must be UTF-8 with no NUL, at most 1 MB. A template\nthat fails to parse is saved and its MQ6003 diagnostics returned (GU6). `path=pack.json` is 400: `pack.json` is saved whole\nthrough `PUT /api/packs/{pack}`. A path that leaves the pack folder, lexically or through a link, is 400.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.WritePackFileAsync(pack, path, text, expectedHash)",
         "parameters": [
           {
@@ -8246,7 +9127,7 @@
         "operationId": "deletePackFile",
         "summary": "Delete one pack file",
         "description": "Refused (409, `referenced`) while a unit names the file or a template includes it; `diagnostics` says which.",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.DeletePackFileAsync(pack, path, expectedHash)",
         "parameters": [
           {
@@ -8309,7 +9190,7 @@
         "operationId": "movePackFile",
         "summary": "Move one pack file, optionally rewriting the units that name it",
         "description": "`If-Match` carries the source file's hash. The target must not exist. With `updateUnits` the unit templates, companion\ntemplates and scripts of `pack.json` that name `from` are rewritten (canonical) in the same write, and\n`expectedPackHash` (the `pack.json` hash read) is required. 409 when either hash is stale, or (`referenced`) while a\ntemplate includes `from`, or while a unit names it and `updateUnits` is not set.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "GenerationService.MovePackFileAsync(pack, move, expectedHash)",
         "parameters": [
           {
@@ -8459,7 +9340,7 @@
         "operationId": "putExtensionFile",
         "summary": "Write one extension file",
         "description": "`If-Match` with the hash read, or `If-None-Match: *` to create. The text must be UTF-8 with no NUL, at most 1 MB, and the\nwrite goes through the engine's model write guard. A schema must be JSON that passes `extension.json`, else 422 with its\nMQ5004 diagnostics and nothing written; it is written in canonical form and `text` returns what was written. A rule script is\nwritten as sent, then loaded alone in the sandbox: a syntax error or a registration without an id comes back at once in\n`diagnostics` (MQ5002 with line and column), as does the warning MQ5005 for a top-level `let` or `var`. The model is\nrefreshed before the answer, `project.changed` is published and a validation follows, so the rule's `x/<id>` findings\nreach the Problems panel. A rows script (`seeds/<name>.js`) is written as sent and loaded alone, never run: one that does not\nload or does not register its rows exactly once comes back as MQ7127. A custom kind (`kinds/<type>.json`) must be JSON that\npasses `custom-kind.json`, else 422 (MQ1001, MQ1002); it is written in canonical form, and `diagnostics` carry its own findings\nand the MQ3033 findings of the elements of its type (at most 50, then a line with the count), which never refuse it. A\ncalculation file (`calculated/<name>.js`) is written as sent and loaded alone, never evaluated: MQ5002, MQ5003 and MQ5005 come\nback at once. A path other than `<name>.json`, `rules/<name>.js`, `seeds/<name>.js`, `kinds/<type>.json` or\n`calculated/<name>.js`, or one through a link, is 400.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "ModelStore.WriteExtensionFileAsync(path, text, expectedHash)",
         "parameters": [
           {
@@ -8554,7 +9435,7 @@
         "operationId": "deleteExtensionFile",
         "summary": "Delete one extension file",
         "description": "`If-Match` carries the file's hash. A custom kind that custom elements use is 422, with one MQ1019 per element that would\nlose its kind (at most 50, then a line with the count), and nothing is deleted.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "ModelStore.DeleteExtensionFileAsync(path, expectedHash)",
         "parameters": [
           {
@@ -8622,7 +9503,7 @@
         "operationId": "moveExtensionFile",
         "summary": "Rename one extension file within its kind",
         "description": "`If-Match` carries the source file's hash. The target must not exist and must be of the same kind (a schema stays a\n`<name>.json`, a rule a `rules/<name>.js`, a rows script a `seeds/<name>.js`, a custom kind a `kinds/<type>.json`, a\ncalculation file a `calculated/<name>.js`), else 422.\nA custom kind that custom elements use is 422, with one MQ1019 per element that would lose its kind, as a delete is. Nothing\nelse changes: a seed whose `rowsFrom.script` named the old path reports it missing (MQ7116) until it names the new one.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "x-maquettiste-engine": "ModelStore.MoveExtensionFileAsync(move, expectedHash)",
         "parameters": [
           {
@@ -8954,6 +9835,22 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Hosted mode: the server setting `assistantForViewers` is off and the caller is a viewer (`assistant-off`). A viewer's assistant otherwise reads only (`canApply` false in `GET /api/assist/status`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "The assistant is off for viewers on this server.",
+                  "status": 403,
+                  "code": "assistant-off"
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9370,7 +10267,7 @@
         "operationId": "importSnapshot",
         "summary": "Import an exported snapshot",
         "description": "The body is the archive, `Content-Type: application/zip` (the one body the sign-in gate takes that is not JSON). It is copied\nto the cache folder (512 MB at most), checked (a zip; every entry a safe path of the snapshot layout, no duplicate even\nignoring case, at most 64 MB each, 4 GB together, 500,000 entries, no entry over 1 MB that expands more than 200 times; a\n`snapshot.json` of format 1 and a model format this release reads), rewritten the way the engine writes archives, and loaded\nonce: a document that does not parse (MQ1001), is not canonical (MQ1003) or names an unsupported format (MQ1007) refuses it.\nIt is stored under a new id; the working model is never touched. The host bounds a request body too (536,870,912\nbytes in static-site-hosting 0.4.0, the same 512 MiB): a body over it is the same 413 with `tooLarge` and MQ1011, and\nthe command line (`maquettiste snapshot import`) has no such bound.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "requestBody": {
           "required": true,
           "content": {
@@ -9506,7 +10403,7 @@
         ],
         "operationId": "deleteSnapshot",
         "summary": "Delete a snapshot",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "responses": {
           "204": {
             "description": "Deleted."
@@ -9536,7 +10433,7 @@
         "operationId": "restoreSnapshot",
         "summary": "Replace the working model with a snapshot's content",
         "description": "One operation: refused with 409 `run-locked` while a generation run holds the run lock (the restore then holds it); first a\nsafety snapshot of the working model (`before-restore-<yyyymmdd-hhmmss>`, holding the packs when they are restored); then\nevery document that differs is written and every document the snapshot does not have is deleted, all or nothing, and the\nmodel reloads and publishes one `model.changed`. The packs are restored only when the snapshot holds them and `includePacks`\nis true. Restoring the safety snapshot undoes it (`undo` says so); the editor's undo stack is not involved. The body is\noptional.\n",
-        "x-maquettiste-role": "maintainer",
+        "x-maquettiste-role": "editor",
         "requestBody": {
           "required": false,
           "content": {
@@ -9876,6 +10773,33 @@
         }
       }
     },
+    "session.changed": {
+      "post": {
+        "tags": [
+          "realtime"
+        ],
+        "operationId": "realtimeSessionChanged",
+        "summary": "Realtime event `session.changed` (group: the account's connections; (all) after a server settings change)",
+        "description": "Delivered over the host hub `/_host/realtime`, not as an HTTP request. Hosted mode only. Sent to an account's own connections (`PublishToUserAsync` with its user name) when an admin changes its role, display name or email, blocks or deletes it, or gives it a new one-time link, and when its password changes; sent to every connection when an admin saves the server settings. The editor reads `GET /api/session` again; a 401 there sends it to the sign-in page.",
+        "x-realtime-group": "(the account; all for server settings)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealtimeSessionChanged"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Not applicable; realtime events have no response."
+          }
+        }
+      }
+    },
     "site.deployed": {
       "post": {
         "tags": [
@@ -9910,12 +10834,17 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "mq_session",
-        "description": "Set by `POST /api/session`. Host-only, HttpOnly, SameSite=Strict; protected with the host's data-protection keys; carries the user name, role, issue time and a fingerprint of the editor token."
+        "description": "Set by `POST /api/session`. Host-only, HttpOnly, SameSite=Strict; protected with the host's data-protection keys; honoured for 7 days. Local mode it carries the user name, role, issue time and a fingerprint of the editor token; hosted mode the account id, its security stamp and the issue time."
       },
       "editorToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "`Authorization: Bearer <MAQUETTISTE_EDITOR_TOKEN>`, the secret site variable. For the CLI, scripts and tests. Compared in fixed time. In local mode with no token set, the editor is open and every caller is the local admin with neither scheme (see the authentication notes in `info`)."
+        "description": "`Authorization: Bearer <MAQUETTISTE_EDITOR_TOKEN>`, the secret site variable, local mode only. For the CLI, scripts and tests. Compared in fixed time. In local mode with no token set, the editor is open and every caller is the local admin with neither scheme (see the authentication notes in `info`)."
+      },
+      "accountKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "`Authorization: Bearer mq_<43 base64url characters>`, a personal API key, hosted mode only. Acts with its owner's current role; stops working when the owner is blocked, pending or deleted, or the key is deleted."
       }
     },
     "parameters": {
@@ -10134,7 +11063,7 @@
     },
     "responses": {
       "Forbidden": {
-        "description": "The caller's role is below the one the operation needs (`forbidden`).",
+        "description": "The caller's role is below the one the operation needs (`forbidden`), or, hosted mode, the account must change its password first (`password-change-required`).",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -10142,9 +11071,57 @@
             },
             "example": {
               "type": "about:blank",
-              "title": "This needs the maintainer role.",
+              "title": "This needs the editor role.",
               "status": 403,
               "code": "forbidden"
+            }
+          }
+        }
+      },
+      "NotHosted": {
+        "description": "The server runs in local mode, which has no accounts (`not-hosted`).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "This server runs in local mode, which has no accounts.",
+              "status": 404,
+              "code": "not-hosted"
+            }
+          }
+        }
+      },
+      "LastAdmin": {
+        "description": "The change would leave the server without an active admin that has a password (`last-admin`; an admin waiting on a one-time link does not count); nothing changed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "The server needs at least one active admin.",
+              "status": 409,
+              "code": "last-admin"
+            }
+          }
+        }
+      },
+      "AccountInputInvalid": {
+        "description": "A field is not valid: `invalid-username` (3 to 64 characters of `a-z 0-9 . _ -`), `invalid-email`, `weak-password` (fewer than 12 characters), `passwords-differ` (form posts: `confirm` is not `password`), or `bad-request` for another field.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "A password needs at least 12 characters.",
+              "status": 422,
+              "code": "weak-password"
             }
           }
         }
@@ -10258,7 +11235,7 @@
         }
       },
       "TooManyRequests": {
-        "description": "Too many failed sign-ins from this address (`too-many-attempts`); five per minute.",
+        "description": "Too many failed sign-ins, sign-up requests, one-time link uses or current-password checks from this address (`too-many-attempts`); five per minute.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -10336,7 +11313,26 @@
               "assist-busy",
               "run-locked",
               "snapshot-read-only",
-              "snapshot-unsupported"
+              "snapshot-unsupported",
+              "not-hosted",
+              "bad-credentials",
+              "account-pending",
+              "account-blocked",
+              "password-change-required",
+              "wrong-password",
+              "weak-password",
+              "passwords-differ",
+              "invalid-username",
+              "invalid-email",
+              "username-taken",
+              "invalid-link",
+              "sign-up-off",
+              "not-pending",
+              "last-admin",
+              "generation-writes-off",
+              "assistant-off",
+              "key-cannot-make-keys",
+              "branding-admin-only"
             ]
           },
           "traceId": {
@@ -10345,14 +11341,23 @@
         }
       },
       "SignInRequest": {
+        "description": "`token` in local mode; `username` and `password` in hosted mode. A missing member is a failed sign-in.",
         "type": "object",
-        "required": [
-          "token"
-        ],
         "properties": {
           "token": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Local mode; the editor token."
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Hosted mode; any case."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Hosted mode."
           },
           "returnUrl": {
             "type": "string",
@@ -10365,18 +11370,43 @@
         "required": [
           "name",
           "displayName",
-          "role"
+          "role",
+          "id",
+          "email",
+          "mustChangePassword"
         ],
         "properties": {
           "name": {
             "type": "string",
-            "description": "The name realtime presence and PublishToUserAsync use."
+            "description": "The name realtime presence and PublishToUserAsync use: the account's user name in hosted mode; `local` (or `MAQUETTISTE_LOCAL_USER`) or `token` in local mode."
           },
           "displayName": {
             "type": "string"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "id": {
+            "description": "The account id in hosted mode; null in local mode.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ulid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's email in hosted mode, when it has one; null in local mode."
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "Hosted mode: the account signed in with a temporary password and reaches only `/account/password` until it changes it. Always false in local mode."
           }
         }
       },
@@ -10385,16 +11415,17 @@
         "enum": [
           "viewer",
           "editor",
-          "maintainer",
           "admin"
-        ]
+        ],
+        "description": "`viewer` < `editor` < `admin`; each includes the one before (see the authentication notes in `info`)."
       },
       "SessionInfo": {
         "type": "object",
         "required": [
           "user",
           "via",
-          "mode"
+          "mode",
+          "server"
         ],
         "properties": {
           "user": {
@@ -10405,8 +11436,10 @@
             "enum": [
               "local",
               "token",
-              "cookie"
-            ]
+              "cookie",
+              "key"
+            ],
+            "description": "`local` on an open editor, `token` for the editor token as a bearer, `cookie` for a session cookie, `key` for an API key (hosted mode)."
           },
           "mode": {
             "type": "string",
@@ -10414,6 +11447,381 @@
               "local",
               "hosted"
             ]
+          },
+          "server": {
+            "description": "Hosted mode: the server settings the editor needs; null in local mode.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ServerSettings": {
+        "description": "Settings of a hosted server, kept with its accounts and never in the model. All three are read and saved together.",
+        "type": "object",
+        "required": [
+          "signUpRequests",
+          "assistantForViewers",
+          "generationWrites"
+        ],
+        "properties": {
+          "signUpRequests": {
+            "type": "boolean",
+            "description": "People may ask for an account at `/signup`; each request waits as a `pending` viewer until an admin approves it. Off by default."
+          },
+          "assistantForViewers": {
+            "type": "boolean",
+            "description": "Viewers may use the assistant (read-only for them). On by default."
+          },
+          "generationWrites": {
+            "type": "boolean",
+            "description": "Generation may write files on the server (`POST /api/generate/apply`); plans, diffs, previews and explain run either way. Off by default."
+          }
+        }
+      },
+      "UserStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "pending",
+          "blocked"
+        ],
+        "description": "`pending`: a sign-up request an admin has not approved; `blocked`: cannot sign in and its keys do not work."
+      },
+      "UserInfo": {
+        "description": "An account as admins see it; never a password, hash or link.",
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "email",
+          "role",
+          "status",
+          "mustChangePassword",
+          "linkExpiresUtc",
+          "createdUtc",
+          "lastSignInUtc"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Ulid"
+          },
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9._-]{3,64}$",
+            "description": "Unique whatever the case; stored in lower case. It does not change."
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "The account has a temporary password it must change at the next sign-in."
+          },
+          "linkExpiresUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When an unused one-time link expires; null when none waits. While one waits, the account has no password."
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSignInUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "example": {
+          "id": "01M3P4Q5R6S7T8V9W0X1Y2Z3A4",
+          "username": "dana",
+          "displayName": "Dana Reyes",
+          "email": "dana@example.com",
+          "role": "editor",
+          "status": "active",
+          "mustChangePassword": false,
+          "linkExpiresUtc": null,
+          "createdUtc": "2026-12-14T09:00:00+00:00",
+          "lastSignInUtc": "2026-12-14T09:05:12+00:00"
+        }
+      },
+      "UserCreateRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "displayName",
+          "role",
+          "credential"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "3 to 64 characters of `a-z 0-9 . _ -`, any case (stored in lower case)."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "credential": {
+            "type": "string",
+            "enum": [
+              "link",
+              "password"
+            ],
+            "description": "`link`: a one-time link the person sets a password with; `password`: a temporary password they change at the first sign-in."
+          }
+        }
+      },
+      "UserUpdateRequest": {
+        "description": "Members left out stay as they are.",
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null clears it."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "`true` blocks the account; `false` makes a blocked account active again."
+          }
+        }
+      },
+      "UserApproveRequest": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "UserCredential": {
+        "description": "An account with what the admin gives the person, shown this once. Exactly one of `link` and `password` is set.",
+        "type": "object",
+        "required": [
+          "user",
+          "link",
+          "password"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserInfo"
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "The one-time link, an absolute URL on this server (`https://<host>/invite/<token>`), valid 7 days."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The temporary password; the person changes it at the first sign-in."
+          }
+        },
+        "example": {
+          "user": {
+            "id": "01M3P4Q5R6S7T8V9W0X1Y2Z3A4",
+            "username": "dana",
+            "displayName": "Dana Reyes",
+            "email": "dana@example.com",
+            "role": "editor",
+            "status": "active",
+            "mustChangePassword": false,
+            "linkExpiresUtc": "2026-12-21T09:00:00+00:00",
+            "createdUtc": "2026-12-14T09:00:00+00:00",
+            "lastSignInUtc": null
+          },
+          "link": "https://maquettiste.example.com/invite/3q2-7wEXAMPLEtokenvalueX9a",
+          "password": null
+        }
+      },
+      "SignUpRequest": {
+        "type": "object",
+        "required": [
+          "displayName",
+          "username",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "username": {
+            "type": "string",
+            "description": "3 to 64 characters of `a-z 0-9 . _ -`, any case."
+          },
+          "email": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "At least 12 characters."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "Form posts; must equal `password` (else `passwords-differ`)."
+          }
+        }
+      },
+      "InviteAcceptRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "description": "At least 12 characters."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "Form posts; must equal `password` (else `passwords-differ`)."
+          }
+        }
+      },
+      "PasswordChangeRequest": {
+        "type": "object",
+        "required": [
+          "current",
+          "next"
+        ],
+        "properties": {
+          "current": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "description": "At least 12 characters."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "Form posts; must equal `next` (else `passwords-differ`)."
+          }
+        }
+      },
+      "ApiKeyInfo": {
+        "description": "A personal API key, without its secret.",
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "createdUtc",
+          "lastUsedUtc"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Ulid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first 8 characters of the key (`mq_` and five more), to tell keys apart."
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Updated at most once a minute."
+          }
+        }
+      },
+      "ApiKeyCreateRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "What the key is for, such as \"Claude Desktop\" or \"CI pull\"."
+          }
+        }
+      },
+      "ApiKeyCreated": {
+        "type": "object",
+        "required": [
+          "key",
+          "secret"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ApiKeyInfo"
+          },
+          "secret": {
+            "type": "string",
+            "pattern": "^mq_[A-Za-z0-9_-]{43}$",
+            "description": "The key itself, shown this once: `Authorization: Bearer <secret>`."
           }
         }
       },
@@ -13639,6 +15047,10 @@
                 "type": "null"
               }
             ]
+          },
+          "savedBy": {
+            "type": "string",
+            "description": "Added by the functions, hosted mode, on a `conflict` outcome: the display name of the account whose save through this server made the disk version, when the server knows it (kept in memory only). Left out otherwise."
           },
           "current": {
             "description": "The new document when saved; the disk version on conflict.",
@@ -25914,7 +27326,7 @@
             "description": "An element id or a resolved table key; `null` for a `model` unit."
           },
           "unitOverride": {
-            "description": "The unsaved unit used instead of the saved one; its `id` must equal `unit` (else 400). Needs maintainer.",
+            "description": "The unsaved unit used instead of the saved one; its `id` must equal `unit` (else 400). Needs the editor role.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PackUnit"
@@ -25925,7 +27337,7 @@
             ]
           },
           "overlay": {
-            "description": "Pack-relative path to unsaved text of templates, partials and scripts (not `pack.json`). Needs maintainer.",
+            "description": "Pack-relative path to unsaved text of templates, partials and scripts (not `pack.json`). Needs the editor role.",
             "type": [
               "object",
               "null"
@@ -25935,7 +27347,7 @@
             }
           },
           "parameters": {
-            "description": "Effective parameter values used instead of the defaults and project values. Needs maintainer.",
+            "description": "Effective parameter values used instead of the defaults and project values. Needs the editor role.",
             "type": [
               "object",
               "null"
@@ -26917,7 +28329,7 @@
             ]
           },
           "unitOverride": {
-            "description": "The unsaved unit; its `id` must equal `unit`. Needs maintainer.",
+            "description": "The unsaved unit; its `id` must equal `unit`. Needs the editor role.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PackUnit"
@@ -26928,7 +28340,7 @@
             ]
           },
           "overlay": {
-            "description": "Pack-relative path to unsaved text. Needs maintainer.",
+            "description": "Pack-relative path to unsaved text. Needs the editor role.",
             "type": [
               "object",
               "null"
@@ -26938,7 +28350,7 @@
             }
           },
           "parameters": {
-            "description": "Unsaved parameter values. Needs maintainer.",
+            "description": "Unsaved parameter values. Needs the editor role.",
             "type": [
               "object",
               "null"
@@ -29666,6 +31078,7 @@
         "required": [
           "connectionId",
           "user",
+          "displayName",
           "elementId",
           "workspace",
           "updatedUtc"
@@ -29675,7 +31088,12 @@
             "type": "string"
           },
           "user": {
-            "type": "string"
+            "type": "string",
+            "description": "The user name (`SessionUser.name`)."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name to show (`SessionUser.displayName`); in hosted mode the account's current display name."
           },
           "elementId": {
             "type": [
@@ -29729,6 +31147,10 @@
               "translationsTruncated": {
                 "type": "boolean",
                 "description": "`translations` was dropped to fit 200 KB; the editor refetches the index for its content locale."
+              },
+              "by": {
+                "type": "string",
+                "description": "Hosted mode: the display name of the signed-in account whose request made the change. Left out for disk changes and when unknown."
               }
             }
           }
@@ -29962,6 +31384,30 @@
               "$ref": "#/components/schemas/PresenceEntry"
             }
           }
+        }
+      },
+      "RealtimeSessionChanged": {
+        "description": "`session.changed`, hosted mode: something about the caller's account or the server settings changed; read `GET /api/session` again.",
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "role",
+              "profile",
+              "blocked",
+              "deleted",
+              "password",
+              "settings"
+            ],
+            "description": "`role`, `profile` (display name or email), `blocked`, `deleted` or `password` (a new password or a new one-time link) for the account; `settings` for the server settings, sent to every connection."
+          }
+        },
+        "example": {
+          "reason": "role"
         }
       },
       "RealtimeSiteDeployed": {

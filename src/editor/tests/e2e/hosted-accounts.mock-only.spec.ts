@@ -1,0 +1,60 @@
+// Hosted mode and named accounts (mock `?mock=hosted`): a viewer sees the editor read-only with a badge, and an administrator
+// creates a user (the link is shown once) and approves a sign-up request in Settings › Users.
+import { card, expect, openEditor, test } from "./fixtures";
+
+test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted,role-viewer");
+  await expect(page.getByTestId("viewer-badge")).toHaveText("Viewer");
+  await card(page, "Invoice").click();
+  const name = page.getByTestId("inspector").getByRole("textbox", { name: "Name", exact: true });
+  await expect(name).toHaveValue("Invoice");
+  await expect(name).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  // The assistant stays open to a viewer.
+  await expect(page.getByTestId("assistant-toggle")).toBeEnabled();
+  // Users are for administrators.
+  await page.getByTestId("rail-settings").click();
+  await expect(page.getByRole("tab", { name: "Users" })).toHaveCount(0);
+});
+
+test("a viewer is offered no way to create, delete or change an entity", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted,role-viewer");
+  await expect(page.getByTestId("new-entity")).toHaveCount(0);
+  await card(page, "Invoice").click();
+  const inspector = page.getByTestId("inspector");
+  await expect(inspector.getByRole("combobox", { name: "Domain" })).toBeDisabled();
+  await expect(inspector.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+  await inspector.getByRole("button", { name: "Open editor" }).click();
+  await expect(page.getByRole("grid", { name: /attributes/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add attribute" })).toHaveCount(0);
+});
+
+test("an administrator creates a user and approves a request", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted");
+  await expect(page.getByTestId("viewer-badge")).toHaveCount(0);
+  await page.getByTestId("rail-settings").click();
+  await page.getByRole("tab", { name: "Users" }).click();
+  const users = page.getByTestId("users-settings");
+
+  await users.getByTestId("user-new").click();
+  const dialog = page.getByTestId("new-user-dialog");
+  await dialog.getByLabel("Display name").fill("Robin Hale");
+  await dialog.getByLabel("Username").fill("robin");
+  await dialog.getByTestId("new-user-create").click();
+  const secret = page.getByTestId("user-credential");
+  await expect(secret).toContainText("The link works once and expires in 7 days.");
+  await expect(secret.getByTestId("user-secret")).toContainText("/invite/");
+  await secret.getByTestId("user-credential-done").click();
+  await expect(users.getByTestId("user-robin")).toBeVisible();
+
+  const pending = users.getByTestId("pending-sam");
+  await expect(pending).toBeVisible();
+  await pending.getByRole("combobox").selectOption("editor");
+  await pending.getByTestId("approve-sam").click();
+  await expect(users.getByTestId("pending-sam")).toHaveCount(0);
+  await expect(users.getByTestId("user-sam").getByRole("combobox")).toHaveValue("editor");
+
+  // The last administrator cannot be demoted.
+  await users.getByTestId("user-admin").getByRole("combobox").selectOption("viewer");
+  await expect(users.getByTestId("users-error")).toHaveText("There must be at least one administrator.");
+});

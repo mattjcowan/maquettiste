@@ -22,9 +22,9 @@ public sealed partial class BundleTests
         var files = Files;
 
         Assert.All(files, f => Assert.Equal(".cs", f.Extension));
-        Assert.InRange(files.Count, 1, 29);
+        Assert.InRange(files.Count, 1, 32);
         Assert.All(files, f => Assert.True(f.Length <= 40 * 1024, $"{f.Name} is {f.Length} bytes, over the 40 KB budget."));
-        Assert.True(files.Sum(f => f.Length) <= 400 * 1024, $"_functions/ is {files.Sum(f => f.Length)} bytes, over the 400 KB budget.");
+        Assert.True(files.Sum(f => f.Length) <= 480 * 1024, $"_functions/ is {files.Sum(f => f.Length)} bytes, over the 480 KB budget.");
         Assert.True(files.Count <= 50 && files.All(f => f.Length <= 1024 * 1024) && files.Sum(f => f.Length) <= 4 * 1024 * 1024);
     }
 

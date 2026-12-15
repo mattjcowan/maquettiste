@@ -127,7 +127,7 @@ export function scopedUrl(method: string, url: string, id: string | null): { url
 // ---------------------------------------------------------------- query keys
 
 /** Query keys whose data is the same for every scope (they are never hashed with a snapshot). */
-const NEUTRAL_KEYS = new Set(["session", "project", "snapshots", "validationRules", "jobs", "job", "packs"]);
+const NEUTRAL_KEYS = new Set(["session", "users", "apiKeys", "serverSettings", "project", "snapshots", "validationRules", "jobs", "job", "packs"]);
 
 /** The scope a query key belongs to, as part of its hash: `[{snapshot: id}, ...key]` in a snapshot, the key alone otherwise. */
 export function scopedKeyHash(key: QueryKey, id: string | null = scope): string {

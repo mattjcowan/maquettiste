@@ -9,7 +9,8 @@
 #
 # Host names (the host picks the app by the Host header):
 #   MAQUETTISTE_EDITOR_HOST  more names for the editor, comma-separated; default localhost,127.0.0.1. A name that is not local
-#                            (localhost, *.localhost, 127.x.x.x) is public and needs MAQUETTISTE_EDITOR_TOKEN
+#                            (localhost, *.localhost, 127.x.x.x) is public and needs MAQUETTISTE_EDITOR_TOKEN in local mode
+#                            (hosted mode, MAQUETTISTE_MODE=hosted, signs everyone in with named accounts instead)
 #   MAQUETTISTE_ADMIN_HOST   the host's admin app (AI providers, users); default maquettiste-admin.localhost
 #   MAQUETTISTE_TRUST_PROXY  true when a reverse proxy is the only way in: the host then uses its X-Forwarded-* headers
 # The editor always answers at maquettiste.localhost, the site's own domain; any other name never reaches it.
@@ -193,8 +194,18 @@ for dir in "$sites" "$site_dir" "$state"; do
   fi
 done
 
-log "WARNING: never delete or rename the site $site in the host's UI or API. Its data folder is the bind-mounted .maquettiste/," \
-    "and the host deletes a site folder recursively, model included (recovery: git checkout -- .maquettiste)."
+case "${MAQUETTISTE_MODE:-local}" in
+  [Hh][Oo][Ss][Tt][Ee][Dd]) hosted=1 ;;
+  *) hosted=0 ;;
+esac
+if [ "$hosted" = 1 ]; then
+  # Hosted mode keeps the model, the accounts and the outputs in the site's data folder on this volume (model/, server/, output/).
+  log "WARNING: never delete or rename the site $site in the host's UI or API. Its data folder holds the model and the accounts," \
+      "and the host deletes a site folder recursively. Back up the volume."
+else
+  log "WARNING: never delete or rename the site $site in the host's UI or API. Its data folder is the bind-mounted .maquettiste/," \
+      "and the host deletes a site folder recursively, model included (recovery: git checkout -- .maquettiste)."
+fi
 
 # ---------------------------------------------------------------- 2. does the image's zip need deploying?
 needs_deploy=0
@@ -250,7 +261,7 @@ export SiteHosting__ManagementHosts__0
 editor_hosts=$(names "${MAQUETTISTE_EDITOR_HOST:-localhost,127.0.0.1}")
 public_hosts=$(printf '%s' "$editor_hosts" | tr ',' '\n' | grep -Eiv '^(localhost|.+\.localhost|127\.[0-9]+\.[0-9]+\.[0-9]+)$' \
   | paste -sd, - || true)
-if [ -n "$public_hosts" ] && [ -z "${MAQUETTISTE_EDITOR_TOKEN:-}" ]; then
+if [ -n "$public_hosts" ] && [ -z "${MAQUETTISTE_EDITOR_TOKEN:-}" ] && [ "$hosted" = 0 ]; then
   log "MAQUETTISTE_EDITOR_HOST names public hosts ($public_hosts), which need MAQUETTISTE_EDITOR_TOKEN: without a token the editor" \
       "is open to everyone who reaches it. Set a token (for example \$(openssl rand -hex 24)) and start again."
   exit 1

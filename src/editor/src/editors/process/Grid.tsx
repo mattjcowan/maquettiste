@@ -5,6 +5,7 @@
 // Rows are ROW_H high (--mq-row-h); a row's problems show as a badge on its first cell, a cell's marker on the cell.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useCanEdit } from "@/api/access";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -132,9 +133,9 @@ export function Grid<R extends { id: string }>({
   rows,
   columns,
   rowName,
-  onCommit,
-  onAdd,
-  onRemove,
+  onCommit: commitProp,
+  onAdd: addProp,
+  onRemove: removeProp,
   selected,
   onSelect,
   depth,
@@ -145,8 +146,14 @@ export function Grid<R extends { id: string }>({
   empty,
   toolbar,
   addLabel,
-  onReorder,
+  onReorder: reorderProp,
 }: GridProps<R>) {
+  // A viewer, or a snapshot shown as of, sees the rows with no way to change, add, remove or move them.
+  const canEdit = useCanEdit();
+  const onCommit = canEdit ? commitProp : undefined;
+  const onAdd = canEdit ? addProp : undefined;
+  const onRemove = canEdit ? removeProp : undefined;
+  const onReorder = canEdit ? reorderProp : undefined;
   const [dragging, setDragging] = useState<string | null>(null);
   const [active, setActive] = useState({ row: 0, col: 0 });
   const [editing, setEditing] = useState<{ value: string; select?: boolean } | null>(null);

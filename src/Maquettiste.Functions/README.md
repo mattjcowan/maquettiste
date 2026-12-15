@@ -16,7 +16,8 @@ Conventions every handler follows:
   503 `model-unavailable`, anything else 500 `internal` with the trace id, and the failure is logged.
 - Errors are RFC 9457 problems with a stable `code` (`Api.Problem`); bodies are read with `Api.ReadJsonAsync` (4 MB cap,
   JSON only); writes need `If-Match` (`Api.TryGetIfMatch`).
-- `SignInGate` (middleware, order 0) decides the open editor (no token set), cookies and tokens before any handler runs.
+- `SignInGate` (middleware, order 0) decides the open editor (no token set), cookies, tokens and API keys before any handler runs.
+  Roles are `viewer` < `editor` < `admin` (`Api.Require`); local-mode callers are all `admin`.
 - Realtime events stay under `Api.MaxEventBytes` (the host refuses payloads over 256 KB).
 - The assistant (`AssistEndpoints.cs`, `AssistService.cs`; erratum E44) is the one place that talks to the host's `IAiChat`. Its
   handlers check the caller themselves (function calls bypass `[AiAccess]`), `POST /api/assist/chat` answers with server-sent events
@@ -29,6 +30,20 @@ Conventions every handler follows:
   for another read), and lets `POST /api/snapshots/import` through with an `application/zip` body. An import body over the host's
   request bound (536,870,912 bytes in static-site-hosting 0.4.0) answers 413 with `tooLarge` and MQ1011, from `Content-Length` or
   from the reader's 413, instead of the 503 `model-unavailable` the reader's `IOException` would map to.
+
+- Hosted mode (`MAQUETTISTE_MODE=hosted`, read when the functions load): the site's data folder holds `model/` (the model root),
+  `server/` (the accounts) and `output/` (the repo root unless `MAQUETTISTE_REPO_ROOT` is set). `AccountStore.cs` keeps users, API
+  keys and the server settings in `server/accounts.json`, read once and written whole (temporary file, then move) under a lock;
+  passwords are PBKDF2-SHA256 with 600,000 iterations, link tokens and keys are SHA-256 hashes. A start with no accounts makes
+  `admin` with `MAQUETTISTE_ADMIN_PASSWORD`, or a generated password that is logged once, written to
+  `server/bootstrap-password.txt` and must be changed at the first sign-in. `EditorAuth` reads the account on every request (cookie:
+  id, security stamp, issue time; or `Authorization: Bearer mq_...`), so role changes, blocks and password changes apply at once; the
+  editor token is ignored. `SignInGate` renders the account pages (`AccountPages.cs`: sign-in, `/signup`, `/invite/<token>`,
+  `/account/password`) and holds an account with a temporary password on that page. `AccountEndpoints.cs` serves the account, user
+  and server settings operations (404 `not-hosted` in local mode) and publishes `session.changed`. The server settings turn off
+  writing generated files (`generation-writes-off`) and the assistant for viewers (`assistant-off`). `SaveAuthors` remembers in
+  memory who saved what for `savedBy` on save conflicts and `by` on `model.changed`. `docker/compose.hosted.yaml` runs it on one
+  named volume.
 
 - Workspace detection (`WorkspaceDetection.cs`): the name `GET /api/project` and the assistant's `get_project` report,
   from `MAQUETTISTE_WORKSPACE` or the files a checkout keeps (`.git/HEAD`, a linked worktree's `.git` file), read

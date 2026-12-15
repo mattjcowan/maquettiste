@@ -19,6 +19,7 @@ import { PANEL_KEYS } from "@/state/layout";
 import { SnapshotPicker } from "@/snapshots/SnapshotPicker";
 import { AsOfBanner } from "@/snapshots/AsOfBanner";
 import { useSnapshotScope } from "@/snapshots/state";
+import { useCanEdit, useIsViewer, VIEWER_READ_ONLY } from "@/api/access";
 import { withSnapshotParam } from "@/api/snapshotScope";
 import { openInvalidDraft } from "@/state/undo";
 
@@ -44,6 +45,8 @@ export function TopBar({ inspector = false }: { inspector?: boolean }) {
   const branding = useBrandingView();
   const ThemeIcon = THEME_ICON[theme];
   const asOf = useSnapshotScope();
+  const canEdit = useCanEdit();
+  const viewer = useIsViewer();
   const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
   return (
@@ -84,6 +87,13 @@ export function TopBar({ inspector = false }: { inspector?: boolean }) {
             </Tooltip>
           ) : null}
         </div>
+        {viewer ? (
+          <Tooltip content={VIEWER_READ_ONLY}>
+            <span className="shrink-0 rounded-control border border-default px-1 text-11 font-medium text-secondary" data-testid="viewer-badge">
+              Viewer
+            </span>
+          </Tooltip>
+        ) : null}
         {git && !line && !hidden && !asOf ? (
           <span className="flex items-center gap-1 text-12 text-secondary" data-testid="git-status">
             <GitBranch className="size-3.5" aria-hidden />
@@ -112,13 +122,13 @@ export function TopBar({ inspector = false }: { inspector?: boolean }) {
           <>
             <LocaleSwitcher />
             {/* A snapshot shown as of is read-only: nothing to undo there (the working model's steps wait for the way back). */}
-            <span className="inline-flex" title={asOf ? "Undo is off while a snapshot is shown (read-only)" : undefined}>
-              <Button variant="ghost" size="icon" label="Undo" shortcut="Ctrl+Z" disabled={!canUndo || !!asOf} onClick={() => void undo()}>
+            <span className="inline-flex" title={asOf ? "Undo is off while a snapshot is shown (read-only)" : viewer ? VIEWER_READ_ONLY : undefined}>
+              <Button variant="ghost" size="icon" label="Undo" shortcut="Ctrl+Z" disabled={!canUndo || !canEdit} onClick={() => void undo()}>
                 <Undo2 />
               </Button>
             </span>
-            <span className="inline-flex" title={asOf ? "Redo is off while a snapshot is shown (read-only)" : undefined}>
-              <Button variant="ghost" size="icon" label="Redo" shortcut="Ctrl+Shift+Z" disabled={!canRedo || !!asOf} onClick={() => void redo()}>
+            <span className="inline-flex" title={asOf ? "Redo is off while a snapshot is shown (read-only)" : viewer ? VIEWER_READ_ONLY : undefined}>
+              <Button variant="ghost" size="icon" label="Redo" shortcut="Ctrl+Shift+Z" disabled={!canRedo || !canEdit} onClick={() => void redo()}>
                 <Redo2 />
               </Button>
             </span>
