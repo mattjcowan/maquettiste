@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Maquettiste.Cli.Mcp;
 using Maquettiste.Engine;
 using Maquettiste.Engine.Pipeline;
 using Maquettiste.Engine.Writing;
@@ -315,11 +314,14 @@ internal static class AgentSetup
     /// <summary>The entry as the by-hand hints print it: one line, quotes and non-ASCII letters as they are.</summary>
     private static string HintJson(JsonNode entry) => entry.ToJsonString(new JsonSerializerOptions(WriteOptions) { WriteIndented = false });
 
+    /// <summary>The manifest resource name of the embedded <c>skills/maquettiste-modeling/SKILL.md</c>.</summary>
+    internal const string ConventionsResource = "Maquettiste.Cli.Skills/maquettiste-modeling/SKILL.md";
+
     /// <summary>Returns the embedded <c>skills/maquettiste-modeling/SKILL.md</c>, front matter included, with LF line endings.</summary>
     /// <returns>The text.</returns>
     public static string SkillSource()
     {
-        using var stream = typeof(McpServerSetup).Assembly.GetManifestResourceStream(McpServerSetup.ConventionsResource)
+        using var stream = typeof(AgentSetup).Assembly.GetManifestResourceStream(ConventionsResource)
             ?? throw new InvalidOperationException("The modeling skill is not embedded in the CLI.");
         using var reader = new StreamReader(stream, new UTF8Encoding(false));
         return reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal);

@@ -1,6 +1,7 @@
 // Hosted mode and named accounts (mock `?mock=hosted`): a viewer sees the editor read-only with a badge, and an administrator
 // creates a user (the link is shown once) and approves a sign-up request in Settings › Users. An empty server (`fresh`) shows the
-// first-run screen. Settings › Backups takes a backup and keeps the bucket's secret without showing it.
+// first-run screen. Settings › Backups takes a backup and keeps the bucket's secret without showing it. The account menu explains
+// how to connect Claude Desktop.
 import { card, expect, openEditor, test } from "./fixtures";
 
 test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) => {
@@ -92,4 +93,18 @@ test("an empty server asks an administrator to set up its model, and tells other
   await page.getByTestId("first-run-empty-submit").click();
   await expect(page.getByTestId("shell")).toBeVisible();
   await expect(page.getByTestId("first-run")).toHaveCount(0);
+});
+
+test("the account menu shows how to use the server from Claude Desktop", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted");
+  await page.getByTestId("rail-account").click();
+  await page.getByTestId("account-claude-desktop").click();
+  const dialog = page.getByTestId("claude-desktop-dialog");
+  await expect(dialog.getByTestId("mcp-address")).toHaveText(/^https?:\/\/[^/]+\/mcp$/);
+  await dialog.getByTestId("mcp-make-key").click();
+  const key = (await dialog.getByTestId("mcp-key").textContent()) ?? "";
+  expect(key).toMatch(/^mq_/);
+  const config = dialog.getByTestId("mcp-config");
+  await expect(config).toContainText('"--url"');
+  await expect(config).toContainText(`"MAQUETTISTE_MCP_KEY": "${key}"`);
 });

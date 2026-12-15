@@ -7,7 +7,7 @@ using Maquettiste.Engine.Processes;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The process tools (phase-3-design.md section 4.4): one per process operation of the editor API, with its body. A process is named by
@@ -97,7 +97,7 @@ internal sealed partial class ModelTools
         {
             Name = name, Steps = inputs, Start = start, Outcome = outcome, Objects = cast, Subject = subject, Participants = people,
             TriggerPoints = triggerPoints ? true : null,
-        }, dryRun, ChangeSource.Cli, ct).ConfigureAwait(false);
+        }, dryRun, _source, ct).ConfigureAwait(false);
         return FromCall(call);
     }, ct);
 
@@ -171,7 +171,7 @@ internal sealed partial class ModelTools
     {
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
         var request = new ProcessImportRequest { Config = config, Package = package, Name = name, Use = use, Subject = subject, Into = into, ExpectedHash = expectedHash };
-        return FromCall(await _store.ImportProcessAsync(request, !apply, ChangeSource.Cli, ct).ConfigureAwait(false));
+        return FromCall(await _store.ImportProcessAsync(request, !apply, _source, ct).ConfigureAwait(false));
     }, ct);
 
     /// <summary>Syncs a lifecycle's bound enum (syncEnumFromProcess).</summary>
@@ -200,7 +200,7 @@ internal sealed partial class ModelTools
                 entityId = named.Id;
         }
 
-        return FromCall(await _store.SyncEnumAsync(id, string.IsNullOrEmpty(entityId) ? null : entityId, !apply, expectedHash, ChangeSource.Cli, ct).ConfigureAwait(false));
+        return FromCall(await _store.SyncEnumAsync(id, string.IsNullOrEmpty(entityId) ? null : entityId, !apply, expectedHash, _source, ct).ConfigureAwait(false));
     }, ct);
 
     private async Task<string?> ProcessIdAsync(string? key, CancellationToken ct)

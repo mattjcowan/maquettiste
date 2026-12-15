@@ -3,7 +3,7 @@ using Maquettiste.Engine;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The snapshot write tools (docs/engineering/snapshots.md): take a snapshot, and restore one (destructive, after an automatic safety
@@ -59,7 +59,7 @@ internal sealed partial class ModelTools
     {
         if (string.IsNullOrEmpty(id))
             return BadRequest("id is required.");
-        var result = await Snapshots.RestoreAsync(id, new SnapshotRestoreRequest(includePacks ?? false, "agent", ChangeSource.Cli), ct).ConfigureAwait(false);
+        var result = await Snapshots.RestoreAsync(id, new SnapshotRestoreRequest(includePacks ?? false, "agent", _source), ct).ConfigureAwait(false);
         return result.Outcome switch
         {
             SnapshotRestoreOutcome.Restored => Ok(result),

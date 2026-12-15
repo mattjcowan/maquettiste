@@ -30,12 +30,13 @@ export const DEFAULT_VARIABLES = {
 };
 
 const ENGINE_LINE = /^#:package\s+Maquettiste\.Engine@\S+\s*$/m;
+const MCP_LINE = /^#:package\s+Maquettiste\.Mcp@\S+\s*$/m;
 
-/** Rewrites only the Maquettiste.Engine #:package line of Directives.cs. */
+/** Rewrites only the Maquettiste.Engine and Maquettiste.Mcp #:package lines of Directives.cs (the image packs both at one version). */
 export function stampDirectives(text, version) {
   if (!version) return text;
   if (!ENGINE_LINE.test(text)) throw new Error("Directives.cs has no '#:package Maquettiste.Engine@<version>' line to stamp.");
-  return text.replace(ENGINE_LINE, `#:package Maquettiste.Engine@${version}`);
+  return text.replace(ENGINE_LINE, `#:package Maquettiste.Engine@${version}`).replace(MCP_LINE, `#:package Maquettiste.Mcp@${version}`);
 }
 
 function walk(root, rel = "") {

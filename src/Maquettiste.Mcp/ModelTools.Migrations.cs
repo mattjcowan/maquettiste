@@ -4,7 +4,7 @@ using Maquettiste.Engine.Model;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The migration write tool (next-phase-1-design.md section 3.2): fold the open migration facts. Listing them is a catalog tool
@@ -32,7 +32,7 @@ internal sealed partial class ModelTools
         {
             try
             {
-                baseline = await ModelBaseline.OpenAsync(_store, against, Environment.CurrentDirectory, allowFolders: true, Snapshots, ct)
+                baseline = await ModelBaseline.OpenAsync(_store, against, Environment.CurrentDirectory, allowFolders: _allowFolderBaselines, Snapshots, ct)
                     .ConfigureAwait(false);
             }
             catch (ArgumentException ex)
@@ -46,7 +46,7 @@ internal sealed partial class ModelTools
             FoldResult result;
             try
             {
-                result = await _store.FoldMigrationsAsync(new FoldRequest(database is { Length: > 0 } ? database : null, baseline, dryRun, ChangeSource.Cli), ct)
+                result = await _store.FoldMigrationsAsync(new FoldRequest(database is { Length: > 0 } ? database : null, baseline, dryRun, _source), ct)
                     .ConfigureAwait(false);
             }
             catch (ArgumentException ex)

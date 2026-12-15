@@ -21,6 +21,10 @@ messages only; the start line and any error go to stderr. Before it serves, the 
 line on stderr; a folder it cannot write is reported there and the server starts anyway. The server stops (exit 0) when the client closes stdin, after answering
 every request it read before the end (so `echo '<request>' | maquettiste mcp` prints the answer), or on Ctrl+C.
 
+`maquettiste mcp --url <server> --key <api key>` (or the key in `MAQUETTISTE_MCP_KEY`) serves no model of its own: it passes
+every message through to a hosted server's `/mcp`, whose tools are these, limited by the key owner's role (user guide,
+"Claude Desktop with a hosted server").
+
 ## Claude Code setup
 
 ### In a repository that uses Maquettiste

@@ -1,9 +1,8 @@
-using Maquettiste.Cli.Commands;
 using Maquettiste.Engine;
 using Maquettiste.Engine.Diagnostics;
 using Maquettiste.Engine.Pipeline;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The answer of the MCP tool <c>generate</c> (next-phase-1-design.md section 5.2): a run's outcome and counts, the files it changed
@@ -43,7 +42,7 @@ internal sealed record GenerateSummary(RunOutcome Outcome, int UnitsRendered, in
             {
                 var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
                 foreach (var change in g)
-                    counts[GenerateCommand.KindName(change.Kind)] = counts.GetValueOrDefault(GenerateCommand.KindName(change.Kind)) + 1;
+                    counts[KindName(change.Kind)] = counts.GetValueOrDefault(KindName(change.Kind)) + 1;
                 var files = g.OrderBy(c => c.Path, StringComparer.Ordinal).Select(c => new GenerateFile(c.Path, c.Kind)).ToList();
                 return new GeneratePackSummary(g.Key, counts, [.. files.Take(FileLimit)], Math.Max(0, files.Count - FileLimit));
             })
@@ -55,6 +54,21 @@ internal sealed record GenerateSummary(RunOutcome Outcome, int UnitsRendered, in
         return new GenerateSummary(result.Outcome, result.UnitsRendered, result.UnitsSkipped, result.FilesWritten, result.FilesDeleted, packs,
             [.. diagnostics.Take(DiagnosticLimit)], Math.Max(0, diagnostics.Count - DiagnosticLimit));
     }
+
+    /// <summary>The JSON name of a file change kind.</summary>
+    /// <param name="kind">The change kind.</param>
+    /// <returns>The kebab-case name.</returns>
+    public static string KindName(FileChangeKind kind) => kind switch
+    {
+        FileChangeKind.Added => "added",
+        FileChangeKind.Modified => "modified",
+        FileChangeKind.Deleted => "deleted",
+        FileChangeKind.HandEdited => "hand-edited",
+        FileChangeKind.Kept => "kept",
+        FileChangeKind.OrphanedOwned => "orphaned-owned",
+        FileChangeKind.Conflict => "conflict",
+        _ => "unchanged",
+    };
 }
 
 /// <summary>The files one pack's units changed in a <c>generate</c> run.</summary>

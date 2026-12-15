@@ -34,5 +34,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="StaticSiteHost.Abstractions" />
     <ProjectReference Include="../Maquettiste.Engine/Maquettiste.Engine.csproj" />
+    <ProjectReference Include="../Maquettiste.Mcp/Maquettiste.Mcp.csproj" />
   </ItemGroup>
 </Project>

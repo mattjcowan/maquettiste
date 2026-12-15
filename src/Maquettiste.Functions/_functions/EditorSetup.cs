@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Maquettiste.Engine;
+using Maquettiste.Mcp;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using StaticSiteHost.Functions;
 
@@ -42,6 +44,15 @@ public static class EditorSetup
         services.AddSingleton<AccountStore>();
         services.AddSingleton<SaveAuthors>();
         services.AddSingleton<BackupService>();
+        // The MCP tools of /mcp (hosted mode): the same as maquettiste mcp, writing as the editor does, never naming a folder baseline.
+        services.AddSingleton(sp => new McpModelServer(sp.GetRequiredService<ModelStore>(), sp.GetRequiredService<GenerationService>(), new McpModelServerOptions
+        {
+            RepoRoot = settings.Engine.RepoRoot,
+            Workspace = WorkspaceDetection.Detect(settings.Engine.RepoRoot, variables.Get(EditorSettings.WorkspaceVariable)),
+            Mode = "hosted",
+            Source = ChangeSource.Editor,
+            Log = line => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Maquettiste.Mcp").LogError("maquettiste: {Line}", line),
+        }));
     }
 }
 

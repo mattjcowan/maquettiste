@@ -47,7 +47,7 @@ The site zip's `_functions/` holds the files below and nothing else. Host limits
 
 | File | Holds |
 | --- | --- |
-| `Directives.cs` | Only directives: `#:package Maquettiste.Engine@<version>` and `#:package StaticSiteHost.Abstractions@*`. The committed file carries the version from `Directory.Build.props` (`1.0.0-alpha.1` today); `pack-site.mjs --engine-version <v>` rewrites that line in the zip's copy with the per-build engine version of the image (§6.1, PD24), and without the flag keeps the committed one. No other file has a `#:` line |
+| `Directives.cs` | Only directives: `#:package Maquettiste.Engine@<version>`, `#:package Maquettiste.Mcp@<version>` (the MCP tools `/mcp` serves, packed beside the engine at the same version since hosted step 4) and `#:package StaticSiteHost.Abstractions@*`. The committed file carries the version from `Directory.Build.props` (`1.0.0-alpha.1` today); `pack-site.mjs --engine-version <v>` rewrites those lines in the zip's copy with the per-build engine version of the image (§6.1, PD24), and without the flag keeps the committed one. No other file has a `#:` line |
 | `EditorSetup.cs` | `[ConfigureServices] EditorSetup.Configure`; `EditorSettings` (variables → `EngineOptions`, mode, cache path) |
 | `EditorAuth.cs` | `EditorAuth` (open editor, token check, session cookie, sign-in throttle), `EditorUser(string Name, string DisplayName, string Role, string Via)` |
 | `SignInGate.cs` | `[Middleware(Order = 0)] SignInGate.Run`, the inline sign-in page, origin and content-type checks |

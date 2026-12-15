@@ -9,7 +9,7 @@
 #
 # Build arguments (all optional; the labels at the end): MAQUETTISTE_VERSION, MAQUETTISTE_REVISION, MAQUETTISTE_CREATED.
 
-# ---------------------------------------------------------------- engine: the package, its closure and the NuGet config
+# ---------------------------------------------------------------- engine: the packages, their closure and the NuGet config
 # global.json pins SDK 10.0.109 with rollForward disabled. Microsoft publishes no image tag for that SDK (the 10.0.1xx tags stop at
 # 10.0.103), so the stage installs it beside the image's SDK with dotnet-install.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS engine
@@ -21,6 +21,8 @@ WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY schemas/v1 schemas/v1
 COPY src/Maquettiste.Engine src/Maquettiste.Engine
+# The MCP tools the CLI and the hosted server's /mcp share: packed beside the engine at the same version (Directives.cs names both).
+COPY src/Maquettiste.Mcp src/Maquettiste.Mcp
 # The modeling skill is embedded in the engine (the MCP conventions resource and the assistant's system prompt share it).
 COPY skills/maquettiste-modeling/SKILL.md skills/maquettiste-modeling/SKILL.md
 # The resolved-model reference is embedded too (written into each project's .schema/v1/ beside resolved-model.json).
@@ -30,13 +32,14 @@ COPY docker/closure docker/closure
 # prerelease segment, or as the prerelease label when the version has none), so an upgraded image
 # never compiles the functions against an engine the persistent NuGet cache (/data/nuget) already holds under the same version.
 RUN base=$(dotnet msbuild src/Maquettiste.Engine -getProperty:PackageVersion) \
- && sum=$(find src/Maquettiste.Engine schemas/v1 skills/maquettiste-modeling/SKILL.md docs/resolved-model.md Directory.Build.props Directory.Packages.props -type f \
+ && sum=$(find src/Maquettiste.Engine src/Maquettiste.Mcp schemas/v1 skills/maquettiste-modeling/SKILL.md docs/resolved-model.md Directory.Build.props Directory.Packages.props -type f \
           -not -path '*/bin/*' -not -path '*/obj/*' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12) \
  && case "$base" in *-*) echo "$base.b$sum" ;; *) echo "$base-b$sum" ;; esac > /engine.version \
  && dotnet pack src/Maquettiste.Engine -c Release -o /feed -p:Version="$(cat /engine.version)" \
+ && dotnet pack src/Maquettiste.Mcp -c Release -o /feed -p:Version="$(cat /engine.version)" \
  && dotnet restore docker/closure/closure.csproj -p:EngineVersion="$(cat /engine.version)" \
       --packages /tmp/pkgs --source /feed --source https://api.nuget.org/v3/index.json \
- && find /tmp/pkgs -name '*.nupkg' -not -path '/tmp/pkgs/maquettiste.engine/*' -exec cp {} /feed/ \; \
+ && find /tmp/pkgs -name '*.nupkg' -not -path '/tmp/pkgs/maquettiste.engine/*' -not -path '/tmp/pkgs/maquettiste.mcp/*' -exec cp {} /feed/ \; \
  && sh docker/closure/nuget-config.sh /tmp/pkgs /opt/maquettiste/nuget > /feed.NuGet.Config \
  && echo "maquettiste: engine $(cat /engine.version), $(ls /feed/*.nupkg | wc -l) packages in the local feed"
 

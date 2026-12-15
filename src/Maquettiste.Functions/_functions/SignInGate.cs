@@ -45,7 +45,8 @@ public static class SignInGate
             return;
         }
 
-        var api = path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
+        // /mcp (the MCP tools for Claude Desktop) answers like the API: problems, never the sign-in or change-password pages.
+        var api = path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) || path.Equals(McpEndpoints.Path, StringComparison.OrdinalIgnoreCase);
         var method = request.Method;
         var hosted = auth.IsHosted(context);
         if (hosted && !auth.Accounts.Available && !(HttpMethods.IsGet(method) && path.Equals("/api/health", StringComparison.OrdinalIgnoreCase)))

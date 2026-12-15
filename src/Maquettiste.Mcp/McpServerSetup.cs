@@ -7,7 +7,7 @@ using Maquettiste.Engine;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>Builds the options of the <c>maquettiste mcp</c> server: its tools, the conventions resource and prompt, and its instructions.</summary>
 internal static class McpServerSetup
@@ -17,9 +17,6 @@ internal static class McpServerSetup
 
     /// <summary>The name of the prompt that carries the modeling conventions.</summary>
     public const string ConventionsPrompt = "modeling-conventions";
-
-    /// <summary>The manifest resource name of the embedded <c>skills/maquettiste-modeling/SKILL.md</c>.</summary>
-    internal const string ConventionsResource = "Maquettiste.Cli.Skills/maquettiste-modeling/SKILL.md";
 
     private const string Instructions = """
         Maquettiste model server. The model is one canonical JSON document per element under .maquettiste/; every reference between
@@ -41,20 +38,36 @@ internal static class McpServerSetup
         stable code (not-found, conflict, invalid, referenced, stale, bad-request, ...) and the engine's diagnostics.
         """;
 
+    /// <summary>
+    /// The catalog tools (<see cref="AgentTools"/>) that only read, named one by one: a catalog tool added later is not read-only, so
+    /// a viewer is not offered it, until it is listed here.
+    /// </summary>
+    internal static readonly HashSet<string> ReadOnlyCatalogTools = new(StringComparer.Ordinal)
+    {
+        "compare_snapshots", "get_binding_drift", "get_calculated", "get_database_view", "get_element", "get_elements", "get_ledger_ddl",
+        "get_materialize_status", "get_model_index", "get_model_kinds", "get_plan", "get_plan_diff", "get_project", "get_references",
+        "get_resolved_model", "get_rights", "get_schema", "get_settings", "get_trigger_sequence", "list_migrations", "list_packs",
+        "list_snapshots", "list_validation_rules", "localization_status", "preview_binding_sql", "preview_expression", "preview_materialize",
+        "preview_query_sql", "preview_seed_rows", "preview_unit", "reference_type_usage", "tag_usage", "validate",
+    };
+
     /// <summary>The most of the repository's <c>CONVENTIONS.md</c> the conventions resource and prompt carry, in bytes.</summary>
     public const int ProjectConventionsLimit = AgentConventions.ProjectConventionsLimit;
 
-    /// <summary>Creates the server options.</summary>
+    /// <summary>Creates the server options with every tool.</summary>
     /// <param name="tools">The tool implementations.</param>
     /// <param name="repoRoot">The repository root, where the conventions resource and prompt look for the repository's own conventions.</param>
     /// <returns>The options.</returns>
-    public static McpServerOptions CreateOptions(ModelTools tools, string repoRoot)
+    public static McpServerOptions CreateOptions(ModelTools tools, string repoRoot) => CreateOptions(CreateTools(tools), tools, repoRoot, null);
+
+    /// <summary>Creates every tool, ordered by name: this server's own methods and the read tools of the shared catalog.</summary>
+    /// <param name="tools">The tool implementations.</param>
+    /// <returns>The tools.</returns>
+    public static IReadOnlyList<McpServerTool> CreateTools(ModelTools tools)
     {
         ArgumentNullException.ThrowIfNull(tools);
-        ArgumentNullException.ThrowIfNull(repoRoot);
-        var toolCollection = new McpServerPrimitiveCollection<McpServerTool>(StringComparer.Ordinal);
         // The read tools come from the catalog the editor's assistant shares (AgentTools); the others are this server's own methods.
-        var all = typeof(ModelTools).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+        return [.. typeof(ModelTools).GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null)
             .Select(m => (Name: m.GetCustomAttribute<McpServerToolAttribute>()!.Name!, Create: (Func<McpServerTool>)(() =>
             {
@@ -63,9 +76,27 @@ internal static class McpServerSetup
                 return tool;
             })))
             .Concat(AgentTools.All.Select(t => (t.Name, Create: (Func<McpServerTool>)(() => new CatalogTool(t, tools.Catalog)))))
-            .OrderBy(t => t.Name, StringComparer.Ordinal);
-        foreach (var (_, create) in all)
-            toolCollection.Add(create());
+            .OrderBy(t => t.Name, StringComparer.Ordinal)
+            .Select(t => t.Create())];
+    }
+
+    /// <summary>Creates the server options over tools made once (<see cref="CreateTools"/>), keeping those <paramref name="include"/> accepts.</summary>
+    /// <param name="all">The tools.</param>
+    /// <param name="tools">The tool implementations, for the argument problems.</param>
+    /// <param name="repoRoot">The repository root, where the conventions resource and prompt look for the repository's own conventions.</param>
+    /// <param name="include">Which tools to list and serve; <see langword="null"/> for all.</param>
+    /// <returns>The options.</returns>
+    public static McpServerOptions CreateOptions(IReadOnlyList<McpServerTool> all, ModelTools tools, string repoRoot, Func<McpServerTool, bool>? include)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+        ArgumentNullException.ThrowIfNull(tools);
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        var toolCollection = new McpServerPrimitiveCollection<McpServerTool>(StringComparer.Ordinal);
+        foreach (var tool in all)
+        {
+            if (include is null || include(tool))
+                toolCollection.Add(tool);
+        }
 
         var conventions = ReadConventions();
         var resources = new McpServerResourceCollection()
@@ -166,7 +197,13 @@ internal sealed class CatalogTool(AgentTool definition, AgentTools catalog) : Mc
         Title = definition.Title,
         Description = definition.Description,
         InputSchema = definition.InputSchema,
-        Annotations = new ToolAnnotations { Title = definition.Title, IdempotentHint = true, OpenWorldHint = false, ReadOnlyHint = true },
+        Annotations = new ToolAnnotations
+        {
+            Title = definition.Title,
+            IdempotentHint = true,
+            OpenWorldHint = false,
+            ReadOnlyHint = McpServerSetup.ReadOnlyCatalogTools.Contains(definition.Name),
+        },
     };
 
     /// <inheritdoc/>

@@ -52,6 +52,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Maquettiste.Engine/Maquettiste.Engine.csproj" />
+    <ProjectReference Include="../Maquettiste.Mcp/Maquettiste.Mcp.csproj" />
     <!-- Built without the runtime identifier of a ReadyToRun pack: the bench is an executable the CLI uses as a library. -->
     <ProjectReference Include="../../bench/Maquettiste.Bench/Maquettiste.Bench.csproj" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>

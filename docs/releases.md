@@ -25,6 +25,11 @@ one.
   snapshot). Each backup can also be copied to any S3-compatible bucket, with **Test connection**; the secret key is
   stored encrypted and never shown again. Backups show in Snapshots marked **Backup**. An empty server can restore a
   bucket backup from its first screen.
+- **Claude Desktop on a hosted server.** The account menu's **Use with Claude Desktop** gives the server's MCP address
+  (`/mcp`) and makes an API key. Claude gets the same tools as `maquettiste mcp`, limited by your role, and what it saves
+  shows in open editors under your name. A public server connects as a custom connector; a server on a company network
+  goes through `maquettiste mcp --url <address>` (key in `MAQUETTISTE_MCP_KEY` or `--key`), which passes every message
+  through.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

@@ -312,6 +312,9 @@ public sealed class CliApp(CliEnvironment environment)
           snapshot import <file>
                                 Check an exported archive and store it as a new snapshot (--format text|json)
           mcp                   Serve the model to agents over the Model Context Protocol (stdio; see docs/mcp.md)
+          mcp --url <server> --key <api key>
+                                Pass MCP messages through to a hosted server's /mcp (the key may come from
+                                  $MAQUETTISTE_MCP_KEY instead)
 
         Global options:
           --repo <dir>          The repo root (default: nearest ancestor holding .maquettiste/maquettiste.json, else the current directory)
