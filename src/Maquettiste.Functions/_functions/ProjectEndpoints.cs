@@ -54,16 +54,32 @@ public static class ProjectEndpoints
     /// <param name="auth">The sign-in state (the mode in force).</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The refusal, or <see langword="null"/> when the caller may go on.</returns>
-    public static async Task<IResult?> RequireAdminWhileEmptyAsync(HttpContext context, ModelStore store, EditorSettings settings, EditorAuth auth, CancellationToken ct)
+    public static async Task<IResult?> RequireAdminWhileEmptyAsync(HttpContext context, ModelStore store, EditorSettings settings, EditorAuth auth, CancellationToken ct) =>
+        await RefusedWhileEmptyAsync(context, store, settings, auth, ct).ConfigureAwait(false)
+            ? Api.Problem("forbidden", SetUpTitle, StatusCodes.Status403Forbidden)
+            : null;
+
+    /// <summary>The message of <see cref="RequireAdminWhileEmptyAsync"/>'s refusal.</summary>
+    public const string SetUpTitle = "Only an administrator sets up this server's model.";
+
+    /// <summary>The message of the <c>branding-admin-only</c> refusal.</summary>
+    public const string BrandingTitle = "Only administrators change branding.";
+
+    /// <summary>Whether <see cref="RequireAdminWhileEmptyAsync"/> refuses the caller (also for <c>/mcp</c>'s tools).</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="store">The model store.</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns><see langword="true"/> for a non-admin on a hosted server with no model yet.</returns>
+    public static async Task<bool> RefusedWhileEmptyAsync(HttpContext context, ModelStore store, EditorSettings settings, EditorAuth auth, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(auth);
         if (Api.Require(context, "admin") is null || !auth.IsHosted(context))
-            return null;
-        return IsEmpty(await store.GetSnapshotAsync(ct).ConfigureAwait(false), settings)
-            ? Api.Problem("forbidden", "Only an administrator sets up this server's model.", StatusCodes.Status403Forbidden)
-            : null;
+            return false;
+        return IsEmpty(await store.GetSnapshotAsync(ct).ConfigureAwait(false), settings);
     }
 
     /// <summary>Whether the server has no model yet (<see cref="ProjectInfo.Empty"/>, whatever the mode).</summary>
@@ -184,7 +200,7 @@ public static class ProjectEndpoints
         if (error is not null)
             return error;
         if (Api.Require(context, "admin") is not null && await ChangesBrandingAsync(store, body!, ct).ConfigureAwait(false))
-            return Api.Problem("branding-admin-only", "Only administrators change branding.", StatusCodes.Status403Forbidden);
+            return Api.Problem("branding-admin-only", BrandingTitle, StatusCodes.Status403Forbidden);
         var result = await store.SaveSettingsAsync(body, expected, ChangeSource.Editor, ct).ConfigureAwait(false);
         if (result.Outcome == SaveOutcome.Saved)
         {
@@ -196,8 +212,13 @@ public static class ProjectEndpoints
     });
 
     /// <summary>Whether a settings body's <c>branding</c> differs from the saved one (a body that is not a JSON object changes nothing here).</summary>
-    private static async Task<bool> ChangesBrandingAsync(ModelStore store, byte[] body, CancellationToken ct)
+    /// <param name="store">The model store.</param>
+    /// <param name="body">The settings document sent.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns><see langword="true"/> when the save would change branding.</returns>
+    public static async Task<bool> ChangesBrandingAsync(ModelStore store, byte[] body, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(store);
         System.Text.Json.Nodes.JsonNode? sent;
         try
         {

@@ -427,7 +427,7 @@ public sealed class McpSurfaceTests
             .ToList();
         var result = new Engine.GenerationResult("run", Engine.Pipeline.GenerationMode.Apply, Engine.RunOutcome.Invalid, changes, 1, 0, 60, 0,
             [.. Enumerable.Repeat(warning, 110), error], []);
-        var summary = Mcp.GenerateSummary.Of(result);
+        var summary = Maquettiste.Mcp.GenerateSummary.Of(result);
         var pack = Assert.Single(summary.Packs);
         Assert.Equal(60, pack.Counts["added"]);
         Assert.Equal(["added"], pack.Counts.Keys);

@@ -4,7 +4,7 @@ using Maquettiste.Engine.Pipeline;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The one-call generation tool (next-phase-1-design.md section 5.2): <c>generate</c> renders and writes in one run under the run lock,

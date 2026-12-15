@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The model's MCP tools (docs/mcp.md), shared by `maquettiste mcp` (stdio) and the editor server's /mcp (hosted mode). The image
+       packs it into its local NuGet feed beside the engine, and the functions name it in Directives.cs, as they name the engine. -->
+  <PropertyGroup>
+    <RootNamespace>Maquettiste.Mcp</RootNamespace>
+    <AssemblyName>Maquettiste.Mcp</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackageId>Maquettiste.Mcp</PackageId>
+    <Description>The Maquettiste model's Model Context Protocol tools, served by the maquettiste command line and the editor server.</Description>
+    <PackageTags>maquettiste;mcp;model</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Maquettiste.Engine/Maquettiste.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Maquettiste.Cli" />
+    <InternalsVisibleTo Include="Maquettiste.Cli.Tests" />
+  </ItemGroup>
+</Project>

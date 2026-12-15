@@ -2,7 +2,21 @@
 // Diagrams and Generate at the top; Settings and the account menu at the bottom. An explorer icon shows that one
 // explorer in the sidebar and brings its home screen to the centre (the diagram canvas, or the Database screen);
 // the selection outlives the switch. Generate shows its packs in the sidebar and its screen in the centre.
-import { Boxes, CircleUserRound, Database, KeyRound, LockKeyhole, LogOut, Network, Route, Settings, Wand2, Workflow, type LucideIcon } from "lucide-react";
+import {
+  Boxes,
+  CircleUserRound,
+  Database,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Network,
+  Plug,
+  Route,
+  Settings,
+  Wand2,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import * as queries from "@/api/queries";
 import * as endpoints from "@/api/endpoints";
 import { useEditor, type SidebarView, type Workspace } from "@/state/store";
@@ -10,6 +24,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/menu";
 import { useState } from "react";
 import { ApiKeysDialog, ChangePasswordDialog } from "./AccountDialogs";
+import { ClaudeDesktopDialog } from "./ClaudeDesktopDialog";
 import { cn } from "@/lib/cn";
 import { useServices } from "./context";
 import { useEditorNavigation } from "./navigation";
@@ -39,7 +54,7 @@ export function Rail() {
   const explorerCollapsed = useEditor(store, (s) => s.explorerCollapsed);
   const session = queries.useSession();
   const hosted = session.data?.mode === "hosted";
-  const [dialog, setDialog] = useState<"password" | "keys" | null>(null);
+  const [dialog, setDialog] = useState<"password" | "keys" | "claude" | null>(null);
   const { openWorkspace } = useEditorNavigation();
   const show = (view: SidebarView, home: Workspace) => {
     const s = store.getState();
@@ -132,6 +147,10 @@ export function Rail() {
                 <KeyRound aria-hidden />
                 API keys…
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog("claude")} data-testid="account-claude-desktop">
+                <Plug aria-hidden />
+                Use with Claude Desktop…
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           ) : null}
@@ -147,6 +166,7 @@ export function Rail() {
       </DropdownMenu>
       {dialog === "password" ? <ChangePasswordDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "keys" ? <ApiKeysDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "claude" ? <ClaudeDesktopDialog role={session.data?.user.role ?? "viewer"} onClose={() => setDialog(null)} /> : null}
     </nav>
   );
 }

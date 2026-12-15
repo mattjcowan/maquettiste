@@ -6,6 +6,7 @@
     <Project Path="src/Maquettiste.Cli/Maquettiste.Cli.csproj" />
     <Project Path="src/Maquettiste.Engine/Maquettiste.Engine.csproj" />
     <Project Path="src/Maquettiste.Functions/Maquettiste.Functions.csproj" />
+    <Project Path="src/Maquettiste.Mcp/Maquettiste.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Maquettiste.Bench.Tests/Maquettiste.Bench.Tests.csproj" />

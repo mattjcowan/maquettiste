@@ -92,6 +92,8 @@ tags:
     description: 'Hosted mode: settings of the server itself, never stored in the model.'
   - name: backups
     description: 'Hosted mode: Settings › Backups. Backups are snapshots with packs (origin `backup`); the settings belong to the server, never to the model.'
+  - name: mcp
+    description: 'Hosted mode: the model''s MCP tools for Claude Desktop and other MCP clients.'
   - name: health
     description: Liveness of the host and readiness of the editor functions.
   - name: project
@@ -568,6 +570,106 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+
+  /mcp:
+    post:
+      tags: [mcp]
+      operationId: postMcpMessage
+      summary: One MCP message for Claude Desktop and other MCP clients (hosted mode)
+      description: >-
+        The Model Context Protocol's streamable HTTP transport, stateless: each POST carries one JSON-RPC message and is
+        answered by a server made for that request, with the same tools as `maquettiste mcp`, listing only those the caller's
+        role allows (viewers read, validate, preview and explain; editors also write; `generate` and `apply_plan` only for
+        editors while the server setting `generationWrites` is on). A tool the caller may not use is neither listed nor
+        callable. The HTTP API's other rules hold too: unsaved template text in `preview_unit` and `unit_paths` needs an
+        editor, only an admin changes branding or, while the server has no model, saves the settings or restores a
+        snapshot, and a baseline is a snapshot id, never a server folder. Authenticate with an API key (`Authorization: Bearer mq_...`) or the session cookie. Saves go through the
+        editor's store: `model.changed` names the key's owner. `maquettiste mcp --url <server> --key <key>` passes a stdio
+        client's messages through to this address.
+      x-maquettiste-role: viewer
+      x-maquettiste-engine: McpModelServer (Maquettiste.Mcp), ModelContextProtocol StreamableHttpServerTransport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A JSON-RPC 2.0 message (a request, a notification or a response).
+              required: [jsonrpc]
+              properties:
+                jsonrpc:
+                  const: '2.0'
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The answer to a request, as server-sent events (`event: message`, one JSON-RPC message per `data:` line).'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '202':
+          description: A notification or a response was accepted; no body.
+        '400':
+          description: The body is not a JSON-RPC message (a JSON-RPC error object), or is larger than 4 MB (`too-large`, a problem).
+          content:
+            application/json:
+              schema:
+                type: object
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Local mode (`not-hosted`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      tags: [mcp]
+      operationId: openMcpEventStream
+      summary: The stream for messages the server sends on its own (hosted mode; not offered)
+      description: This server keeps no MCP sessions, so it sends nothing on its own; always 405 (`method-not-allowed`), as the protocol allows.
+      x-maquettiste-role: viewer
+      responses:
+        '405':
+          description: Not offered (`method-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Local mode (`not-hosted`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      tags: [mcp]
+      operationId: endMcpSession
+      summary: End an MCP session (hosted mode; there are none)
+      description: This server keeps no MCP sessions; always 405 (`method-not-allowed`).
+      x-maquettiste-role: viewer
+      responses:
+        '405':
+          description: No sessions (`method-not-allowed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Local mode (`not-hosted`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /api/users:
     get:
@@ -8370,6 +8472,7 @@ components:
             - assistant-off
             - key-cannot-make-keys
             - branding-admin-only
+            - method-not-allowed
         traceId:
           type: string
     SignInRequest:

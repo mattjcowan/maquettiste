@@ -193,6 +193,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The stream for messages the server sends on its own (hosted mode; not offered)
+         * @description This server keeps no MCP sessions, so it sends nothing on its own; always 405 (`method-not-allowed`), as the protocol allows.
+         */
+        get: operations["openMcpEventStream"];
+        put?: never;
+        /**
+         * One MCP message for Claude Desktop and other MCP clients (hosted mode)
+         * @description The Model Context Protocol's streamable HTTP transport, stateless: each POST carries one JSON-RPC message and is answered by a server made for that request, with the same tools as `maquettiste mcp`, listing only those the caller's role allows (viewers read, validate, preview and explain; editors also write; `generate` and `apply_plan` only for editors while the server setting `generationWrites` is on). A tool the caller may not use is neither listed nor callable. The HTTP API's other rules hold too: unsaved template text in `preview_unit` and `unit_paths` needs an editor, only an admin changes branding or, while the server has no model, saves the settings or restores a snapshot, and a baseline is a snapshot id, never a server folder. Authenticate with an API key (`Authorization: Bearer mq_...`) or the session cookie. Saves go through the editor's store: `model.changed` names the key's owner. `maquettiste mcp --url <server> --key <key>` passes a stdio client's messages through to this address.
+         */
+        post: operations["postMcpMessage"];
+        /**
+         * End an MCP session (hosted mode; there are none)
+         * @description This server keeps no MCP sessions; always 405 (`method-not-allowed`).
+         */
+        delete: operations["endMcpSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -3016,7 +3044,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported" | "not-hosted" | "bad-credentials" | "account-pending" | "account-blocked" | "password-change-required" | "wrong-password" | "weak-password" | "passwords-differ" | "invalid-username" | "invalid-email" | "username-taken" | "invalid-link" | "sign-up-off" | "not-pending" | "last-admin" | "generation-writes-off" | "backup-running" | "no-bucket" | "bucket-failed" | "assistant-off" | "key-cannot-make-keys" | "branding-admin-only";
+            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported" | "not-hosted" | "bad-credentials" | "account-pending" | "account-blocked" | "password-change-required" | "wrong-password" | "weak-password" | "passwords-differ" | "invalid-username" | "invalid-email" | "username-taken" | "invalid-link" | "sign-up-off" | "not-pending" | "last-admin" | "generation-writes-off" | "backup-running" | "no-bucket" | "bucket-failed" | "assistant-off" | "key-cannot-make-keys" | "branding-admin-only" | "method-not-allowed";
             traceId?: string;
         };
         /** @description `token` in local mode; `username` and `password` in hosted mode. A missing member is a failed sign-in. */
@@ -16057,6 +16085,123 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description Local mode (`not-hosted`), or the caller has no key with that id (`not-found`). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    openMcpEventStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            401: components["responses"]["Unauthenticated"];
+            /** @description Local mode (`not-hosted`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not offered (`method-not-allowed`). */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postMcpMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    jsonrpc: "2.0";
+                } & {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description The answer to a request, as server-sent events (`event: message`, one JSON-RPC message per `data:` line). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description A notification or a response was accepted; no body. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is not a JSON-RPC message (a JSON-RPC error object), or is larger than 4 MB (`too-large`, a problem). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    endMcpSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            401: components["responses"]["Unauthenticated"];
+            /** @description Local mode (`not-hosted`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No sessions (`method-not-allowed`). */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

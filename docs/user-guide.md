@@ -5825,6 +5825,27 @@ export.
 If a server loses its disk, start it again with the same settings. On the empty server's first screen, an admin can choose
 **Restore from a bucket backup**, enter the bucket, list its backups and restore one.
 
+### Claude Desktop with a hosted server
+
+Claude Desktop can use a hosted server's model with the same tools as `maquettiste mcp`, limited by your role: viewers
+read, validate, preview and explain; editors also save, delete, run batches and edit packs. Tools that write generated
+files on the server are offered only to editors, and only while an admin has turned on writing generated files. What
+Claude saves shows in open editors at once, under your name.
+
+Open the account menu and choose **Use with Claude Desktop**. It shows the server's MCP address (the editor's address
+followed by `/mcp`) and makes an API key for you (shown once). Then connect one of two ways:
+
+- **The server is on the internet.** In Claude Desktop, open Settings › Connectors › Add custom connector, paste the
+  address, choose API key, and paste the key.
+- **The server is only on your company network.** Claude's connectors connect from Anthropic's cloud, so they cannot
+  reach it. Your own computer can: copy the config entry the dialog shows into Claude Desktop's config file (Settings ›
+  Developer › Edit Config) and restart Claude Desktop. It runs `maquettiste mcp --url <address>` on your computer, which
+  passes every message through to the server, with the key in `MAQUETTISTE_MCP_KEY` (or `--key`). If the address is
+  wrong, the server cannot be reached, the server is not hosted, or the key is refused, the command says so in Claude
+  Desktop's MCP log and stops.
+
+Revoke the key under **API keys** to cut Claude off. A key acts with your current role, so a role change applies at once.
+
 ## Which version is running
 
 The release is `0.5.3` in all of these:
