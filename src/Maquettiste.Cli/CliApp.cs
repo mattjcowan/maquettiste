@@ -306,6 +306,9 @@ public sealed class CliApp(CliEnvironment environment)
                                   snapshot (before-restore-<time>; restore that one to undo), --packs, --format text|json
           snapshot export <id> --out <file>
                                 Copy a snapshot's archive out of the model folder
+          snapshot export --current --out <file>
+                                Write the working model as a snapshot archive without storing a snapshot (--packs adds
+                                  the packs); a hosted server imports it as is
           snapshot import <file>
                                 Check an exported archive and store it as a new snapshot (--format text|json)
           mcp                   Serve the model to agents over the Model Context Protocol (stdio; see docs/mcp.md)

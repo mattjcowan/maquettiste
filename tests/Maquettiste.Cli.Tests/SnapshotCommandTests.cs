@@ -81,6 +81,35 @@ public sealed class SnapshotCommandTests
     }
 
     [Fact]
+    public async Task Export_current_writes_the_working_model_as_an_archive_import_accepts_without_storing_a_snapshot()
+    {
+        using var repo = CliRepo.Billing();
+        var file = Path.Combine(repo.Temp.Root, "out", "model.zip");
+        // A hand-edited document, not in canonical form: the export writes it canonically, so the import takes it.
+        var payment = repo.PathOf(".maquettiste/model/entities/payment.json");
+        File.WriteAllText(payment, JsonNode.Parse(File.ReadAllText(payment))!.ToJsonString());
+
+        var export = await repo.RunAsync("snapshot", "export", "--current", "--packs", "--out", file);
+        Assert.True(export.ExitCode == 0, export.ToString());
+        Assert.Contains("packs included", export.Error, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(repo.PathOf(".maquettiste/model-snapshots")) && Directory.EnumerateFiles(repo.PathOf(".maquettiste/model-snapshots")).Any());
+        Assert.Equal(4, (await repo.RunAsync("snapshot", "export", "--current", "some-id", "--out", file)).ExitCode);
+
+        var imported = await repo.RunAsync("snapshot", "import", file, "--format", "json");
+        Assert.True(imported.ExitCode == 0, imported.ToString());
+        var snapshot = JsonNode.Parse(imported.Out)!["snapshot"]!;
+        Assert.StartsWith("billing-", (string)snapshot["id"]!, StringComparison.Ordinal);
+        Assert.Equal("billing", (string)snapshot["name"]!);
+        Assert.True((bool)snapshot["includesPacks"]!);
+        Assert.True((int)snapshot["elements"]! > 0);
+
+        File.WriteAllText(payment, "{ not json");
+        var refused = await repo.RunAsync("snapshot", "export", "--current", "--out", file);
+        Assert.Equal(1, refused.ExitCode);
+        Assert.Contains("model/entities/payment.json", refused.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_mcp_tools_take_list_compare_and_restore_snapshots()
     {
         await using var session = await McpSession.StartAsync(ct: TestContext.Current.CancellationToken);

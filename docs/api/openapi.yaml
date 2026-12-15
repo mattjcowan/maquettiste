@@ -1045,7 +1045,7 @@ paths:
       summary: Save maquettiste.json (conventions, type maps, outputs, packs)
       description: >-
         Editors save the settings (tags, locales, conventions and the rest are model content). Only an admin changes `branding`: an
-        editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`.
+        editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, "Only an administrator sets up this server's model."); once the model has content the usual roles apply.
       x-maquettiste-role: editor
       x-engine-addition: E3 ModelStore.SaveSettingsAsync
       parameters:
@@ -7328,7 +7328,7 @@ paths:
         once: a document that does not parse (MQ1001), is not canonical (MQ1003) or names an unsupported format (MQ1007) refuses it.
         It is stored under a new id; the working model is never touched. The host bounds a request body too (536,870,912
         bytes in static-site-hosting 0.4.0, the same 512 MiB): a body over it is the same 413 with `tooLarge` and MQ1011, and
-        the command line (`maquettiste snapshot import`) has no such bound.
+        the command line (`maquettiste snapshot import`) has no such bound. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, "Only an administrator sets up this server's model."); once the model has content the usual roles apply.
       x-maquettiste-role: editor
       requestBody:
         required: true
@@ -7437,7 +7437,7 @@ paths:
         every document that differs is written and every document the snapshot does not have is deleted, all or nothing, and the
         model reloads and publishes one `model.changed`. The packs are restored only when the snapshot holds them and `includePacks`
         is true. Restoring the safety snapshot undoes it (`undo` says so); the editor's undo stack is not involved. The body is
-        optional.
+        optional. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, "Only an administrator sets up this server's model."); once the model has content the usual roles apply.
       x-maquettiste-role: editor
       requestBody:
         required: false
@@ -8458,6 +8458,9 @@ components:
           description: A stable identity of the checkout the host serves (the first 16 hex digits of the SHA-256 of its full root path), so the editor keeps per-project browser state (page state) apart for two projects with one name and across a rename. Not a secret and not a path. An older server leaves it out (the editor then keys by `name`); null from the MCP `get_project` tool, which serves no editor.
           type: [string, 'null']
           pattern: '^[0-9a-f]{16}$'
+        empty:
+          description: Hosted mode only, true while the server has no model yet (no `maquettiste.json`, no element, and no file under `templates/`, `extensions/` or `branding/`); the editor then shows its first-run screen, where an administrator uploads a model zip (`POST /api/snapshots/import`, then restore with packs) or starts an empty model (`PUT /api/project/settings` with a name). Always false in local mode; an older server leaves it out.
+          type: boolean
     GitSummary:
       type: object
       required: [branch, head, changedModelFiles]

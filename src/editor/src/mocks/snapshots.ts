@@ -329,7 +329,7 @@ export function snapshotHandlers(
       return HttpResponse.json(diff);
     }),
     rawHttp.post(url("/api/snapshots/import"), async ({ request }) => {
-      const denied = forbidden("editor");
+      const denied = forbidden("editor") ?? (backend.setUpRefusal ? problem(403, "forbidden", backend.setUpRefusal) : null);
       if (denied) return denied;
       const result = await importArchive(new Uint8Array(await request.arrayBuffer()));
       return result.snapshot
@@ -366,7 +366,7 @@ export function snapshotHandlers(
       return new HttpResponse(null, { status: 204 });
     }),
     rawHttp.post(url("/api/snapshots/:id/restore"), async ({ params, request }) => {
-      const denied = forbidden("editor");
+      const denied = forbidden("editor") ?? (backend.setUpRefusal ? problem(403, "forbidden", backend.setUpRefusal) : null);
       if (denied) return denied;
       const found = find(String(params.id));
       if (!found) return missing(String(params.id));

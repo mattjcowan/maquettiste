@@ -302,9 +302,9 @@ public sealed class SnapshotEndpointTests
         Assert.Equal(200, await AsViewer("GET", "/api/snapshots/compare", c => SnapshotEndpoints.Compare(id, null, null, null, c, library, EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("POST", "/api/snapshots", c => SnapshotEndpoints.Create(c, library, EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("PATCH", "/api/snapshots/" + id, c => SnapshotEndpoints.Update(id, c, library, EditorHost.Ct)));
-        Assert.Equal(403, await AsViewer("POST", $"/api/snapshots/{id}/restore", c => SnapshotEndpoints.Restore(id, c, library, EditorHost.Ct)));
+        Assert.Equal(403, await AsViewer("POST", $"/api/snapshots/{id}/restore", c => SnapshotEndpoints.Restore(id, c, library, host.Store, Setup(host), Auth(host), EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("DELETE", "/api/snapshots/" + id, c => SnapshotEndpoints.Delete(id, c, library, EditorHost.Ct)));
-        Assert.Equal(403, await AsViewer("POST", "/api/snapshots/import", c => SnapshotEndpoints.Import(c, library, EditorHost.Ct)));
+        Assert.Equal(403, await AsViewer("POST", "/api/snapshots/import", c => SnapshotEndpoints.Import(c, library, host.Store, Setup(host), Auth(host), EditorHost.Ct)));
         Assert.Equal(403, await AsViewer("GET", $"/api/snapshots/{id}/export", c => Task.FromResult(SnapshotEndpoints.Export(id, c, library))));
     }
 
@@ -322,7 +322,7 @@ public sealed class SnapshotEndpointTests
             context.Features.Set<IHttpMaxRequestBodySizeFeature>(new BodyBound(1024));
             arrange(context);
             context.Response.Body = new MemoryStream();
-            await (await SnapshotEndpoints.Import(context, library, EditorHost.Ct)).ExecuteAsync(context);
+            await (await SnapshotEndpoints.Import(context, library, host.Store, Setup(host), Auth(host), EditorHost.Ct)).ExecuteAsync(context);
             context.Response.Body.Position = 0;
             return (context.Response.StatusCode, JsonNode.Parse(context.Response.Body)!);
         }
@@ -376,4 +376,8 @@ public sealed class SnapshotEndpointTests
 
         return output.ToArray();
     }
+
+    private static EditorSettings Setup(EditorHost host) => host.Services.GetRequiredService<EditorSettings>();
+
+    private static EditorAuth Auth(EditorHost host) => host.Services.GetRequiredService<EditorAuth>();
 }

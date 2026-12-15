@@ -44,6 +44,7 @@ import { useCanEdit, useSessionRoleSync } from "@/api/access";
 import { SnapshotDialogs } from "@/snapshots/SnapshotDialogs";
 import { CompareView } from "@/snapshots/CompareView";
 import { NotForSnapshot } from "@/snapshots/NotForSnapshot";
+import { FirstRunGate } from "./FirstRun";
 
 export { LIMITS };
 
@@ -57,7 +58,9 @@ export function App({ services, basename }: { services: AppServices; basename?: 
         <TooltipProvider delayDuration={400}>
           <BrowserRouter basename={basename}>
             <PageStateGate>
-              <ScopedShell />
+              <FirstRunGate>
+                <ScopedShell />
+              </FirstRunGate>
             </PageStateGate>
           </BrowserRouter>
         </TooltipProvider>

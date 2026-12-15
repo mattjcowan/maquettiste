@@ -27,14 +27,56 @@ namespace Maquettiste.Functions;
 /// <param name="Git">The git status, or <see langword="null"/> outside a git checkout.</param>
 /// <param name="IconHash">The content hash of the icon <c>GET /api/project/branding/icon</c> serves, or <see langword="null"/> without one.</param>
 /// <param name="ProjectKey">A stable identity of the served checkout (<see cref="ProjectEndpoints.KeyOf"/>), which the editor keys its page state by.</param>
+/// <param name="Empty">Hosted mode only: the server has no model yet (no <c>maquettiste.json</c>, no element, and no file under
+/// <c>templates/</c>, <c>extensions/</c> or <c>branding/</c>), so the editor shows its first-run screen and only an administrator sets the
+/// model up. Always <see langword="false"/> in local mode.</param>
 public sealed record ProjectInfo(string Name, int FormatVersion, string EngineVersion, string ProductVersion, string Build, string? Workspace,
     string? Branch, string? Worktree, string? Repository, string Mode, ProjectSettings Settings, string SettingsHash,
     IReadOnlyList<ElementSummary> Databases, IReadOnlyList<PackManifest> Packs, IReadOnlyList<Diagnostic> PackDiagnostics,
-    IReadOnlyList<ExtensionSchema> Extensions, GitSummary? Git, string? IconHash = null, string? ProjectKey = null);
+    IReadOnlyList<ExtensionSchema> Extensions, GitSummary? Git, string? IconHash = null, string? ProjectKey = null, bool Empty = false);
 
 /// <summary><c>GET /api/project</c> and <c>GET</c>, <c>PUT /api/project/settings</c>.</summary>
 public static class ProjectEndpoints
 {
+    /// <summary>The settings hash of a model folder without <c>maquettiste.json</c>.</summary>
+    private static readonly string NoSettingsHash = Engine.Hashing.ContentHash.Of(ReadOnlySpan<byte>.Empty);
+
+    /// <summary>The model folders besides <c>model/</c> whose files mean the server has a model: packs, extensions and branding.</summary>
+    private static readonly string[] ContentFolders = ["templates", "extensions", "branding"];
+
+    /// <summary>
+    /// Hosted mode: while the server has no model yet (<see cref="ProjectInfo.Empty"/>), setting it up (snapshot import and restore,
+    /// the settings save) is an administrator's; anyone else gets 403 <c>forbidden</c>. Once the model has content, the usual roles apply.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <param name="store">The model store.</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The refusal, or <see langword="null"/> when the caller may go on.</returns>
+    public static async Task<IResult?> RequireAdminWhileEmptyAsync(HttpContext context, ModelStore store, EditorSettings settings, EditorAuth auth, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(auth);
+        if (Api.Require(context, "admin") is null || !auth.IsHosted(context))
+            return null;
+        return IsEmpty(await store.GetSnapshotAsync(ct).ConfigureAwait(false), settings)
+            ? Api.Problem("forbidden", "Only an administrator sets up this server's model.", StatusCodes.Status403Forbidden)
+            : null;
+    }
+
+    /// <summary>
+    /// A model folder with no model yet: <c>maquettiste.json</c> was never written (its hash is the hash of no bytes), no element is
+    /// loaded and no file is under <c>templates/</c>, <c>extensions/</c> or <c>branding/</c>. The settings hash is checked first, so a
+    /// real model never lists a folder.
+    /// </summary>
+    private static bool IsEmpty(ModelSnapshot snapshot, EditorSettings settings) =>
+        string.Equals(snapshot.SettingsHash, NoSettingsHash, StringComparison.Ordinal)
+        && snapshot.Documents.Count == 0
+        && ContentFolders.All(folder => Path.Combine(settings.Engine.ModelRoot ?? Path.Combine(settings.Engine.RepoRoot, ".maquettiste"), folder) is var full
+            && (!Directory.Exists(full) || !Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories).Any()));
+
     /// <summary>Settings, format version, databases, installed packs, extension schemas and git status.</summary>
     /// <param name="context">The request.</param>
     /// <param name="store">The model store.</param>
@@ -61,10 +103,12 @@ public static class ProjectEndpoints
         var name = snapshot.Settings.Name is { Length: > 0 } n ? n : Path.GetFileName(settings.Engine.RepoRoot);
         var variables = auth.VariablesFor(context);
         var where = WorkspaceDetection.Detect(settings.Engine.RepoRoot, variables.Get(EditorSettings.WorkspaceVariable));
+        var mode = EditorSettings.ModeOf(variables);
+        var empty = auth.IsHosted(context) && IsEmpty(snapshot, settings);
         return Api.Json(new ProjectInfo(name, snapshot.Settings.FormatVersion, Engine.EngineVersion.Value, Engine.EngineVersion.Product,
-            Engine.EngineVersion.Build, where.Workspace, where.Branch, where.Worktree, where.Repository, EditorSettings.ModeOf(variables),
+            Engine.EngineVersion.Build, where.Workspace, where.Branch, where.Worktree, where.Repository, mode,
             snapshot.Settings, snapshot.SettingsHash, [.. snapshot.Summaries().Where(s => s.Kind == "database")], packs.Packs, packs.Diagnostics,
-            [.. snapshot.Extensions.Select(e => e.Schema)], status, icon?.Hash, KeyOf(settings.Engine.RepoRoot)));
+            [.. snapshot.Extensions.Select(e => e.Schema)], status, icon?.Hash, KeyOf(settings.Engine.RepoRoot), empty));
     });
 
     /// <summary>The first 16 hex digits of the SHA-256 of the full root path: the same checkout keeps its key across a rename of
@@ -108,16 +152,21 @@ public static class ProjectEndpoints
     /// <param name="context">The request.</param>
     /// <param name="store">The model store.</param>
     /// <param name="events">The publisher.</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>200, 409, 422, 428 or 400.</returns>
+    /// <returns>200, 409, 422, 428 or 400; 403 for a non-admin while a hosted server has no model yet.</returns>
     [HttpPut("/api/project/settings")]
-    public static Task<IResult> SaveSettings(HttpContext context, ModelStore store, EditorEvents events, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    public static Task<IResult> SaveSettings(HttpContext context, ModelStore store, EditorEvents events, EditorSettings settings, EditorAuth auth,
+        CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(events);
         if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (await RequireAdminWhileEmptyAsync(context, store, settings, auth, ct).ConfigureAwait(false) is { } setUp)
+            return setUp;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
         var (body, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
