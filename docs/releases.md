@@ -5,7 +5,7 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
-## 0.33.1 (not released yet)
+## 0.33.1 (2026-12-15)
 
 - **A wrong password keeps you on the sign-in page.** A failed sign-in, sign-up request, one-time link or password change
   now goes back to its page with the reason, instead of leaving `/api/session` (or another API address) in the address bar.

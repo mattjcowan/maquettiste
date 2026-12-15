@@ -2784,7 +2784,7 @@
                   "enums": {
                     "summary": "GET /api/model/resolved?scope=enums on the billing fixture",
                     "value": {
-                      "contract": "0.33.0",
+                      "contract": "0.33.1",
                       "schema": "resolved-model.json",
                       "items": [
                         {
@@ -2849,7 +2849,7 @@
                   "entity": {
                     "summary": "GET /api/model/resolved?scope=entities&limit=1&cursor=... (Product, two of its five attributes shown)",
                     "value": {
-                      "contract": "0.33.0",
+                      "contract": "0.33.1",
                       "schema": "resolved-model.json",
                       "items": [
                         {
