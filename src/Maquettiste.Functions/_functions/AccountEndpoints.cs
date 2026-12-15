@@ -9,7 +9,8 @@ namespace Maquettiste.Functions;
 /// <summary>
 /// Hosted mode's accounts (docs/api/openapi.yaml, tags <c>accounts</c> and <c>server</c>): sign-up requests, one-time links, the caller's
 /// password and API keys, the users admins manage and the server settings. Every operation answers 404 <c>not-hosted</c> in local mode.
-/// The sign-up, link and password operations also take the server pages' forms, which they answer with a redirect or the page again.
+/// The sign-up, link and password operations also take the server pages' forms, which they answer with a redirect: on failure back to
+/// the page with the reason's code (<see cref="AccountPages.WithError"/>).
 /// An admin's change to an account, and a settings save, publish <c>session.changed</c> so open editors read their session again.
 /// </summary>
 public static class AccountEndpoints
@@ -31,7 +32,7 @@ public static class AccountEndpoints
     /// <param name="context">The request.</param>
     /// <param name="auth">The sign-in state.</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>202, the page for a form, or a problem.</returns>
+    /// <returns>202, 303 for a form, or a problem.</returns>
     [HttpPost("/api/signup")]
     public static Task<IResult> SignUp(HttpContext context, EditorAuth auth, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
@@ -41,10 +42,10 @@ public static class AccountEndpoints
             return Api.NotHosted();
         var form = SignInGate.IsForm(context.Request.ContentType);
         if (!auth.Accounts.Settings().SignUpRequests)
-            return form ? Page(c => AccountPages.SignUp(c, 404, null)) : Api.Problem("sign-up-off", "Sign-up requests are off on this server.", 404);
+            return form ? new SessionEndpoints.SeeOther(AccountPages.SignUpPath) : Api.Problem("sign-up-off", "Sign-up requests are off on this server.", 404);
         var address = EditorAuth.AddressOf(context);
         if (auth.IsThrottled(address))
-            return TooMany();
+            return form ? Back(AccountPages.SignUpPath, "too-many-attempts") : TooMany();
         var (fields, error) = await ReadFieldsAsync(context, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
@@ -52,8 +53,8 @@ public static class AccountEndpoints
         var problem = Differ(fields!, "password")
             ?? auth.Accounts.RequestAccount(Field(fields!, "displayName"), Field(fields!, "username"), Field(fields!, "email"), Field(fields!, "password"));
         if (problem is not null)
-            return form ? Page(c => AccountPages.SignUp(c, problem.Status, problem.Title)) : problem.ToResult();
-        return form ? Page(c => AccountPages.SignUp(c, 200, null, sent: true)) : Results.StatusCode(StatusCodes.Status202Accepted);
+            return form ? Back(AccountPages.SignUpPath, problem.Code) : problem.ToResult();
+        return form ? new SessionEndpoints.SeeOther(AccountPages.SignUpPath + "?sent=1") : Results.StatusCode(StatusCodes.Status202Accepted);
     });
 
     /// <summary>Sets a password with a one-time link and signs in. 410 <c>invalid-link</c> for an expired, used or replaced link.</summary>
@@ -69,12 +70,18 @@ public static class AccountEndpoints
         if (!auth.IsHosted(context))
             return Api.NotHosted();
         var address = EditorAuth.AddressOf(context);
+        var form = SignInGate.IsForm(context.Request.ContentType);
         if (auth.IsThrottled(address))
-            return TooMany();
+        {
+            if (!form)
+                return TooMany();
+            var (sent, _) = await ReadFieldsAsync(context, ct).ConfigureAwait(false);
+            return Back(InvitePage(sent is null ? null : Field(sent, "token")), "too-many-attempts");
+        }
+
         var (fields, error) = await ReadFieldsAsync(context, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
-        var form = SignInGate.IsForm(context.Request.ContentType);
         var token = Field(fields!, "token") ?? "";
         var problem = Differ(fields!, "password");
         AccountRecord? account = null;
@@ -84,7 +91,7 @@ public static class AccountEndpoints
         {
             if (problem.Code == "invalid-link")
                 auth.RecordFailure(address);
-            return form ? Page(c => AccountPages.Invite(c, token, problem.Status, problem.Title)) : problem.ToResult();
+            return form ? Back(InvitePage(token), problem.Code) : problem.ToResult();
         }
 
         auth.IssueCookie(context, account!);
@@ -108,12 +115,12 @@ public static class AccountEndpoints
         if (Caller(context, auth, "viewer", out var user) is { } refused)
             return refused;
         var address = EditorAuth.AddressOf(context);
+        var form = SignInGate.IsForm(context.Request.ContentType);
         if (auth.IsThrottled(address))
-            return TooMany();
+            return form ? Back(AccountPages.PasswordPath, "too-many-attempts") : TooMany();
         var (fields, error) = await ReadFieldsAsync(context, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
-        var form = SignInGate.IsForm(context.Request.ContentType);
         var problem = Differ(fields!, "next");
         AccountRecord? account = null;
         if (problem is null)
@@ -122,7 +129,7 @@ public static class AccountEndpoints
         {
             if (problem.Code == "wrong-password")
                 auth.RecordFailure(address);
-            return form ? Page(c => AccountPages.ChangePassword(c, problem.Status, problem.Title, user.MustChangePassword)) : problem.ToResult();
+            return form ? Back(AccountPages.PasswordPath, problem.Code) : problem.ToResult();
         }
 
         auth.IssueCookie(context, account!);
@@ -378,7 +385,11 @@ public static class AccountEndpoints
     private static IResult TooMany() =>
         Api.Problem("too-many-attempts", "Too many attempts from this address; wait a minute.", StatusCodes.Status429TooManyRequests);
 
-    private static IResult Page(Func<HttpContext, Task> write) => new SessionEndpoints.PageResult(write);
+    /// <summary>A failed form post: 303 back to its page with the reason's code (<see cref="AccountPages.WithError"/>).</summary>
+    private static IResult Back(string page, string code) => new SessionEndpoints.SeeOther(AccountPages.WithError(page, code));
+
+    /// <summary>The one-time link page of a token, escaped so a token from a form cannot change the path.</summary>
+    private static string InvitePage(string? token) => AccountPages.InvitePath + "/" + Uri.EscapeDataString(token ?? "");
 
     /// <summary>The string fields of a JSON object body or a form post.</summary>
     private static async Task<(Dictionary<string, string?>? Fields, IResult? Error)> ReadFieldsAsync(HttpContext context, CancellationToken ct)

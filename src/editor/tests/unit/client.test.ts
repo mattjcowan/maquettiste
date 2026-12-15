@@ -2,7 +2,18 @@
 // the plan diff read as text, ETag parsing.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { ApiProblem, ApiUnexpectedResponse, api, etagHash, isProblemResponse, onApiProblem } from "@/api/client";
+import {
+  ApiProblem,
+  ApiUnexpectedResponse,
+  api,
+  etagHash,
+  isLeavingForSignIn,
+  isProblemResponse,
+  noteSessionMode,
+  onApiProblem,
+  resetSignInNavigation,
+  setSignInLeaveCheck,
+} from "@/api/client";
 import * as endpoints from "@/api/endpoints";
 import { useMockApi } from "./harness";
 
@@ -55,5 +66,40 @@ describe("API client", () => {
     expect(etagHash(new Response(null))).toBeNull();
     expect(isProblemResponse("application/problem+json; charset=utf-8")).toBe(true);
     expect(isProblemResponse("application/json")).toBe(false);
+  });
+
+  it("goes to the sign-in page on a 401 in hosted mode, once, and never in local mode, on a 403 or with unsaved work", async () => {
+    const visits: string[] = [];
+    const refuse = (status: number, code: string) =>
+      HttpResponse.json({ type: "about:blank", status, code, title: code }, { status, headers: { "Content-Type": "application/problem+json" } });
+    try {
+      resetSignInNavigation((url) => visits.push(url));
+      mock.server.use(http.get(mock.url("/api/project"), () => refuse(401, "unauthenticated")));
+      noteSessionMode("local");
+      await expect(endpoints.getProject()).rejects.toBeInstanceOf(ApiProblem);
+      expect(visits).toEqual([]);
+
+      noteSessionMode("hosted");
+      mock.server.use(http.get(mock.url("/api/jobs"), () => refuse(403, "forbidden")));
+      await expect(endpoints.listJobs()).rejects.toBeInstanceOf(ApiProblem);
+      expect(visits).toEqual([]);
+
+      // Unsaved drafts, or anything a beforeunload listener warns about, keep the page where it is.
+      const offDrafts = setSignInLeaveCheck(() => false);
+      await expect(endpoints.getProject()).rejects.toBeInstanceOf(ApiProblem);
+      offDrafts();
+      const warn = (e: Event) => e.preventDefault();
+      window.addEventListener("beforeunload", warn);
+      await expect(endpoints.getProject()).rejects.toBeInstanceOf(ApiProblem);
+      window.removeEventListener("beforeunload", warn);
+      expect(visits).toEqual([]);
+      expect(isLeavingForSignIn()).toBe(false);
+
+      await expect(endpoints.getProject()).rejects.toBeInstanceOf(ApiProblem);
+      await expect(endpoints.getProject()).rejects.toBeInstanceOf(ApiProblem);
+      expect(visits).toEqual([window.location.pathname + window.location.search]);
+    } finally {
+      resetSignInNavigation();
+    }
   });
 });

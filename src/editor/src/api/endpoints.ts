@@ -1,7 +1,7 @@
 // One function per operation of docs/api/openapi.yaml that the SPA calls. Each returns the
 // contract's record; engine outcomes (SaveResult, BatchResult, SettingsSaveResult) come back at any
 // status, and every other failure is a thrown ApiProblem (client.ts).
-import { api, ApiProblem, etagHash } from "./client";
+import { api, ApiProblem, etagHash, noteSessionMode } from "./client";
 import type { components } from "./schema";
 import type {
   BatchParseResult,
@@ -82,7 +82,9 @@ export async function getEditorHealth(): Promise<EditorHealth> {
 
 export async function getSession(): Promise<SessionInfo> {
   const { data, response } = await api().GET("/api/session");
-  return must(data, response);
+  const session = must(data, response);
+  noteSessionMode(session.mode);
+  return session;
 }
 
 export async function getProject(): Promise<ProjectInfo> {

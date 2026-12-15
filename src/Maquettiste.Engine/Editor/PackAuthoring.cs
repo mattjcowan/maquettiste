@@ -101,6 +101,29 @@ internal static partial class PackAuthoring
     private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
     private static readonly SemaphoreSlim WriteGate = new(1, 1);
 
+    /// <summary>
+    /// Runs a read of pack folders while no pack save, rename or removal writes them (under the pack write gate), so the read sees
+    /// each pack write whole. Lock order: this gate first, then the store's write gate (a pack rename saves the settings while it holds
+    /// this one), so a caller that needs both takes them in that order.
+    /// </summary>
+    /// <param name="read">The read.</param>
+    /// <param name="ct">Cancellation while waiting for the gate.</param>
+    /// <typeparam name="T">The read's result.</typeparam>
+    /// <returns>The read's result.</returns>
+    public static async Task<T> ReadBetweenPackWritesAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        await WriteGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await read().ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
+    }
+
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]
     public static partial Regex NamePattern();
 

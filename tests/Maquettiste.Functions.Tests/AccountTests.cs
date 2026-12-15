@@ -65,6 +65,48 @@ public sealed class AccountTests
     }
 
     [Fact]
+    public async Task A_failed_form_post_returns_to_its_page_with_a_fixed_message()
+    {
+        await using var host = Hosted();
+        var admin = await AdminAsync(host);
+
+        // The sign-in form: back to the page asked for, never left at /api/session, and nothing typed is shown again.
+        var wrong = await host.SendAsync(Form("/api/session", ("username", "<b>admin</b>"), ("password", "not-the-password"), ("returnUrl", "/entities?sel=1")));
+        Assert.Equal(303, wrong.Status);
+        Assert.Equal("/entities?sel=1&error=bad-credentials", wrong.Headers.Location.ToString());
+        var page = await host.SendAsync(TestRequest.FromElsewhere("GET", wrong.Headers.Location.ToString()));
+        Assert.Equal(200, page.Status);
+        Assert.StartsWith("text/html", page.ContentType, StringComparison.Ordinal);
+        Assert.Contains("The user name or password is not right.", page.Text, StringComparison.Ordinal);
+        Assert.Contains("value=\"/entities?sel=1\"", page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>admin</b>", page.Text, StringComparison.Ordinal);
+        var madeUp = await host.SendAsync(TestRequest.FromElsewhere("GET", "/?error=%3Cscript%3E"));
+        Assert.DoesNotContain("<script>", madeUp.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("role=\"alert\"", madeUp.Text, StringComparison.Ordinal);
+
+        // The change-password form: back to /account/password with its reason.
+        var change = await host.SendAsync(Form("/api/account/password", ("current", "not-it"), ("next", "a-new-password-123"), ("confirm", "a-new-password-123"))
+            .Header("Cookie", "mq_session=" + admin));
+        Assert.Equal(303, change.Status);
+        Assert.Equal("/account/password?error=wrong-password", change.Headers.Location.ToString());
+        var again = await host.SendAsync(As(admin, "GET", change.Headers.Location.ToString()));
+        Assert.Contains("The current password is not right.", again.Text, StringComparison.Ordinal);
+
+        // The same form after the session expired: back to the page, which asks to sign in again, not a JSON 401 at an API address.
+        var expired = await host.SendAsync(Form("/api/account/password", ("current", "x"), ("next", "a-new-password-123"), ("confirm", "a-new-password-123")));
+        Assert.Equal(303, expired.Status);
+        Assert.Equal("/account/password?error=signed-out", expired.Headers.Location.ToString());
+        var signIn = await host.SendAsync(TestRequest.FromElsewhere("GET", expired.Headers.Location.ToString()));
+        Assert.Contains("Your session ended. Sign in again.", signIn.Text, StringComparison.Ordinal);
+
+        static TestRequest Form(string path, params (string Name, string Value)[] fields) => TestRequest.FromElsewhere("POST", path).With(r =>
+        {
+            r.Body = System.Text.Encoding.UTF8.GetBytes(string.Join("&", fields.Select(f => f.Name + "=" + Uri.EscapeDataString(f.Value))));
+            r.ContentType = "application/x-www-form-urlencoded";
+        });
+    }
+
+    [Fact]
     public async Task Each_role_reaches_what_it_may()
     {
         await using var host = Hosted();

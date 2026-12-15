@@ -40,5 +40,6 @@
     <InternalsVisibleTo Include="Maquettiste.Cli" />
     <InternalsVisibleTo Include="Maquettiste.Mcp" />
     <InternalsVisibleTo Include="Maquettiste.Bench" />
+    <InternalsVisibleTo Include="Maquettiste.Functions.Tests" />
   </ItemGroup>
 </Project>

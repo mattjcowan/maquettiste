@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ElementDocument, ElementSummary, RealtimeModelChanged } from "@/api/types";
 import { keys, patchIndex, removeIndexRows, shapesTables } from "@/api/queries";
 import * as endpoints from "@/api/endpoints";
-import { ApiProblem } from "@/api/client";
+import { ApiProblem, goToSignIn, setSignInLeaveCheck } from "@/api/client";
 import type { EditorStore } from "@/state/store";
 import type { DraftManager } from "@/state/drafts";
 import type { RealtimeClient } from "./events";
@@ -168,8 +168,12 @@ export function connectRealtime(deps: SyncDeps): () => void {
     realtime.on("jobs.cleared", () => jobs.historyCleared()),
   );
 
+  // Hosted mode: a session that ends sends the page to sign-in only when no draft is unsaved (client.ts); else the banner shows.
+  offs.push(setSignInLeaveCheck(() => !drafts.hasUnsaved()));
+
   // Hosted mode: the account (role, name, password) or the server settings changed. The session is read again; a 401 after that
-  // means the account is blocked, deleted or its password changed, so the page reloads and the server shows sign-in.
+  // means the account is blocked, deleted or its password changed, so the page goes to the server's sign-in page, or shows the
+  // signed-out banner while drafts are unsaved (client.ts).
   offs.push(
     realtime.on("session.changed", () => {
       void qc
@@ -180,7 +184,7 @@ export function connectRealtime(deps: SyncDeps): () => void {
           void qc.invalidateQueries({ queryKey: ["assist"] });
         })
         .catch((error: unknown) => {
-          if (error instanceof ApiProblem && error.status === 401) reload();
+          if (error instanceof ApiProblem && error.status === 401) goToSignIn();
         });
     }),
   );

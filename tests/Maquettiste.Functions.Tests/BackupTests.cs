@@ -132,6 +132,37 @@ public sealed class BackupTests
     }
 
     [Fact]
+    public async Task A_daily_time_the_clocks_skip_runs_when_the_gap_ends_and_a_repeated_time_runs_once()
+    {
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById("Australia/Sydney", out var sydney))
+            Assert.Skip("The Australia/Sydney time zone is not installed here (no tzdata), so a day the clocks change cannot be tested.");
+        await using var host = Hosted();
+        var backups = host.Services.GetRequiredService<BackupService>();
+        backups.TimeZone = sydney;
+        var admin = await AdminAsync(host);
+
+        // Sydney, 4 October 2026: 02:00 jumps to 03:00, so 02:30 does not exist that day. It runs at 03:00, when the gap ends (16:00 UTC).
+        host.Clock.Advance(new DateTimeOffset(2026, 10, 3, 12, 0, 0, TimeSpan.Zero) - host.Clock.GetUtcNow());
+        var saved = await host.SendAsync(As(admin, "PUT", "/api/backups/settings").WithJson(new { schedule = "daily", time = "02:30", keep = 30 }));
+        Assert.Equal("2026-10-03T16:00:00+00:00", saved.Json["nextRunUtc"]!.GetValue<string>());
+        var gapEnds = new DateTimeOffset(2026, 10, 3, 16, 0, 0, TimeSpan.Zero);
+        await backups.RunIfDueAsync(gapEnds.AddMinutes(-1), EditorHost.Ct);
+        Assert.Empty(await BackupIdsAsync(host, admin));
+        await backups.RunIfDueAsync(gapEnds, EditorHost.Ct);
+        Assert.Single(await BackupIdsAsync(host, admin));
+
+        // Sydney, 4 April 2027: 03:00 goes back to 02:00, so 02:30 comes twice. It runs once, the first time (15:30 UTC, not 16:30).
+        host.Clock.Advance(new DateTimeOffset(2027, 4, 3, 12, 0, 0, TimeSpan.Zero) - host.Clock.GetUtcNow());
+        admin = await AdminAsync(host); // the session from October has expired
+        var read = await host.SendAsync(As(admin, "GET", "/api/backups/settings"));
+        Assert.Equal("2027-04-03T15:30:00+00:00", read.Json["nextRunUtc"]!.GetValue<string>());
+        var first = new DateTimeOffset(2027, 4, 3, 15, 30, 0, TimeSpan.Zero);
+        await backups.RunIfDueAsync(first, EditorHost.Ct);
+        await backups.RunIfDueAsync(first.AddHours(1), EditorHost.Ct);
+        Assert.Equal(2, (await BackupIdsAsync(host, admin)).Count);
+    }
+
+    [Fact]
     public async Task Backups_are_copied_to_the_bucket_listed_from_it_and_restored_from_it()
     {
         await using var host = Hosted();

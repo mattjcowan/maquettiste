@@ -623,7 +623,11 @@ public sealed partial class BackupService
         return new BucketClient(http, target, _time);
     }
 
-    /// <summary>The scheduled time at or before <paramref name="now"/> (or the next one after it), as UTC.</summary>
+    /// <summary>
+    /// The scheduled time at or before <paramref name="now"/> (or the next one after it), as UTC. On a day the clocks go forward over
+    /// the time, it is the instant the gap ends (02:30 when 02:00 jumps to 03:00 runs at 03:00); on a day they go back over it, the
+    /// time's first occurrence, so it runs once.
+    /// </summary>
     private DateTimeOffset Slot(string time, DateTimeOffset now, bool next)
     {
         var at = TimeOnly.ParseExact(time, "HH:mm", CultureInfo.InvariantCulture);
@@ -632,8 +636,16 @@ public sealed partial class BackupService
         DateTimeOffset On(DateOnly d)
         {
             var wall = d.ToDateTime(at, DateTimeKind.Unspecified);
-            if (TimeZone.IsInvalidTime(wall))
-                wall = wall.AddHours(1); // the clocks went forward over that time
+            // The first wall time after the gap is where the gap ends; gaps start and end on whole minutes.
+            for (var guard = 0; TimeZone.IsInvalidTime(wall) && guard < 24 * 60; guard++)
+                wall = wall.AddMinutes(1);
+            if (TimeZone.IsAmbiguousTime(wall))
+            {
+                // The larger offset is the earlier instant: the time as it first occurs, before the clocks go back.
+                var offset = TimeZone.GetAmbiguousTimeOffsets(wall).Max();
+                return new DateTimeOffset(wall - offset, TimeSpan.Zero);
+            }
+
             return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(wall, TimeZone), TimeSpan.Zero);
         }
 

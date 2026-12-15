@@ -52,30 +52,36 @@ public static class SessionEndpoints
     /// open editor (no token set) it sets no cookie and answers the local developer's session (200), or 303 for the form. Hosted mode: with
     /// a user name and password (401 <c>bad-credentials</c>; 403 <c>account-pending</c> or <c>account-blocked</c> after the right
     /// password), the cookie carrying the account id and security stamp. A JSON body answers 200 with the session; the sign-in page's form
-    /// answers 303 to its <c>returnUrl</c> (a local path) or <c>/</c> (<c>/account/password</c> when the password must change), or the
-    /// page again with the message. Five failures a minute from one address answer 429.
+    /// answers 303 to its <c>returnUrl</c> (a local path) or <c>/</c> (<c>/account/password</c> when the password must change), and a
+    /// failed form 303 back to that page with the reason's code in <c>?error=</c>, which the sign-in page shows as fixed text. Five
+    /// failures a minute from one address answer 429 (a form: 303 with <c>too-many-attempts</c>).
     /// </summary>
     /// <param name="context">The request.</param>
     /// <param name="auth">The sign-in state.</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>200, 303, 401 or 429.</returns>
+    /// <returns>200, 303, 401, 403 or 429.</returns>
     [HttpPost("/api/session")]
     public static Task<IResult> SignIn(HttpContext context, EditorAuth auth, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(auth);
         var address = EditorAuth.AddressOf(context);
-        if (auth.IsThrottled(address))
-            return Api.Problem("too-many-attempts", "Too many failed sign-ins; wait a minute.", StatusCodes.Status429TooManyRequests);
-
         var form = SignInGate.IsForm(context.Request.ContentType);
-        SignInRequest? body;
+        SignInRequest? body = null;
         if (form)
         {
             var fields = await context.Request.ReadFormAsync(ct).ConfigureAwait(false);
             body = new SignInRequest(fields["token"].ToString(), fields["username"].ToString(), fields["password"].ToString(), fields["returnUrl"].ToString());
         }
-        else
+
+        if (auth.IsThrottled(address))
+        {
+            return form
+                ? Failed(body, "too-many-attempts")
+                : Api.Problem("too-many-attempts", "Too many failed sign-ins; wait a minute.", StatusCodes.Status429TooManyRequests);
+        }
+
+        if (!form)
         {
             var (json, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
             if (error is not null)
@@ -101,7 +107,7 @@ public static class SessionEndpoints
             {
                 if (problem.Code == "bad-credentials")
                     auth.RecordFailure(address);
-                return form ? new PageResult(c => AccountPages.SignIn(c, problem.Status, problem.Title)) : problem.ToResult();
+                return form ? Failed(body, problem.Code) : problem.ToResult();
             }
 
             auth.IssueCookie(context, account!);
@@ -115,7 +121,7 @@ public static class SessionEndpoints
         {
             auth.RecordFailure(address);
             if (form)
-                return new SignInPage("That is not the editor token.");
+                return Failed(body, "bad-token");
             return Api.Problem("bad-token", "The editor token is not valid.", StatusCodes.Status401Unauthorized);
         }
 
@@ -137,11 +143,14 @@ public static class SessionEndpoints
         return Results.NoContent();
     });
 
-    /// <summary>A redirect target that stays on this site: a path starting with one <c>/</c>, else <c>/</c>.</summary>
+    /// <summary>
+    /// A redirect target that stays on this site: a path starting with one <c>/</c>, with no backslash or control character, else
+    /// <c>/</c>.
+    /// </summary>
     /// <param name="returnUrl">The requested target.</param>
     /// <returns>The target.</returns>
     public static string LocalPath(string? returnUrl) =>
-        returnUrl is { Length: > 0 } url && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\')) ? url : "/";
+        returnUrl is { Length: > 0 } url && url[0] == '/' && (url.Length == 1 || url[1] != '/') && !url.Any(c => c == '\\' || char.IsControl(c)) ? url : "/";
 
     /// <summary>The session of a user: who, how, the mode, and in hosted mode the server settings.</summary>
     /// <param name="user">The user.</param>
@@ -169,16 +178,6 @@ public static class SessionEndpoints
         }
     }
 
-    /// <summary>A server-rendered page as the answer of a form post.</summary>
-    public sealed class PageResult(Func<HttpContext, Task> write) : IResult
-    {
-        /// <inheritdoc/>
-        public Task ExecuteAsync(HttpContext httpContext) => write(httpContext);
-    }
-
-    /// <summary>The sign-in page again, with a message, after a failed form sign-in (401).</summary>
-    private sealed class SignInPage(string error) : IResult
-    {
-        public Task ExecuteAsync(HttpContext httpContext) => SignInGate.WriteSignInPage(httpContext, StatusCodes.Status401Unauthorized, error);
-    }
+    /// <summary>A failed form sign-in: 303 back to the page it came from (its <c>returnUrl</c>, where the sign-in page shows), with the code.</summary>
+    private static SeeOther Failed(SignInRequest? body, string code) => new(AccountPages.WithError(LocalPath(body?.ReturnUrl), code));
 }

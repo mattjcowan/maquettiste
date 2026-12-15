@@ -59,7 +59,9 @@ export interface paths {
          * @description The caller receives the host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the
          *     `Host` header names a port: browsers share a host's cookies across its ports, so two editors on one host keep a
          *     session each), protected with the host's data-protection keys and honoured for 7 days. The sign-in page posts the
-         *     same fields as a form.
+         *     same fields as a form. A failed form post answers 303 back to the page it came from (its `returnUrl`) with the
+         *     reason's code in `?error=` (`bad-token`, `bad-credentials`, `account-pending`, `account-blocked`,
+         *     `too-many-attempts`), which the sign-in page shows as fixed text; JSON callers get the problems below.
          *
          *     Local mode: the caller presents `MAQUETTISTE_EDITOR_TOKEN` (`token`); the cookie is bound to a fingerprint of the
          *     token, so rotating the token ends every session. On an open editor nothing is checked and no cookie is set.
@@ -90,8 +92,9 @@ export interface paths {
         /**
          * Ask for an account (hosted mode, when sign-up requests are on)
          * @description Creates a `pending` viewer an admin approves (`POST /api/users/{id}/approve`) or rejects (`DELETE /api/users/{id}`).
-         *     It cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and answers
-         *     the page with "Request sent. An administrator will approve it." Failed requests count toward the sign-in throttle.
+         *     It cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and is
+         *     redirected to `/signup?sent=1` ("Request sent. An administrator will approve it."), or on failure to
+         *     `/signup?error=<code>`. Failed requests count toward the sign-in throttle.
          */
         post: operations["requestAccount"];
         delete?: never;
@@ -113,7 +116,8 @@ export interface paths {
          * Set a password with a one-time link and sign in (hosted mode)
          * @description `token` is the last segment of the link (`/invite/<token>`) an admin gave out. Sets the password, uses up the link,
          *     clears `mustChangePassword` and signs in (the session cookie, as `POST /api/session`). The `/invite/<token>` page
-         *     posts the same fields as a form (with `confirm`) and redirects to `/`. A link lasts 7 days; a newer link for the
+         *     posts the same fields as a form (with `confirm`) and redirects to `/`, or on failure back to the page with
+         *     `?error=<code>`. A link lasts 7 days; a newer link for the
          *     same account replaces it.
          */
         post: operations["acceptInvite"];
@@ -137,7 +141,7 @@ export interface paths {
          * @description Needs the current password, also when the account must change it (after a temporary password from an admin).
          *     Clears `mustChangePassword` and changes the account's security stamp, so its other sessions end; the caller's
          *     cookie is issued again. The `/account/password` page posts the same fields as a form (with `confirm`) and
-         *     redirects to `/`. Reachable while the account must change its password. Five wrong current passwords a minute
+         *     redirects to `/`, or on failure back to the page with `?error=<code>`. Reachable while the account must change its password. Five wrong current passwords a minute
          *     from one address answer 429.
          */
         post: operations["changePassword"];
@@ -15777,7 +15781,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
-            /** @description Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password. */
+            /** @description Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password. A failed form post redirects back to that page with `?error=<code>`. */
             303: {
                 headers: {
                     Location?: string;
@@ -15785,7 +15789,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers the sign-in page again with the message. */
+            /** @description A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers 303 instead. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15870,6 +15874,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Form post; redirects to `/signup?sent=1`, or to `/signup?error=<code>` when it failed. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             400: components["responses"]["BadRequest"];
             /** @description Local mode (`not-hosted`), or sign-up requests are off on this server (`sign-up-off`). */
             404: {
@@ -15916,7 +15928,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
-            /** @description Form post; redirects to `/`. */
+            /** @description Form post; redirects to `/`, or back to its page with `?error=<code>` when it failed. */
             303: {
                 headers: {
                     Location?: string;
@@ -15970,7 +15982,7 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
-            /** @description Form post; redirects to `/`. */
+            /** @description Form post; redirects to `/`, or back to its page with `?error=<code>` when it failed. */
             303: {
                 headers: {
                     Location?: string;

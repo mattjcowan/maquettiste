@@ -377,6 +377,41 @@ public sealed class SnapshotEndpointTests
         return output.ToArray();
     }
 
+    [Fact]
+    public async Task Taking_a_snapshot_waits_for_a_save_in_progress_and_holds_all_of_it()
+    {
+        await using var host = EditorHost.Create();
+        var first = Path.Combine(host.ModelRoot, "model", "entities", "customer.json");
+        var second = Path.Combine(host.ModelRoot, "model", "entities", "invoice.json");
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // A save in progress: it holds the store's write gate, has written its first file and not yet its second.
+        var save = host.Store.ReadBetweenWritesAsync(async () =>
+        {
+            await File.AppendAllTextAsync(first, "\n", EditorHost.Ct);
+            holding.SetResult();
+            await release.Task;
+            await File.AppendAllTextAsync(second, "\n", EditorHost.Ct);
+            return true;
+        }, EditorHost.Ct);
+        await holding.Task;
+
+        var snapshot = host.SendJsonAsync("POST", "/api/snapshots", new { name = "During a save" });
+        Assert.False(snapshot.IsCompleted);
+        release.SetResult();
+        await save;
+        var created = await snapshot;
+
+        Assert.Equal(201, created.Status);
+        using var zip = ZipFile.OpenRead(Path.Combine(host.ModelRoot, "model-snapshots", created.Json["id"]!.GetValue<string>() + ".zip"));
+        foreach (var file in new[] { first, second })
+        {
+            using var entry = new StreamReader(zip.GetEntry(Path.GetRelativePath(host.ModelRoot, file).Replace('\\', '/'))!.Open());
+            Assert.Equal(await File.ReadAllTextAsync(file, EditorHost.Ct), await entry.ReadToEndAsync(EditorHost.Ct));
+        }
+    }
+
     private static EditorSettings Setup(EditorHost host) => host.Services.GetRequiredService<EditorSettings>();
 
     private static EditorAuth Auth(EditorHost host) => host.Services.GetRequiredService<EditorAuth>();
