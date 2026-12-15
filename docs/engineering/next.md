@@ -63,6 +63,22 @@ changes the one-kind rule of [explorer-redesign.md section 1.8](explorer-redesig
 | | Grid and editor ideas from the outside UI plan, not in the steps above | no | Later | Kept so they are not lost (the owner, 2026-12-11); none is scheduled. Making a new enum or value object from the type picker when nothing matches what was typed; a filter inside the attribute grid (Ctrl+F) and faster drawing of entities with many attributes; column types suggested for the database's kind of SQL in the column grid; stereotype and base-entity badges in the entity editor that open what they point to. |
 | | Ideas from the 2026-12 browser review | no | Later | Each needs a design choice. Readable names next to ids (and plain lists instead of JSON) in Open as table and the rows CSV, with the ids kept so an import still matches its rows; old and new values in the Import rows preview and in the table's Review changes; a columns picker in Export rows, so blank fields can be added; per-match check boxes and keep-case in Find and replace; one zip for an export of several kinds. |
 
+## One hosted server for a company (the owner, 2026-12-14)
+
+One Maquettiste server that the whole company browses, where subject-matter experts edit and work together, that people
+reach from Claude Desktop, and from which developers pull the model to generate code in their own repositories. The
+model stays on the server's disk (a Docker volume); storing it in PostgreSQL waits until a company needs more than one
+server. In this order, one pull request each, and one release at the end.
+
+| # | Item | Requested | Status | Notes |
+| --- | --- | --- | --- | --- |
+| | Hosted mode and named accounts | yes (the owner) | Built, in review | `MAQUETTISTE_MODE=hosted`: sign-in with a user name and password; viewer, editor and admin roles (the earlier maintainer level is gone; editors also change packs and generation settings); a Users screen for admins (one-time links or temporary passwords, block, delete, roles); sign-up requests an admin approves (off by default); personal API keys; a first admin from `MAQUETTISTE_ADMIN_PASSWORD` or a generated password that must be changed; viewers get the read-only editor; names on presence and in the conflict screen; server switches for the assistant for viewers (on) and writing generated files on the server (off). `docker/compose.hosted.yaml`. Local mode is unchanged. |
+| | Move a local model to the server | yes (the owner) | Next | Upload a model zip on an empty server's first start; one local command that makes the zip. |
+| | Backups in Settings | yes (the owner) | Later in this list | A schedule, keep the last N, Back up now, download and restore, and an optional copy to an S3-compatible bucket. |
+| | Claude Desktop on the server (MCP) | yes (the owner) | Later in this list | An MCP address on the server with personal API keys, and a local bridge for servers on a company network. |
+| | `pull` and `push --packs` | yes (the owner) | Later in this list | Developers and CI pull the model and packs over HTTP and generate in their repository; only packs are pushed back. |
+| | Load test and hosting guide | yes (the owner) | Later in this list | A measured answer for 50 people browsing and 10 editing at once, and the guide for running the server. |
+
 ## Lifecycles after 4.1 (the owner, 2026-11-05)
 
 The owner's order for what follows 4.1, from [Who, what and when](lifecycle-actors-scenarios.md#10-order) and

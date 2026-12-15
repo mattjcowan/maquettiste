@@ -26,7 +26,7 @@ public sealed record PackFileWrite(string? Text);
 
 /// <summary>
 /// Pack authoring (generation-ui.md section 5.1): the editor edits the files under <c>.maquettiste/templates/&lt;pack&gt;/</c> in place
-/// (GU1). Reads need viewer, writes maintainer; every write takes <c>If-Match</c> (or <c>If-None-Match: *</c> to create a file) and
+/// (GU1). Reads need viewer, writes editor; every write takes <c>If-Match</c> (or <c>If-None-Match: *</c> to create a file) and
 /// answers 409 with the disk hash and text when the file changed. File paths travel as the <c>path</c> query parameter.
 /// </summary>
 public static class PackEndpoints
@@ -45,7 +45,7 @@ public static class PackEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         var (request, error) = await Api.ReadJsonAsync<NewPackRequest>(context.Request, null, ct).ConfigureAwait(false);
         if (error is not null)
@@ -81,7 +81,7 @@ public static class PackEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
@@ -107,7 +107,7 @@ public static class PackEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
@@ -131,7 +131,7 @@ public static class PackEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
@@ -173,7 +173,7 @@ public static class PackEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (string.IsNullOrEmpty(path))
             return Api.BadRequest("path is required.");
@@ -201,7 +201,7 @@ public static class PackEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (string.IsNullOrEmpty(path))
             return Api.BadRequest("path is required.");
@@ -219,7 +219,7 @@ public static class PackEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(generation);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
@@ -258,7 +258,7 @@ public static class PackEndpoints
             ArgumentNullException.ThrowIfNull(context);
             ArgumentNullException.ThrowIfNull(generation);
             ArgumentNullException.ThrowIfNull(events);
-            if (Api.Require(context, "maintainer") is { } forbidden)
+            if (Api.Require(context, "editor") is { } forbidden)
                 return forbidden;
             if (!Api.TryGetIfMatch(context.Request, out var expected))
                 return Api.PreconditionRequired();

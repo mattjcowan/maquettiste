@@ -5,6 +5,20 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
+## Next release (unreleased)
+
+- **Hosted mode: one server for a whole company.** Set `MAQUETTISTE_MODE=hosted` (see `docker/compose.hosted.yaml`) and
+  people sign in with a user name and password. There are three roles: viewers browse and ask the assistant, editors
+  change the model and packs, and admins also manage users in **Settings › Users** (one-time links or temporary passwords,
+  roles, block, delete). An admin can let people request an account from the sign-in page and approve them. Everyone
+  can change their password and make personal API keys from the account menu. The first admin's password comes from
+  `MAQUETTISTE_ADMIN_PASSWORD`, or is generated, written to the log and must be changed at first sign-in. Viewers see the
+  editor read-only, with a Viewer badge. Avatars show people's names, and the conflict screen says who saved an element
+  first. Admins choose whether viewers can use the assistant (on by default) and whether the server writes generated
+  files (off by default). Local mode is unchanged.
+- **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
+  mattered for hosted mode, which had no accounts before.
+
 ## 0.32.0 (2026-12-13)
 
 - **Quieter first load.** The inspector and the bottom panel start closed. The inspector opens the first time you select

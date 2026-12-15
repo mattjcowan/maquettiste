@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Command } from "cmdk";
 import { useIndex, useProject } from "@/api/queries";
+import { useCanEdit } from "@/api/access";
 import type { ElementKind, ElementSummary } from "@/api/types";
 import { useServices } from "@/app/context";
 import { KindIcon } from "@/app/icons";
@@ -83,6 +84,7 @@ function useCommands(close: () => void): LocalItem[] {
   const { openWorkspace } = useEditorNavigation();
   const { undo, redo } = useUndoRedo();
   const domainNow = useCurrentDomain();
+  const canEdit = useCanEdit();
   const project = useProject().data;
   const pageId = project ? projectPageId(project) : null;
   return useMemo(() => {
@@ -104,15 +106,16 @@ function useCommands(close: () => void): LocalItem[] {
         }),
       },
     ];
-    list.push({
-      value: "cmd:new-pack",
-      label: "New pack…",
-      run: run(() => {
-        s().setSidebar("generate");
-        openWorkspace("generate");
-        s().setGeneration({ newPack: true });
-      }),
-    });
+    if (canEdit)
+      list.push({
+        value: "cmd:new-pack",
+        label: "New pack…",
+        run: run(() => {
+          s().setSidebar("generate");
+          openWorkspace("generate");
+          s().setGeneration({ newPack: true });
+        }),
+      });
     if (canApply)
       list.push({
         value: "cmd:apply",
@@ -122,30 +125,33 @@ function useCommands(close: () => void): LocalItem[] {
           s().requestCommand("apply");
         }),
       });
+    if (canEdit)
+      list.push(
+        {
+          value: "cmd:new-entity",
+          label: "New entity",
+          run: run(() => {
+            openWorkspace("entities");
+            s().requestCommand("new-entity");
+          }),
+        },
+        ...(["package", "relation", "enum", "value-object", "scalar-type", "reference-type", "diagram", "database"] as const).map((kind) => ({
+          value: `cmd:new-${kind}`,
+          label: CREATE_LABELS[kind],
+          run: run(() => s().requestNew({ kind, domain: startDomain(kind, domainNow()) })),
+        })),
+        ...(database
+          ? DATABASE_ELEMENT_KINDS.map((kind) => ({
+              value: `cmd:new-db-${kind}`,
+              label: DATABASE_CREATE_LABELS[kind],
+              alias: `create ${kind.replace(/-/g, " ")} in this database`,
+              run: run(() => s().requestNewDatabaseObject({ kind, database })),
+            }))
+          : []),
+      );
     list.push(
-      {
-        value: "cmd:new-entity",
-        label: "New entity",
-        run: run(() => {
-          openWorkspace("entities");
-          s().requestCommand("new-entity");
-        }),
-      },
-      ...(["package", "relation", "enum", "value-object", "scalar-type", "reference-type", "diagram", "database"] as const).map((kind) => ({
-        value: `cmd:new-${kind}`,
-        label: CREATE_LABELS[kind],
-        run: run(() => s().requestNew({ kind, domain: startDomain(kind, domainNow()) })),
-      })),
-      ...(database
-        ? DATABASE_ELEMENT_KINDS.map((kind) => ({
-            value: `cmd:new-db-${kind}`,
-            label: DATABASE_CREATE_LABELS[kind],
-            alias: `create ${kind.replace(/-/g, " ")} in this database`,
-            run: run(() => s().requestNewDatabaseObject({ kind, database })),
-          }))
-        : []),
       // The whole model's Find and replace, Export rows and Import rows: the Domain model explorer runs them, so it is shown.
-      ...WHOLE_MODEL_ACTIONS.map((action) => ({
+      ...WHOLE_MODEL_ACTIONS.filter((action) => canEdit || action === "export-rows").map((action) => ({
         value: `cmd:${action}`,
         label: WHOLE_MODEL_LABELS[action],
         alias: "whole model rows csv",
@@ -176,7 +182,7 @@ function useCommands(close: () => void): LocalItem[] {
       },
     );
     return list;
-  }, [store, theme, canApply, openWorkspace, undo, redo, close, domainNow, pageId, database]);
+  }, [store, theme, canApply, openWorkspace, undo, redo, close, domainNow, pageId, database, canEdit]);
 }
 
 function SearchDialog({ mode }: { mode: Mode }) {

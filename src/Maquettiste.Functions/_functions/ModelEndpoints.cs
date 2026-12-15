@@ -337,7 +337,7 @@ public static class ModelEndpoints
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
         var result = await store.DeleteAsync(id, expected, mode, ChangeSource.Editor, ct).ConfigureAwait(false);
-        return Api.Json(result, Api.StatusOf(result.Outcome));
+        return Api.Saved(context, result);
     });
 
     /// <summary>
@@ -662,7 +662,7 @@ public static class ModelEndpoints
         var result = await store.SaveAsync(id, body, expected, ChangeSource.Editor, ct).ConfigureAwait(false);
         if (result.Outcome == SaveOutcome.Saved)
             Api.SetETag(context, result.Hash);
-        return Api.Json(result, Api.StatusOf(result.Outcome));
+        return Api.Saved(context, result);
     }
 }
 

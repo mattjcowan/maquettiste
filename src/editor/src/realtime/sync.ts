@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ElementDocument, ElementSummary, RealtimeModelChanged } from "@/api/types";
 import { keys, patchIndex, removeIndexRows, shapesTables } from "@/api/queries";
 import * as endpoints from "@/api/endpoints";
+import { ApiProblem } from "@/api/client";
 import type { EditorStore } from "@/state/store";
 import type { DraftManager } from "@/state/drafts";
 import type { RealtimeClient } from "./events";
@@ -165,6 +166,23 @@ export function connectRealtime(deps: SyncDeps): () => void {
     }),
     // DELETE /api/jobs, here or in another window: the history is read again and a removed plan is no longer selected.
     realtime.on("jobs.cleared", () => jobs.historyCleared()),
+  );
+
+  // Hosted mode: the account (role, name, password) or the server settings changed. The session is read again; a 401 after that
+  // means the account is blocked, deleted or its password changed, so the page reloads and the server shows sign-in.
+  offs.push(
+    realtime.on("session.changed", () => {
+      void qc
+        .fetchQuery({ queryKey: keys.session, queryFn: endpoints.getSession, staleTime: 0 })
+        .then(() => {
+          void qc.invalidateQueries({ queryKey: keys.users });
+          void qc.invalidateQueries({ queryKey: keys.serverSettings });
+          void qc.invalidateQueries({ queryKey: ["assist"] });
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiProblem && error.status === 401) reload();
+        });
+    }),
   );
 
   offs.push(realtime.on("presence.changed", (payload) => store.getState().setPresence(payload.editors)));

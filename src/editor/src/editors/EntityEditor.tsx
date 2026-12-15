@@ -1,6 +1,7 @@
 // The entity editor (explorer-redesign.md 3.6): name, domain, key, base entity, Is abstract and the mark chips on
 // top; the tabs Attributes, Relationships, Indexes, Storage (its bindings, editors/storage/), Inheritance, Revisions, Copy, Seed data and
 // References (and Code generation when an extension schema applies). Every edit goes through the element's draft (state/drafts.ts).
+import { useCanEdit } from "@/api/access";
 import { useMemo, useState } from "react";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useElements, useIndex } from "@/api/queries";
@@ -125,6 +126,7 @@ function EntityBody({ ctx, draft }: { ctx: EditorContext; draft: Parameters<type
 function KeyControl({ id, json, edit, flush }: EditorContext) {
   const entity = json as EntityDoc;
   const [open, setOpen] = useState(false);
+  const canEdit = useCanEdit();
   const attributes = entity.attributes ?? [];
   const nameOf = (a: string) => attributes.find((x) => x.id === a)?.name ?? a;
   const key = entity.key?.attributes ?? [];
@@ -141,9 +143,11 @@ function KeyControl({ id, json, edit, flush }: EditorContext) {
           value={key.length ? key.map(nameOf).join(" + ") : "(none)"}
           title={alternates.length ? `${alternates.length} alternate key${alternates.length === 1 ? "" : "s"}` : undefined}
         />
-        <Button size="sm" onClick={() => setOpen(true)} data-testid="edit-key">
-          Edit…
-        </Button>
+        {canEdit ? (
+          <Button size="sm" onClick={() => setOpen(true)} data-testid="edit-key">
+            Edit…
+          </Button>
+        ) : null}
       </div>
       <Dialog
         open={open}
@@ -476,7 +480,8 @@ function RelationshipsTab({ id, domain }: { id: string; domain: string | null })
   const docs = useElements(relations.map((r) => r.id));
   // A stereotype entry is named by the stereotype's own key, not its file name.
   const stereotypeKeys = new Map(useStereotypes().map((x) => [x.id, x.key] as const));
-  const newRelationship = (
+  const canEdit = useCanEdit();
+  const newRelationship = !canEdit ? null : (
     <Button size="sm" onClick={() => store.getState().requestNew({ kind: "relation", domain, source: id })} data-testid="editor-new-relationship">
       <Plus /> New relationship…
     </Button>
@@ -485,12 +490,12 @@ function RelationshipsTab({ id, domain }: { id: string; domain: string | null })
     return (
       <EmptyState title="No relationships">
         <p>No relationship has this entity at an end.</p>
-        <div className="mt-2">{newRelationship}</div>
+        {newRelationship ? <div className="mt-2">{newRelationship}</div> : null}
       </EmptyState>
     );
   return (
     <div className="flex flex-col gap-2">
-      <div>{newRelationship}</div>
+      {newRelationship ? <div>{newRelationship}</div> : null}
       <ul className="flex flex-col gap-0.5" aria-label="Relationships of this entity" data-testid="editor-relationships">
         {relations.map((r) => {
           const doc = docs.byId.get(r.id)?.json as RelationDoc | undefined;

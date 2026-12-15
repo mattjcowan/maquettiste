@@ -37,7 +37,7 @@ public static class GenerateEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(snapshots);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         var (request, error) = await Api.ReadJsonAsync(context.Request, new GenerationRequest(), ct).ConfigureAwait(false);
         if (error is not null)
@@ -143,14 +143,16 @@ public static class GenerateEndpoints
     /// <param name="context">The request.</param>
     /// <param name="queue">The job queue.</param>
     /// <param name="ct">Cancellation.</param>
-    /// <returns>202 with the job, 503 or 400.</returns>
+    /// <returns>202 with the job, 503, 400, or 409 <c>generation-writes-off</c> on a hosted server whose setting is off.</returns>
     [HttpPost("/api/generate/apply")]
     public static Task<IResult> Apply(HttpContext context, JobQueue queue, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(queue);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (AccountEndpoints.ServerSettingsOf(context) is { GenerationWrites: false })
+            return Api.Problem("generation-writes-off", "Writing generated files is off on this server.", StatusCodes.Status409Conflict);
         var (request, error) = await Api.ReadJsonAsync<ApplyRequest>(context.Request, null, ct).ConfigureAwait(false);
         if (error is not null)
             return error;

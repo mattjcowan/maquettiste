@@ -4,6 +4,7 @@
 // the URL's ?snapshot= is the source, and leaving a snapshot drops its cache and reads the working model again.
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiProblem } from "@/api/client";
+import { setSessionRole, viewerRefused } from "@/api/viewerGuard";
 import * as endpoints from "@/api/endpoints";
 import { createQueryClient, keys } from "@/api/queries";
 import {
@@ -105,17 +106,17 @@ describe("query keys", () => {
 });
 
 describe("roles", () => {
-  it("let viewers open and compare, editors take and export, maintainers restore, delete and import", () => {
+  it("let viewers open and compare, and editors do everything else", () => {
     expect(allows("viewer", "open")).toBe(true);
     expect(allows("viewer", "compare")).toBe(true);
     expect(allows("viewer", "take")).toBe(false);
+    expect(allows("viewer", "restore")).toBe(false);
     expect(allows("editor", "take")).toBe(true);
     expect(allows("editor", "export")).toBe(true);
-    expect(allows("editor", "restore")).toBe(false);
-    expect(allows("maintainer", "restore")).toBe(true);
-    expect(allows("maintainer", "import")).toBe(true);
+    expect(allows("editor", "restore")).toBe(true);
+    expect(allows("editor", "import")).toBe(true);
     expect(allows("admin", "delete")).toBe(true);
-    expect(deniedReason("editor", "delete")).toBe("Needs the maintainer role (you are editor).");
+    expect(deniedReason("viewer", "delete")).toBe("Needs the editor role (you are viewer).");
   });
 });
 
@@ -181,5 +182,24 @@ describe("the client against the mock", () => {
     expect(mock.backend.model.entries.get(IDS.invoice)?.json.name).toBe("Invoice");
     await endpoints.restoreSnapshot(restored.safety!.id, false);
     expect(mock.backend.model.entries.get(IDS.invoice)?.json.name).toBe("Bill");
+  });
+});
+
+describe("a viewer's writes", () => {
+  afterEach(() => setSessionRole(null));
+
+  it("are refused before they leave the page, while reads that use POST go out", () => {
+    setSessionRole("viewer");
+    expect(viewerRefused("PUT", "/api/model/elements/01J92P0V0FJ23CGSNKM7P1W5V7")).toBe(true);
+    expect(viewerRefused("POST", "/api/generate/apply")).toBe(true);
+    expect(viewerRefused("POST", "/api/validate")).toBe(false);
+    expect(viewerRefused("POST", "/api/templates/preview")).toBe(false);
+    expect(viewerRefused("POST", "/api/account/password")).toBe(false);
+    expect(viewerRefused("GET", "/api/model/index")).toBe(false);
+  });
+
+  it("go out for an editor", () => {
+    setSessionRole("editor");
+    expect(viewerRefused("PUT", "/api/model/elements/01J92P0V0FJ23CGSNKM7P1W5V7")).toBe(false);
   });
 });

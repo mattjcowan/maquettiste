@@ -50,6 +50,7 @@ import { FilterBar } from "./FilterBar";
 import { FavoritesStrip } from "./Favorites";
 import { searchClient, useSearchRows, useSearchVersion } from "@/search/client";
 import { indexPatchOf } from "@/api/indexPatch";
+import { useCanEdit } from "@/api/access";
 import { SEARCH_PLACES, type SearchPlace } from "@/search/engine";
 import { parseQuery } from "@/search/query";
 import {
@@ -95,6 +96,7 @@ import { TreeRow } from "./TreeRow";
 import { RowMenu, type RowMenuState } from "./RowMenu";
 import {
   menuFor,
+  viewOnlyItems,
   ROW_KINDS,
   WHOLE_MODEL_ACTIONS,
   WHOLE_MODEL_LABELS,
@@ -439,6 +441,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
   const services = useServices();
   const { store, realtime, queryClient } = services;
   const { forest, rows: indexRows, pending, error } = useForest();
+  const canEdit = useCanEdit();
   const selection = useEditor(store, (s) => s.selection);
   // Each explorer's own selection (the rows it shows selected, what a Ctrl+click extends): the store records every
   // selection under the explorer it was made in. The related highlight and follow-selection read the global one.
@@ -611,8 +614,9 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
     for (const p of presence) {
       if (p.connectionId === realtime.connectionId || !p.elementId) continue;
       const list = map.get(p.elementId);
-      if (!list) map.set(p.elementId, [p.user]);
-      else if (!list.includes(p.user)) list.push(p.user);
+      const who = p.displayName || p.user;
+      if (!list) map.set(p.elementId, [who]);
+      else if (!list.includes(who)) list.push(who);
     }
     return map;
   }, [presence, realtime.connectionId]);
@@ -1098,9 +1102,9 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       if (id && !selected.has(id)) select([id]);
       const targets = keys.map(targetOf).filter((t): t is MenuTarget => !!t);
       const title = keys.length > 1 ? `${keys.length} selected` : (nodeOf(forest, key)?.label ?? "");
-      setMenu({ ...at, title, items: menuFor(targets), keys, forest });
+      setMenu({ ...at, title, items: canEdit ? menuFor(targets) : viewOnlyItems(menuFor(targets)), keys, forest });
     },
-    [forest, idOf, selected, own, select, targetOf],
+    [forest, idOf, selected, own, select, targetOf, canEdit],
   );
   const onContextMenu = useCallback(
     (key: string, e: MouseEvent) => {
@@ -1442,10 +1446,17 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
       const id = idOf(key);
       if (!id) return;
       select(toggleSelected(own, id));
-    } else if (a.type === "rename" && key && isRenamable(kindOf(key), forest?.nodes.get(key)?.explorer) && idOf(key)) setRenaming(key);
-    else if (a.type === "rename" && key && forest?.nodes.get(key)?.part && forest.nodes.get(key)?.type === "item" && !forest.nodes.get(key)?.partTable)
+    } else if (a.type === "rename" && canEdit && key && isRenamable(kindOf(key), forest?.nodes.get(key)?.explorer) && idOf(key)) setRenaming(key);
+    else if (
+      a.type === "rename" &&
+      canEdit &&
+      key &&
+      forest?.nodes.get(key)?.part &&
+      forest.nodes.get(key)?.type === "item" &&
+      !forest.nodes.get(key)?.partTable
+    )
       setRenaming(key);
-    else if (a.type === "delete") {
+    else if (a.type === "delete" && canEdit) {
       const ids = own.filter(
         (s) => forest?.byId.has(s) && (forest.nodes.get(forest.place.get(s) ?? "")?.explorer === id || (!!key && forest.nodes.get(key)?.id === s)),
       );
@@ -1675,7 +1686,7 @@ export function Explorer({ id, pinned = false }: { id: ExplorerId; pinned?: bool
                       loading={loading.has(row.key)}
                       renaming={renaming === row.key}
                       dropTarget={dropKey === row.key}
-                      draggable={!!elementId && isMovable(node.kind) && forest.byId.has(elementId)}
+                      draggable={canEdit && !!elementId && isMovable(node.kind) && forest.byId.has(elementId)}
                       rowHeight={item.size}
                       style={{ position: "absolute", top: 0, left: 0, right: 0, height: item.size, transform: `translateY(${item.start}px)` }}
                       onRowClick={onRowClick}
@@ -1792,6 +1803,7 @@ function ExplorerHeader(props: {
   onWholeModel: (action: WholeModelAction) => void;
 }) {
   const { store } = useServices();
+  const canEdit = useCanEdit();
   const others = EXPLORERS.filter((e) => e !== props.id);
   return (
     <header className="flex h-6 shrink-0 items-center gap-2 border-b border-default px-2" data-testid="explorer-header">
@@ -1801,28 +1813,30 @@ function ExplorerHeader(props: {
       <span className="min-w-0 flex-1 truncate text-11 text-secondary" data-testid="explorer-totals" title={props.totals}>
         {shortTotals(props.totals)}
       </span>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" label={`New in ${props.title}`} title="New…" data-testid="explorer-new">
-            <Plus />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {EXPLORER_CREATE[props.id].map((kind) => (
-            <DropdownMenuItem key={kind} onSelect={() => props.onNew(kind)}>
-              {CREATE_LABELS[kind]}
-            </DropdownMenuItem>
-          ))}
-          {props.id === "domain-model" ? <StorageNewMenuItems /> : null}
-          {props.database
-            ? DATABASE_CREATE.map((kind) => (
-                <DropdownMenuItem key={kind} onSelect={() => props.onNewInDatabase?.(kind, props.database!)} data-testid={`explorer-new-${kind}`}>
-                  {DATABASE_CREATE_LABELS[kind]}
-                </DropdownMenuItem>
-              ))
-            : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {canEdit ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" label={`New in ${props.title}`} title="New…" data-testid="explorer-new">
+              <Plus />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {EXPLORER_CREATE[props.id].map((kind) => (
+              <DropdownMenuItem key={kind} onSelect={() => props.onNew(kind)}>
+                {CREATE_LABELS[kind]}
+              </DropdownMenuItem>
+            ))}
+            {props.id === "domain-model" ? <StorageNewMenuItems /> : null}
+            {props.database
+              ? DATABASE_CREATE.map((kind) => (
+                  <DropdownMenuItem key={kind} onSelect={() => props.onNewInDatabase?.(kind, props.database!)} data-testid={`explorer-new-${kind}`}>
+                    {DATABASE_CREATE_LABELS[kind]}
+                  </DropdownMenuItem>
+                ))
+              : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" label={`${props.title} actions`} data-testid="explorer-header-menu">
@@ -1851,7 +1865,7 @@ function ExplorerHeader(props: {
           {props.id === "domain-model" ? (
             <>
               <DropdownMenuSeparator />
-              {WHOLE_MODEL_ACTIONS.map((action) => (
+              {WHOLE_MODEL_ACTIONS.filter((action) => canEdit || action === "export-rows").map((action) => (
                 <DropdownMenuItem key={action} onSelect={() => props.onWholeModel(action)} data-testid={`explorer-${action}`}>
                   {WHOLE_MODEL_LABELS[action]}
                 </DropdownMenuItem>
@@ -1873,9 +1887,11 @@ function ExplorerHeader(props: {
               <DropdownMenuItem onSelect={props.onExportSeeds} data-testid="export-all-seeds">
                 Export all seed data
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={props.onImportSeeds} data-testid="import-seeds">
-                Import seed data…
-              </DropdownMenuItem>
+              {canEdit ? (
+                <DropdownMenuItem onSelect={props.onImportSeeds} data-testid="import-seeds">
+                  Import seed data…
+                </DropdownMenuItem>
+              ) : null}
             </>
           ) : null}
         </DropdownMenuContent>

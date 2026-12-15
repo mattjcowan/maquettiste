@@ -34,7 +34,7 @@ public static class JobEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         var cleared = await queue.ClearHistoryAsync(ct).ConfigureAwait(false);
         await events.PublishJobsClearedAsync(cleared, CancellationToken.None).ConfigureAwait(false);
@@ -66,7 +66,7 @@ public static class JobEndpoints
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(queue);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         var job = Api.IsUlid(id) ? await queue.GetAsync(id, ct).ConfigureAwait(false) : null;
         if (job is null)

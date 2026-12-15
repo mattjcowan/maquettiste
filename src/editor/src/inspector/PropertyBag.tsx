@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { SectionTitle } from "@/components/ui/misc";
 import { jsonEqual } from "@/lib/json";
+import { useCanEdit } from "@/api/access";
 import type { ModelJson } from "@/api/types";
 import {
   convertPropertyValue,
@@ -66,6 +67,7 @@ export function PropertyBag({
   options?: BagOptions;
 }) {
   const rows = propertyRows(properties, declared);
+  const canEdit = useCanEdit();
   const [adding, setAdding] = useState(false);
   // The key the new row committed, until the rows list it (at once through a draft, later through a queued file write).
   const [landing, setLanding] = useState<string | null>(null);
@@ -81,7 +83,9 @@ export function PropertyBag({
     <div className="flex flex-col gap-1" data-testid="property-bag">
       {title ? <SectionTitle>{title}</SectionTitle> : null}
       {!rows.length && !showNew ? (
-        <p className="text-12 text-secondary">{options.empty ?? "No free properties: Add property sets a key and a text value."}</p>
+        <p className="text-12 text-secondary">
+          {options.empty ?? (canEdit ? "No free properties: Add property sets a key and a text value." : "No free properties.")}
+        </p>
       ) : null}
       {options.suggestions?.length ? (
         <datalist id={`${dom}-suggestions`}>
@@ -125,18 +129,20 @@ export function PropertyBag({
           />
         ) : null,
       ]}
-      <div>
-        <Button
-          size="sm"
-          data-testid="property-bag-add"
-          onClick={() => {
-            if (adding) document.getElementById(`${dom}-bag-${rows.length}-key`)?.focus();
-            else setAdding(true);
-          }}
-        >
-          <Plus /> Add {noun}
-        </Button>
-      </div>
+      {canEdit ? (
+        <div>
+          <Button
+            size="sm"
+            data-testid="property-bag-add"
+            onClick={() => {
+              if (adding) document.getElementById(`${dom}-bag-${rows.length}-key`)?.focus();
+              else setAdding(true);
+            }}
+          >
+            <Plus /> Add {noun}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -252,6 +258,7 @@ function BagRow({
   };
 
   const noun = options.noun ?? "property";
+  const canEdit = useCanEdit();
   const label = row?.key || `the new ${noun}`;
   const types: PropertyType[] = [
     ...(options.types ?? (["text", "number", "boolean"] as const)),
@@ -331,9 +338,13 @@ function BagRow({
         ) : (
           <span />
         )}
-        <Button size="icon-row" variant="ghost" label={`Remove ${noun}`} onClick={onRemove}>
-          <X />
-        </Button>
+        {canEdit ? (
+          <Button size="icon-row" variant="ghost" label={`Remove ${noun}`} onClick={onRemove}>
+            <X />
+          </Button>
+        ) : (
+          <span />
+        )}
       </div>
       {error ? (
         <p role="alert" className="text-11 text-danger">

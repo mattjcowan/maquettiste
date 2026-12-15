@@ -28,7 +28,7 @@ public static class Api
     /// <summary>The largest realtime payload the functions build before cutting it: 200 KB, under the hub's 256 KB.</summary>
     public const int MaxEventBytes = 200 * 1024;
 
-    private static readonly string[] Roles = ["viewer", "editor", "maintainer", "admin"];
+    private static readonly string[] Roles = AccountStore.Roles;
 
     /// <summary>A JSON body serialized with <see cref="JsonOptions"/>.</summary>
     /// <typeparam name="T">The body type (serialized as declared).</typeparam>
@@ -164,8 +164,8 @@ public static class Api
     };
 
     /// <summary>
-    /// The 403 problem when the caller's role is below <paramref name="role"/> (viewer &lt; editor &lt; maintainer &lt; admin), else
-    /// <see langword="null"/>. Phase 2 callers are all admin, so the check never refuses yet.
+    /// The 403 problem when the caller's role is below <paramref name="role"/> (viewer &lt; editor &lt; admin), else <see langword="null"/>.
+    /// Local-mode callers are all admin; hosted accounts have their own role.
     /// </summary>
     /// <param name="context">The request, whose user the sign-in gate set.</param>
     /// <param name="role">The least role the operation needs.</param>
@@ -177,6 +177,43 @@ public static class Api
             ? null
             : Problem("forbidden", $"This needs the {role} role.", StatusCodes.Status403Forbidden);
     }
+
+    /// <summary>
+    /// One of the site's services for a request: the site's own container (<c>ISite.Services</c>), else <c>RequestServices</c>. On the host a
+    /// middleware's <c>RequestServices</c> is the host's container, not the site's, so code a middleware also runs must not rely on it.
+    /// </summary>
+    /// <typeparam name="T">The service type.</typeparam>
+    /// <param name="context">The request.</param>
+    /// <returns>The service, or <see langword="null"/>.</returns>
+    public static T? Service<T>(HttpContext context) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return (context.TryGetSite(out var site) && site is not null ? site.Services.GetService<T>() : null) ?? context.RequestServices?.GetService<T>();
+    }
+
+    /// <summary>
+    /// A save or delete answer: <see cref="Json{T}"/> with the outcome's status. On a <c>conflict</c> in hosted mode it also names the
+    /// account whose save through this server made the disk version (<c>savedBy</c>), when the server knows it.
+    /// </summary>
+    /// <param name="context">The request.</param>
+    /// <param name="result">The engine's result.</param>
+    /// <param name="created">Whether the operation created the element.</param>
+    /// <returns>The result.</returns>
+    public static IResult Saved(HttpContext context, SaveResult result, bool created = false)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(result);
+        var status = StatusOf(result.Outcome, created);
+        if (result.Outcome != SaveOutcome.Conflict || Service<SaveAuthors>(context)?.SavedBy(result.Id) is not { } savedBy)
+            return Json(result, status);
+        var body = JsonSerializer.SerializeToNode(result, JsonOptions)!.AsObject();
+        body["savedBy"] = savedBy;
+        return Json(body, status);
+    }
+
+    /// <summary>The 404 problem of an account operation in local mode.</summary>
+    /// <returns>The problem.</returns>
+    public static IResult NotHosted() => Problem("not-hosted", "This server runs in local mode, which has no accounts.", StatusCodes.Status404NotFound);
 
     /// <summary>Whether a string is an uppercase Crockford ULID (engine-design.md D1).</summary>
     /// <param name="value">The value.</param>

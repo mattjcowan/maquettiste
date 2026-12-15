@@ -41,13 +41,17 @@ internal sealed class EditorHost : IAsyncDisposable
     private CancellationTokenSource? _background;
     private readonly List<Task> _running = [];
 
-    private EditorHost(string root, Action<FakeSiteVariables>? variables, bool packs, string model = "billing")
+    private EditorHost(string root, Action<FakeSiteVariables>? variables, bool packs, string model = "billing", bool hosted = false)
     {
         Root = root;
-        RepoRoot = Path.Combine(root, "repo");
-        ModelRoot = Path.Combine(RepoRoot, ".maquettiste");
+        var data = hosted ? Path.Combine(root, "data") : null;
+        RepoRoot = data is null ? Path.Combine(root, "repo") : Path.Combine(data, "output");
+        ModelRoot = data is null ? Path.Combine(RepoRoot, ".maquettiste") : Path.Combine(data, "model");
         CacheRoot = Path.Combine(root, "cache");
-        CopyTree(Fixtures.Path("models", model), RepoRoot);
+        if (data is null)
+            CopyTree(Fixtures.Path("models", model), RepoRoot);
+        else
+            CopyTree(Path.Combine(Fixtures.Path("models", model), ".maquettiste"), ModelRoot);
         if (packs)
         {
             foreach (var name in new[] { "sql-ddl", "csharp-dapper" })
@@ -58,11 +62,14 @@ internal sealed class EditorHost : IAsyncDisposable
         }
 
         Variables = new FakeSiteVariables()
-            .Set(EditorSettings.RepoRootVariable, RepoRoot)
             .Set(EditorSettings.CacheVariable, CacheRoot)
             .Set(EditorSettings.LocalUserVariable, "local");
+        if (data is null)
+            Variables.Set(EditorSettings.RepoRootVariable, RepoRoot);
+        else
+            Variables.Set(EditorSettings.ModeVariable, "hosted");
         variables?.Invoke(Variables);
-        Site = new FakeSite { Domain = Domain, Data = new DirectoryInfo(ModelRoot), Variables = Variables };
+        Site = new FakeSite { Domain = Domain, Data = new DirectoryInfo(data ?? ModelRoot), Variables = Variables };
 
         var services = new ServiceCollection();
         services.AddLogging(b => b.AddProvider(Logs));
@@ -76,6 +83,8 @@ internal sealed class EditorHost : IAsyncDisposable
         EditorSetup.Configure(services, Variables, Site.Data);
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         Site.Services = _provider;
+        // Passwords hash with far fewer iterations than a server's 600,000, so the tests stay quick; a hash names its own count.
+        _provider.GetRequiredService<AccountStore>().HashIterations = 1000;
     }
 
     public string Root { get; }
@@ -112,6 +121,16 @@ internal sealed class EditorHost : IAsyncDisposable
     /// <summary>A new site over a fresh copy of the billing fixture.</summary>
     public static EditorHost Create(Action<FakeSiteVariables>? variables = null, bool packs = true) =>
         new(Path.Combine(Path.GetTempPath(), "maquettiste-functions-tests", Guid.NewGuid().ToString("N")), variables, packs);
+
+    /// <summary>
+    /// A new hosted site (<c>MAQUETTISTE_MODE=hosted</c>) whose data folder holds <c>model/</c> (a copy of the billing model), <c>server/</c>
+    /// and <c>output/</c>, without packs. <paramref name="variables"/> runs after the mode is set (for <c>MAQUETTISTE_ADMIN_PASSWORD</c>).
+    /// </summary>
+    public static EditorHost CreateHosted(Action<FakeSiteVariables>? variables = null) =>
+        new(Path.Combine(Path.GetTempPath(), "maquettiste-functions-tests", Guid.NewGuid().ToString("N")), variables, false, hosted: true);
+
+    /// <summary>The folder of the hosted server's own state.</summary>
+    public string ServerRoot => Path.Combine(Root, "data", "server");
 
     /// <summary>A new site over a fresh copy of the reference-data fixture (reference types, seeds, locales en, fr and fr-CA), without packs.</summary>
     public static EditorHost CreateReferenceData() =>
@@ -163,7 +182,7 @@ internal sealed class EditorHost : IAsyncDisposable
                 context.Response.ContentType = "text/plain; charset=utf-8";
                 await context.Response.WriteAsync("The function failed. The details are in the server log.");
             }
-        }, auth, _provider.GetRequiredService<ILogger>());
+        }, auth, _provider.GetRequiredService<ModelStore>(), _provider.GetRequiredService<ILogger>());
         return new TestResponse(request, context.Response.StatusCode, context.Response.Headers, body.ToArray(), routed);
     }
 

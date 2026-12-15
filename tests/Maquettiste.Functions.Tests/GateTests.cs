@@ -111,21 +111,21 @@ public sealed class GateTests
     }
 
     [Fact]
-    public async Task Hosted_mode_is_never_open_and_answers_503_for_the_model()
+    public async Task Hosted_mode_is_never_open_and_ignores_the_editor_token()
     {
-        await using var noToken = EditorHost.Create(v => v.Set("MAQUETTISTE_MODE", "hosted").Set("MAQUETTISTE_EDITOR_TOKEN", ""));
-        await using var host = EditorHost.Create(v => EditorHost.WithToken(v.Set("MAQUETTISTE_MODE", "hosted")));
+        await using var host = EditorHost.CreateHosted(EditorHost.WithToken);
 
-        var open = await noToken.GetAsync(Index);
         var noCredential = await host.GetAsync(Index);
         var bearer = await host.SendAsync(TestRequest.FromElsewhere("GET", Index).Bearer(EditorHost.Token));
+        var page = await host.SendAsync(TestRequest.FromElsewhere("GET", "/"));
         var health = await host.GetAsync("/api/health");
 
-        Assert.Equal(401, open.Status);
         Assert.Equal(401, noCredential.Status);
-        Assert.Equal(503, bearer.Status);
-        Assert.Equal("model-unavailable", bearer.ProblemCode);
+        Assert.Equal(401, bearer.Status);
+        Assert.Equal("bad-token", bearer.ProblemCode);
         Contract.AssertResponse(bearer, Index);
+        Assert.Contains("name=\"username\"", page.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"token\"", page.Text, StringComparison.Ordinal);
         Assert.Equal(200, health.Status);
     }
 
@@ -406,7 +406,7 @@ public sealed class GateTests
         {
             var context = TestRequest.FromElsewhere("GET", path).ToContext(host.Site, host.Services);
             var called = false;
-            await SignInGate.Run(context, () => { called = true; return Task.CompletedTask; }, auth, host.Logs.CreateLogger("t"));
+            await SignInGate.Run(context, () => { called = true; return Task.CompletedTask; }, auth, host.Store, host.Logs.CreateLogger("t"));
             Assert.True(called, path);
         }
     }

@@ -123,6 +123,7 @@ export function ValidationSettings() {
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter by id or text"
           aria-label="Filter rules"
+          viewOnly
         />
         <span className="text-12 text-secondary" data-testid="validation-override-count">
           {count === 1 ? "1 override" : `${count} overrides`}

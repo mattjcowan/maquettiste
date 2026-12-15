@@ -5,6 +5,7 @@
 // Ctrl/Cmd+click, Escape clears), copies them (Ctrl+C, with a header line), pastes from a spreadsheet (Ctrl+V), moves them (Alt+Up,
 // Alt+Down, the handle), duplicates them (Ctrl+D), adds a column (Ctrl+Enter) and deletes the selected columns (Ctrl+Delete); each
 // of these is one write of the table's file, so one undo step. A column the file has no entry for is read-only here.
+import { useCanEdit } from "@/api/access";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, GripVertical, KeyRound, Link2, Plus, Trash2 } from "lucide-react";
@@ -149,6 +150,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
       keys: new Set([...next.rows].map((r) => columns[r]?.key).filter((k): k is string => !!k)),
     });
   const selectKeys = (keys: readonly string[]) => setSelKeys({ anchor: keys[0] ?? null, keys: new Set(keys) });
+  const canEdit = useCanEdit();
   const [dragging, setDragging] = useState(false);
   const dragFrom = useRef<number | null>(null);
   const [confirm, setConfirm] = useState<{ lines: string[]; warnings: string[]; count: number; run: () => void } | null>(null);
@@ -230,6 +232,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
   const editable = (rows: number[]) => rows.filter((r) => !fileJson || columnEntryOf(fileJson, columns[r]));
 
   const addColumn = () => {
+    if (!canEdit) return;
     if (waiting()) return;
     let made: { id: string; name: string } | null = null;
     const work = writeTable((doc) => {
@@ -247,6 +250,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
 
   /** One column goes through the delete plan's dialog; several are planned together, confirmed when more goes, and written as one step. */
   const removeRows = (rows: number[]) => {
+    if (!canEdit) return;
     if (!rows.length || waiting()) return;
     const list = editable(rows);
     if (list.length < rows.length) notify(readOnlyNotice("Delete", rows.length - list.length), true);
@@ -284,6 +288,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
 
   /** Alt+Up, Alt+Down: the selected columns move one place (the selection and the active cell stay on them). */
   const moveRows = (delta: -1 | 1) => {
+    if (!canEdit) return;
     if (waiting()) return;
     const rows = chosen();
     const list = editable(rows);
@@ -311,6 +316,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
   };
 
   const duplicateRows = () => {
+    if (!canEdit) return;
     if (waiting()) return;
     const rows = chosen();
     const list = editable(rows);
@@ -358,6 +364,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
   };
 
   const onPaste = (e: ClipboardEvent<HTMLElement>) => {
+    if (!canEdit) return;
     if (editing) return;
     const text = e.clipboardData.getData("text/plain");
     if (!text) return;
@@ -387,6 +394,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
   const valueOf = (column: ColumnView, key: GridColumn["key"]): string => (key === "flags" || key === "nullable" ? "" : columnText(column, key));
 
   const startEdit = (row: number, col: number, initial?: string) => {
+    if (!canEdit) return;
     const gc = GRID_COLUMNS[col];
     const column = columns[row];
     if (!gc || !column || !EDITABLE(gc)) return;
@@ -486,20 +494,24 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-busy={busy || undefined}>
       <div className="flex h-6 shrink-0 items-center gap-1 border-b border-default px-1">
-        <Button size="sm" variant="ghost" label="Add column" shortcut="Ctrl+Enter" onClick={addColumn} data-testid="add-column">
-          <Plus /> Add column
-        </Button>
-        <Button
-          size="icon-row"
-          variant="ghost"
-          label="Delete the selected columns"
-          shortcut="Ctrl+Delete"
-          disabled={!columns.length}
-          onClick={() => removeRows(chosen())}
-          data-testid="delete-columns"
-        >
-          <Trash2 />
-        </Button>
+        {canEdit ? (
+          <>
+            <Button size="sm" variant="ghost" label="Add column" shortcut="Ctrl+Enter" onClick={addColumn} data-testid="add-column">
+              <Plus /> Add column
+            </Button>
+            <Button
+              size="icon-row"
+              variant="ghost"
+              label="Delete the selected columns"
+              shortcut="Ctrl+Delete"
+              disabled={!columns.length}
+              onClick={() => removeRows(chosen())}
+              data-testid="delete-columns"
+            >
+              <Trash2 />
+            </Button>
+          </>
+        ) : null}
         <span className="min-w-0 flex-1 truncate text-right text-11 text-secondary">
           Shift selects rows · Ctrl+D duplicates · Alt+Up/Down moves · Ctrl+C and Ctrl+V copy and paste
         </span>
@@ -543,7 +555,7 @@ export function ColumnGrid({ table, databaseId }: { table: TableView; databaseId
               >
                 <td className="w-4 px-0 text-center align-middle">
                   <span
-                    draggable={!fileJson || !!columnEntryOf(fileJson, column)}
+                    draggable={canEdit && (!fileJson || !!columnEntryOf(fileJson, column))}
                     data-testid={`column-handle-${column.name}`}
                     {...iconLabel("Drag to move the column", "Alt+Up, Alt+Down move the selected rows")}
                     className="inline-flex cursor-grab text-secondary"

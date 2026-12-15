@@ -15,7 +15,7 @@ import {
   type AssistStatus,
 } from "@/api/assist";
 import { ApiProblem } from "@/api/client";
-import { useIndex, useValidation } from "@/api/queries";
+import { useIndex, useSession, useValidation } from "@/api/queries";
 import { useServices } from "@/app/context";
 import { useEditorNavigation } from "@/app/navigation";
 import { Button } from "@/components/ui/button";
@@ -116,6 +116,9 @@ export function AssistantPanel() {
   const contextInput = useContextInput();
   const chips = contextChips(contextInput).filter((c) => !removed.has(c.key));
   const canApply = status.data?.canApply === true;
+  const session = useSession().data;
+  // Hosted mode: an administrator can turn the assistant off for viewers (the server refuses their chat with assistant-off).
+  const offForViewer = session?.user.role === "viewer" && session.server?.assistantForViewers === false;
   canApplyRef.current = canApply;
   autoApplyRef.current = autoApply;
 
@@ -306,6 +309,10 @@ export function AssistantPanel() {
         <p role="alert" className="p-2 text-12 text-danger">
           The assistant's status could not be read: {status.error instanceof Error ? status.error.message : String(status.error)}
         </p>
+      ) : offForViewer ? (
+        <p className="p-2 text-13 text-secondary" data-testid="assistant-off">
+          The assistant is turned off for viewers on this server.
+        </p>
       ) : !configured ? (
         <div className="flex flex-col gap-2 p-2 text-13" data-testid="assistant-not-configured">
           <p className="font-medium">The assistant is not configured.</p>
@@ -379,15 +386,17 @@ export function AssistantPanel() {
               data-testid="assistant-input"
             />
             <div className="flex items-center gap-2">
-              <CheckboxField
-                id="assistant-auto-apply"
-                label="Apply small changes without asking"
-                checked={autoApply}
-                onChange={(v) => {
-                  setAutoApply(v);
-                  local.set(AUTO_APPLY_KEY, v ? "true" : "false");
-                }}
-              />
+              {canApply ? (
+                <CheckboxField
+                  id="assistant-auto-apply"
+                  label="Apply small changes without asking"
+                  checked={autoApply}
+                  onChange={(v) => {
+                    setAutoApply(v);
+                    local.set(AUTO_APPLY_KEY, v ? "true" : "false");
+                  }}
+                />
+              ) : null}
               <span className="ml-auto" />
               {streaming ? (
                 <Button size="sm" onClick={stop} data-testid="assistant-stop">

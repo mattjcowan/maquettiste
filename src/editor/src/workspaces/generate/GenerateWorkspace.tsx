@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { CircleAlert, CircleCheck, Play, Square, Wand2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as endpoints from "@/api/endpoints";
-import { keys, useJob, useJobs, usePacks, usePlan, useProject, useSettings, useValidation } from "@/api/queries";
+import { keys, useJob, useJobs, usePacks, usePlan, useProject, useSession, useSettings, useValidation } from "@/api/queries";
+import { useCanEdit } from "@/api/access";
 import type { Diagnostic, JobInfo } from "@/api/types";
 import { useEditor } from "@/state/store";
 import { useServices } from "@/app/context";
@@ -101,6 +102,10 @@ function PlanScreen() {
       })),
     [packs, enabled, summaries.data],
   );
+  // Hosted mode: a viewer cannot plan, and a server that does not write generated files cannot apply (plans, diffs and previews stay).
+  const canEdit = useCanEdit();
+  const hostedServer = useSession().data?.server ?? null;
+  const writesOff = hostedServer !== null && !hostedServer.generationWrites;
   const running = [planJob.data, applyJob.data].find((j) => j && !isFinished(j)) ?? null;
   const [confirmClear, setConfirmClear] = useState(false);
   const historyLive = !!running || (history.data ?? []).some((j) => !isFinished(j));
@@ -124,6 +129,7 @@ function PlanScreen() {
   }, [jobs, store, qc]);
 
   const startPlan = async () => {
+    if (!canEdit) return;
     setBusy(true);
     try {
       store.getState().setGeneration({ planJob: null, planId: null, applyJob: null });
@@ -138,7 +144,7 @@ function PlanScreen() {
   };
 
   const startApply = async () => {
-    if (!generation.planId) return;
+    if (!generation.planId || writesOff || !canEdit) return;
     setBusy(true);
     try {
       const job = await jobs.startApply(generation.planId);
@@ -203,13 +209,28 @@ function PlanScreen() {
               <Square /> Cancel
             </Button>
           ) : null}
-          <Button size="sm" variant="primary" disabled={busy || !!running || selectedPacks.length === 0} onClick={() => void startPlan()} data-testid="plan">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy || !!running || selectedPacks.length === 0 || !canEdit}
+            title={canEdit ? undefined : "Planning needs editing rights."}
+            onClick={() => void startPlan()}
+            data-testid="plan"
+          >
             <Play /> Plan
           </Button>
           <Button
             size="sm"
-            disabled={busy || !!running || !generation.planId || (plan.data ? nothingToWrite(plan.data) : false)}
-            title={plan.data && nothingToWrite(plan.data) ? "Nothing to apply: every file is identical, not re-rendered or yours" : "Write the planned files"}
+            disabled={busy || !!running || !generation.planId || (plan.data ? nothingToWrite(plan.data) : false) || writesOff || !canEdit}
+            title={
+              writesOff
+                ? "This server does not write generated files. Developers generate in their own repository with maquettiste pull."
+                : !canEdit
+                  ? "Applying needs editing rights."
+                  : plan.data && nothingToWrite(plan.data)
+                    ? "Nothing to apply: every file is identical, not re-rendered or yours"
+                    : "Write the planned files"
+            }
             onClick={() => void startApply()}
             data-testid="apply"
           >

@@ -1,7 +1,7 @@
 // The pack editor (generation-ui.md 3): a centre tab per pack with a header (name and version, description, engine
 // range, Enabled, output base, the project's hand-edit policy read-only, diagnostics, Rename pack… and Remove pack…) and the tabs Units,
 // Parameters, Templates and Outputs (Alt+1 to Alt+4). Enabled, the output base and parameter values save through
-// PUT /api/project/settings/packs/{pack} (maintainer), which writes only packs.<pack> in maquettiste.json; the
+// PUT /api/project/settings/packs/{pack} (editor), which writes only packs.<pack> in maquettiste.json; the
 // units save pack.json itself. Everything edits the pack's own files: the CLI and git see the same thing.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";

@@ -100,7 +100,11 @@ public static class ProjectEndpoints
         return Api.Json(document);
     });
 
-    /// <summary>Saves <c>maquettiste.json</c> with <c>If-Match</c> (E3); a save publishes <c>project.changed</c> and revalidates.</summary>
+    /// <summary>
+    /// Saves <c>maquettiste.json</c> with <c>If-Match</c> (E3); a save publishes <c>project.changed</c> and revalidates. Editors save the
+    /// settings (tags, locales, conventions and the rest are model content); only an admin changes <c>branding</c> (403
+    /// <c>branding-admin-only</c> when an editor's save would).
+    /// </summary>
     /// <param name="context">The request.</param>
     /// <param name="store">The model store.</param>
     /// <param name="events">The publisher.</param>
@@ -112,13 +116,15 @@ public static class ProjectEndpoints
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(events);
-        if (Api.Require(context, "admin") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         if (!Api.TryGetIfMatch(context.Request, out var expected))
             return Api.PreconditionRequired();
         var (body, error) = await Api.ReadBodyAsync(context.Request, ct).ConfigureAwait(false);
         if (error is not null)
             return error;
+        if (Api.Require(context, "admin") is not null && await ChangesBrandingAsync(store, body!, ct).ConfigureAwait(false))
+            return Api.Problem("branding-admin-only", "Only administrators change branding.", StatusCodes.Status403Forbidden);
         var result = await store.SaveSettingsAsync(body, expected, ChangeSource.Editor, ct).ConfigureAwait(false);
         if (result.Outcome == SaveOutcome.Saved)
         {
@@ -128,4 +134,26 @@ public static class ProjectEndpoints
 
         return Api.Json(result, Api.StatusOf(result.Outcome));
     });
+
+    /// <summary>Whether a settings body's <c>branding</c> differs from the saved one (a body that is not a JSON object changes nothing here).</summary>
+    private static async Task<bool> ChangesBrandingAsync(ModelStore store, byte[] body, CancellationToken ct)
+    {
+        System.Text.Json.Nodes.JsonNode? sent;
+        try
+        {
+            sent = System.Text.Json.Nodes.JsonNode.Parse(body);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+
+        if (sent is not System.Text.Json.Nodes.JsonObject sentObject)
+            return false;
+        var saved = await store.GetSettingsAsync(ct).ConfigureAwait(false);
+        var savedBranding = saved.Json.ValueKind == System.Text.Json.JsonValueKind.Object && saved.Json.TryGetProperty("branding", out var b)
+            ? System.Text.Json.Nodes.JsonNode.Parse(b.GetRawText())
+            : null;
+        return !System.Text.Json.Nodes.JsonNode.DeepEquals(sentObject["branding"], savedBranding);
+    }
 }

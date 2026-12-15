@@ -11,7 +11,10 @@ export function ChartTab({ pc }: { pc: ProcessContext }) {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="chart-tab">
       <StatechartCanvas key={pc.id} pc={pc} panelOpen={panelOpen} />
-      <SimulationPanel pc={pc} onOpenChange={setPanelOpen} />
+      {/* A simulation changes no model: its fields stay usable for a viewer. */}
+      <div data-view className="contents">
+        <SimulationPanel pc={pc} onOpenChange={setPanelOpen} />
+      </div>
     </div>
   );
 }

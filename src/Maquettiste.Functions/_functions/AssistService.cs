@@ -33,7 +33,7 @@ public sealed class AssistConversationFile
     /// <summary>The conversation id (a ULID).</summary>
     public required string Id { get; init; }
 
-    /// <summary>The owner's user name.</summary>
+    /// <summary>The owner: the user name in local mode, <c>account:</c> and the account id in hosted mode.</summary>
     public required string User { get; init; }
 
     /// <summary>The first message, cut to 80 characters.</summary>
@@ -62,7 +62,7 @@ public sealed class AssistConversationFile
 }
 
 /// <summary>One chat request, after the handler checked who asks and what.</summary>
-/// <param name="User">The caller's user name.</param>
+/// <param name="User">The owner of the conversation and the usage: the user name in local mode, <c>account:</c> and the account id in hosted mode.</param>
 /// <param name="Conversation">The conversation (new or loaded).</param>
 /// <param name="Message">The user's text.</param>
 /// <param name="Context">The context chips the user kept.</param>

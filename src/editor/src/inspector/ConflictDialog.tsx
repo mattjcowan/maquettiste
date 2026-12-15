@@ -23,7 +23,11 @@ export function ConflictDialog() {
         wide
         hideClose
         title={`${name} changed on disk`}
-        description="Someone else saved this element (another window, a disk edit or the CLI) after you loaded it. Left: the disk version. Right: your changes, which you can edit to merge."
+        description={`${
+          conflict.savedBy
+            ? `${conflict.savedBy} saved this after you opened it.`
+            : "Someone else saved this element (another window, a disk edit or the CLI) after you loaded it."
+        } Left: the disk version. Right: your changes, which you can edit to merge.`}
       >
         <div className="h-[55vh] min-h-0" data-testid="conflict-diff">
           <CodeDiff

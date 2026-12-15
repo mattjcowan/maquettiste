@@ -24,6 +24,7 @@ public sealed class EditorEvents
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly Lock _gate = new();
+    private readonly SaveAuthors _authors;
     private long _changes;
     private string? _lastSettingsHash;
     private ModelSnapshot? _lastSnapshot;
@@ -32,9 +33,11 @@ public sealed class EditorEvents
     /// <param name="realtime">The site's realtime side.</param>
     /// <param name="store">The model store.</param>
     /// <param name="loggers">The loggers.</param>
-    public EditorEvents(IRealtime realtime, ModelStore store, ILoggerFactory loggers)
+    /// <param name="authors">Who saved what through this server (hosted mode).</param>
+    public EditorEvents(IRealtime realtime, ModelStore store, ILoggerFactory loggers, SaveAuthors authors)
     {
         ArgumentNullException.ThrowIfNull(loggers);
+        _authors = authors ?? throw new ArgumentNullException(nameof(authors));
         _realtime = realtime ?? throw new ArgumentNullException(nameof(realtime));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _logger = loggers.CreateLogger("maquettiste.events");
@@ -51,7 +54,8 @@ public sealed class EditorEvents
 
     /// <summary>
     /// Publishes <c>model.changed</c> to every connection, each change with the element's index row as the model holds it now (E5d), cut
-    /// to 200 KB (<c>truncated</c> then true), then signals the validation loop.
+    /// to 200 KB (<c>truncated</c> then true), then signals the validation loop. A change made by a request of a signed-in hosted account
+    /// carries its display name (<c>by</c>), which is remembered per element for save conflicts (<see cref="SaveAuthors"/>).
     /// </summary>
     /// <param name="set">What changed.</param>
     /// <param name="ct">Cancellation.</param>
@@ -59,13 +63,20 @@ public sealed class EditorEvents
     public async ValueTask OnModelChangedAsync(ChangeSet set, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(set);
+        var by = SaveAuthors.Current.Value;
+        var ids = set.Changed.Select(c => c.Id).Concat(set.Deleted);
+        if (by is null)
+            _authors.Forget(ids);
+        else
+            _authors.Record(ids, by);
         var cut = set.TruncateTo(Api.MaxEventBytes);
         var index = cut.Changed.Count == 0 ? [] : await _store.GetIndexAsync(ct).ConfigureAwait(false);
         var snapshot = await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
         var translations = set.Locales.Count == 0 ? null : Translations(snapshot, set.Locales);
         lock (_gate)
             _lastSnapshot = snapshot;
-        await _realtime.PublishAsync("model.changed", ModelChangedEvent.Create(cut, index, Api.MaxEventBytes, translations), Api.JsonOptions, ct).ConfigureAwait(false);
+        var payload = ModelChangedEvent.Create(cut, index, Api.MaxEventBytes, translations) with { By = by };
+        await _realtime.PublishAsync("model.changed", payload, Api.JsonOptions, ct).ConfigureAwait(false);
         SignalValidation();
     }
 
@@ -357,11 +368,21 @@ public sealed record JobCounts(int Changes, int StaleUnits, int StalePaths, int 
 
 /// <summary>One editor window's selection.</summary>
 /// <param name="ConnectionId">The realtime connection.</param>
-/// <param name="User">Its user.</param>
+/// <param name="User">Its user name.</param>
 /// <param name="ElementId">The selected element, if any.</param>
 /// <param name="Workspace">The workspace, if any.</param>
 /// <param name="UpdatedUtc">When it was reported.</param>
-public sealed record PresenceEntry(string ConnectionId, string User, string? ElementId, string? Workspace, DateTimeOffset UpdatedUtc);
+public sealed record PresenceEntry(string ConnectionId, string User, string? ElementId, string? Workspace, DateTimeOffset UpdatedUtc)
+{
+    private readonly string? _displayName;
+
+    /// <summary>The name to show: the account's display name in hosted mode, the local user's otherwise; the user name when none was given.</summary>
+    public string DisplayName
+    {
+        get => _displayName ?? User;
+        init => _displayName = value;
+    }
+}
 
 /// <summary>Which element each open editor window has selected (PD14), by realtime connection.</summary>
 public sealed class PresenceRegistry
@@ -432,6 +453,10 @@ public sealed record ModelChangedEvent(IReadOnlyList<SummarizedChange> Changed, 
     /// <summary>Whether <see cref="Translations"/> was dropped to fit the size limit; the editor refetches the index in its content locale.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TranslationsTruncated { get; init; }
+
+    /// <summary>Hosted mode: the display name of the signed-in account whose request made the change; left out otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? By { get; init; }
 
     /// <summary>Whether nothing changed (the engine's <see cref="ChangeSet.IsEmpty"/>, kept in the payload).</summary>
     public bool IsEmpty => Changed.Count == 0 && Deleted.Count == 0 && Translations is null && !TranslationsTruncated;

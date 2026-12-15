@@ -2,6 +2,7 @@
 // button, its empty state, the first-run panel and the palette. The store's `newElement` opens it with a kind and the
 // domain its picker starts on (the row's, the selection's or the open diagram's). Saving creates the element, pushes an
 // undo entry, shows its explorer, selects it (the explorer reveals it in its kind folder) and opens it.
+import { useCanEdit } from "@/api/access";
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -276,6 +277,7 @@ function NewElementDialog({ kind, domain, presetSource, forest }: { kind: Create
 /** Buttons for New actions (the explorer's empty state and the first-run panel). */
 export function CreateButtons({ kinds, domain, testid }: { kinds: readonly CreateKind[]; domain?: string | null; testid: string }) {
   const { store } = useServices();
+  if (!useCanEdit()) return null;
   return (
     <div className="flex flex-wrap justify-center gap-2" data-testid={testid}>
       {kinds.map((k) => (

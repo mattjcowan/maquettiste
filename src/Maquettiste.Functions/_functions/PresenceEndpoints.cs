@@ -41,11 +41,12 @@ public static class PresenceEndpoints
             return Api.BadRequest($"workspace must be one of {string.Join(", ", Workspaces)}.");
         if (report.ElementId is not null && !Api.IsUlid(report.ElementId))
             return Api.BadRequest("elementId must be an element id (a ULID) or null.");
-        var user = EditorUser.From(context.User)?.Name;
+        var caller = EditorUser.From(context.User);
+        var user = caller?.Name;
         var connection = realtime.Connections.FirstOrDefault(c => c.Id == report.ConnectionId);
         if (user is null || connection is null || !string.Equals(connection.User, user, StringComparison.Ordinal))
             return Api.NotFound("connection of yours", report.ConnectionId);
-        presence.Report(new PresenceEntry(connection.Id, user, report.ElementId, report.Workspace, time.GetUtcNow()));
+        presence.Report(new PresenceEntry(connection.Id, user, report.ElementId, report.Workspace, time.GetUtcNow()) { DisplayName = caller!.DisplayName });
         await events.PublishPresenceAsync(presence, ct).ConfigureAwait(false);
         return Results.NoContent();
     });

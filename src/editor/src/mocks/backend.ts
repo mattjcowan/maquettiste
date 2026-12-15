@@ -4,7 +4,8 @@
 // whole-model validation.completed follows.
 import { MockPackAuthoring } from "./model/packAuthoring";
 import { namesPack } from "@/workspaces/generate/packHints";
-import type { PresenceEntry, components } from "@/api/types";
+import type { PresenceEntry, Role, components } from "@/api/types";
+import { MockAccounts } from "./accounts";
 import { newId as randomId } from "@/lib/ids";
 import { MockRealtime } from "@/realtime/mock";
 import { MockModel, serialize } from "./model/store";
@@ -47,7 +48,7 @@ export type Scenario =
   | "noai"
   | "role-viewer"
   | "role-editor"
-  | "role-maintainer";
+  | "hosted";
 
 export interface MockBackendOptions {
   scenarios?: Scenario[];
@@ -92,11 +93,18 @@ export class MockBackend {
   /** A generation run holds the run lock: a restore answers 409 run-locked (`window.__mqMock.runLocked = true`). */
   runLocked = false;
 
-  /** The signed-in role: `?mock=role-viewer`, `role-editor` or `role-maintainer`, else admin (the one role local mode has). */
-  get role(): "viewer" | "editor" | "maintainer" | "admin" {
+  /** Hosted mode (`?mock=hosted`): accounts, API keys, users and the server settings, in memory (accounts.ts). */
+  readonly accounts: MockAccounts;
+
+  /** The signed-in role: `?mock=role-viewer` or `role-editor`, else admin (the one role local mode has); in hosted mode, the account's own. */
+  get role(): Role {
+    if (this.accounts?.hosted) return this.accounts.me.role;
+    return this.scenarioRole;
+  }
+
+  private get scenarioRole(): Role {
     if (this.scenarios.has("role-viewer")) return "viewer";
     if (this.scenarios.has("role-editor")) return "editor";
-    if (this.scenarios.has("role-maintainer")) return "maintainer";
     return "admin";
   }
 
@@ -141,6 +149,10 @@ export class MockBackend {
     this.localization = new MockLocalization(this.model, this.scenarios.has("locales"), newId);
     this.extensions = new MockExtensions(this.model, seed.files);
     this.assist = new MockAssist(this.model, !this.scenarios.has("noai"));
+    this.accounts = new MockAccounts(this.scenarios.has("hosted"), this.scenarioRole);
+    // A viewer's assistant reads only; an administrator can turn it off for viewers (hosted mode).
+    this.assist.canApply = this.role !== "viewer";
+    this.assist.chatOff = () => this.accounts.hosted && this.role === "viewer" && !this.accounts.settings.assistantForViewers;
     this.model.modelDiagnostics = (rules) => [...this.localization.diagnostics(rules), ...this.extensions.diagnostics()];
     this.jobs = new MockJobQueue(
       this.generation,
@@ -158,6 +170,7 @@ export class MockBackend {
       this.presence.set("mock-colleague", {
         connectionId: "mock-colleague",
         user: "alex",
+        displayName: "Alex Moreau",
         elementId: "01J92P0V0FJ23CGSNKM7P1W5V7",
         workspace: "entities",
         updatedUtc: this.clock.now().toISOString(),
@@ -293,7 +306,14 @@ export class MockBackend {
   /** Stores one window's selection and publishes presence.changed (PUT /api/presence). */
   reportPresence(connectionId: string, elementId: string | null, workspace: PresenceEntry["workspace"]): boolean {
     if (connectionId !== this.realtime.connectionId) return false;
-    this.presence.set(connectionId, { connectionId, user: "local", elementId, workspace, updatedUtc: this.clock.now().toISOString() });
+    this.presence.set(connectionId, {
+      connectionId,
+      user: "local",
+      displayName: this.accounts.hosted ? this.accounts.me.displayName : "Local developer",
+      elementId,
+      workspace,
+      updatedUtc: this.clock.now().toISOString(),
+    });
     this.realtime.publish("presence.changed", { editors: [...this.presence.values()] }, "editors");
     return true;
   }
@@ -339,7 +359,7 @@ export function scenariosFrom(search: string): Scenario[] {
     "noai",
     "role-viewer",
     "role-editor",
-    "role-maintainer",
+    "hosted",
   ];
   return all.filter((v): v is Scenario => (known as string[]).includes(v));
 }

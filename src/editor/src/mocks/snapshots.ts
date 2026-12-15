@@ -3,8 +3,8 @@
 // restore (after a safety snapshot), export (a zip of the documents, snapshot-index.json and snapshot.json, as the engine lays
 // it out) and import (of such a zip) answer in contract shape. Reads "as of" a snapshot (`?snapshot=`) are answered by a
 // read-only mock backend built from the snapshot's documents, through the same handlers; any other request that carries the
-// parameter is refused as the sign-in gate refuses it. The roles are the API's: `?mock=role-viewer`, `role-editor` or
-// `role-maintainer` signs in with that role (admin otherwise), and an action above it answers 403.
+// parameter is refused as the sign-in gate refuses it. The roles are the API's: `?mock=role-viewer` or `role-editor`
+// signs in with that role (admin otherwise), and an action above it answers 403.
 import { getResponse, http as rawHttp, HttpResponse, type HttpHandler } from "msw";
 import { clone, jsonEqual } from "@/lib/json";
 import { readZip, writeZip } from "@/lib/zip";
@@ -27,7 +27,7 @@ interface MockSnapshot {
 const libraries = new WeakMap<MockBackend, MockSnapshot[]>();
 /** The read-only backend that answers a snapshot's as-of reads, built on its first read. */
 const views = new WeakMap<MockSnapshot, { backend: MockBackend; handlers: HttpHandler[] }>();
-const RANK: Record<Role, number> = { viewer: 0, editor: 1, maintainer: 2, admin: 3 };
+const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
 const WORKING = "working";
 const PREFIX = ".maquettiste/";
 
@@ -329,7 +329,7 @@ export function snapshotHandlers(
       return HttpResponse.json(diff);
     }),
     rawHttp.post(url("/api/snapshots/import"), async ({ request }) => {
-      const denied = forbidden("maintainer");
+      const denied = forbidden("editor");
       if (denied) return denied;
       const result = await importArchive(new Uint8Array(await request.arrayBuffer()));
       return result.snapshot
@@ -357,7 +357,7 @@ export function snapshotHandlers(
       return HttpResponse.json(found.info);
     }),
     rawHttp.delete(url("/api/snapshots/:id"), ({ params }) => {
-      const denied = forbidden("maintainer");
+      const denied = forbidden("editor");
       if (denied) return denied;
       const all = list();
       const index = all.findIndex((s) => s.info.id === String(params.id));
@@ -366,7 +366,7 @@ export function snapshotHandlers(
       return new HttpResponse(null, { status: 204 });
     }),
     rawHttp.post(url("/api/snapshots/:id/restore"), async ({ params, request }) => {
-      const denied = forbidden("maintainer");
+      const denied = forbidden("editor");
       if (denied) return denied;
       const found = find(String(params.id));
       if (!found) return missing(String(params.id));

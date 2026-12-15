@@ -13,7 +13,7 @@ import type { DatabaseObjectKind } from "@/explorer/databaseCreate";
 import { DEFAULT_LAYOUT, clearLayout, readLayout, writeLayout, type Layout, type Panel } from "./layout";
 import type { TablePart } from "@/workspaces/database/tableParts";
 import type { FkDraft } from "@/workspaces/database/fkEdits";
-import { SNAPSHOT_READ_ONLY, snapshotScope } from "@/api/snapshotScope";
+import { canEditNow, readOnlyReason } from "@/api/access";
 
 /** find-replace, export-rows and import-rows: the Domain model explorer's whole-model actions, run from Ctrl+K. */
 export type PaletteCommand = "plan" | "apply" | "new-entity" | "find-replace" | "export-rows" | "import-rows";
@@ -37,6 +37,8 @@ export interface Draft {
   diagnostics: Diagnostic[];
   /** The disk version after a 409. */
   conflict: ElementDocument | null;
+  /** Hosted mode: the display name of who saved the disk version, when the server says (a conflict only). */
+  savedBy?: string | null;
   /**
    * Only follow-up edits so far (the canvas placing a new card, a domain's diagram following its domain, a pan or zoom):
    * the save joins the last undo step instead of taking one of its own.
@@ -425,10 +427,10 @@ function initialRecent(): string[] {
   return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string").slice(0, 20) : [];
 }
 
-/** True (and says so) while a snapshot is shown read-only: a dialog that writes does not open (snapshotScope.ts). */
+/** True (and says so) while a snapshot is shown or a viewer is signed in (read-only): a dialog that writes does not open (snapshotScope.ts). */
 function refusedAsOf(set: (patch: Partial<EditorState>) => void): boolean {
-  if (!snapshotScope()) return false;
-  set({ notice: { id: ++noticeId, text: SNAPSHOT_READ_ONLY, level: "error" } });
+  if (canEditNow()) return false;
+  set({ notice: { id: ++noticeId, text: readOnlyReason(), level: "error" } });
   return true;
 }
 

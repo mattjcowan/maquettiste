@@ -27,6 +27,9 @@ export { applyIndexPatch, indexPatchOf, patchesBetween, type IndexPatch } from "
 
 export const keys = {
   session: ["session"] as const,
+  users: ["users"] as const,
+  apiKeys: ["apiKeys"] as const,
+  serverSettings: ["serverSettings"] as const,
   project: ["project"] as const,
   settings: ["settings"] as const,
   index: ["index"] as const,

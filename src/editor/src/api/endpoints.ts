@@ -327,7 +327,7 @@ export async function getJob(id: string): Promise<JobInfo> {
   return must(data, response);
 }
 
-/** Clears the run history: every finished job and every stored plan no queued or running job names (maintainer). */
+/** Clears the run history: every finished job and every stored plan no queued or running job names (editor). */
 export async function clearJobHistory(): Promise<JobHistoryCleared> {
   const { data, response } = await api().DELETE("/api/jobs");
   return must(data, response);
@@ -719,7 +719,7 @@ export async function updateSnapshot(id: string, body: SnapshotPatchBody): Promi
   return must(data, response);
 }
 
-/** Deletes a snapshot (maintainer). */
+/** Deletes a snapshot (editor). */
 export async function deleteSnapshot(id: string): Promise<void> {
   await api().DELETE("/api/snapshots/{id}", { params: { path: { id } } });
 }
@@ -736,7 +736,7 @@ export async function compareSnapshotElement(from: string, to: string, id: strin
   return must(data, response);
 }
 
-/** Replaces the working model with the snapshot after a safety snapshot; 409 `run-locked` while generation runs (maintainer). */
+/** Replaces the working model with the snapshot after a safety snapshot; 409 `run-locked` while generation runs (editor). */
 export async function restoreSnapshot(id: string, includePacks: boolean): Promise<SnapshotRestoreResult> {
   const { data, error, response } = await api().POST("/api/snapshots/{id}/restore", { params: { path: { id } }, body: { includePacks } });
   return record<SnapshotRestoreResult>(data, error, response);

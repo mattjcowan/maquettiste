@@ -8,6 +8,10 @@ import * as endpoints from "@/api/endpoints";
 import { getAssistStatus } from "@/api/assist";
 import type { SettingsJson } from "@/api/types";
 import { useServices } from "@/app/context";
+import { useIsAdmin } from "@/api/access";
+import { accountMessage } from "@/api/accounts";
+import { useServerSettings } from "./UsersSettings";
+import { CheckboxField } from "@/components/ui/checkbox";
 import { assistKeys } from "@/assist/AssistantPanel";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -18,6 +22,7 @@ import { ASSISTANT_DEFAULTS, MAX_INSTRUCTIONS, assistantOf, assistantProblems, s
 export function AssistantSettings() {
   const settings = useSettings();
   const status = useQuery({ queryKey: assistKeys.status, queryFn: getAssistStatus });
+  const admin = useIsAdmin();
   const qc = useQueryClient();
   const { store } = useServices();
   const [draft, setDraft] = useState<AssistantDraft | null>(null);
@@ -90,6 +95,8 @@ export function AssistantSettings() {
           </>
         )}
       </div>
+
+      {admin ? <ViewersSwitch /> : null}
 
       <div className="flex items-center gap-2">
         <p className="text-12 text-secondary">House rules and budgets, saved in maquettiste.json. They change no generated output.</p>
@@ -164,4 +171,31 @@ export function AssistantSettings() {
 /** The host's provider kind as the API it speaks: `openai` covers every server of the OpenAI-compatible chat API. */
 export function providerKindLabel(kind: string): string {
   return kind === "anthropic" ? "Anthropic API" : kind === "openai" ? "OpenAI-compatible API" : kind;
+}
+
+/** Hosted mode, administrators: one switch for the whole server (kept with the accounts, never in the model). */
+function ViewersSwitch() {
+  const { query, save } = useServerSettings();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-1 rounded-control border border-default bg-surface p-2" data-testid="assistant-viewers">
+      <CheckboxField
+        id="assistant-for-viewers"
+        label="Viewers can use the assistant"
+        checked={query.data?.assistantForViewers ?? true}
+        disabled={!query.data || save.isPending}
+        onChange={(v) => {
+          if (!query.data) return;
+          setError(null);
+          save.mutate({ ...query.data, assistantForViewers: v }, { onError: (e) => setError(accountMessage(e)) });
+        }}
+      />
+      <p className="text-11 text-secondary">The assistant answers questions about the model. Viewers' assistants can read but never change anything.</p>
+      {error ? (
+        <p role="alert" className="text-12 text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
 }

@@ -34,7 +34,7 @@ public sealed record SnapshotAsOf(ModelStore? Store, GenerationService? Generati
 /// Model snapshots (docs/engineering/snapshots.md): list, take, read, rename and publish, delete, restore, compare, export and import
 /// (<c>/api/snapshots</c>), and the <c>?snapshot=&lt;id&gt;</c> query parameter that makes the editor's model reads answer "as of" a
 /// snapshot, read-only. Viewers list, open and compare; editors take, rename, publish and export; restore, delete and import need
-/// maintainer. Nothing here runs in the background: each call does its work and answers.
+/// editor. Nothing here runs in the background: each call does its work and answers.
 /// </summary>
 public static class SnapshotEndpoints
 {
@@ -175,7 +175,7 @@ public static class SnapshotEndpoints
         }
     });
 
-    /// <summary>Deletes a snapshot; maintainer.</summary>
+    /// <summary>Deletes a snapshot; editor.</summary>
     /// <param name="id">The id.</param>
     /// <param name="context">The request.</param>
     /// <param name="snapshots">The library.</param>
@@ -185,14 +185,14 @@ public static class SnapshotEndpoints
     public static Task<IResult> Delete(string id, HttpContext context, SnapshotLibrary snapshots, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(snapshots);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         return await snapshots.DeleteAsync(id, ct).ConfigureAwait(false) ? Results.NoContent() : Api.NotFound("snapshot", id);
     });
 
     /// <summary>
     /// Restores a snapshot into the working model after an automatic safety snapshot (<c>before-restore-…</c>; restoring it undoes this);
-    /// realtime clients get one <c>model.changed</c>. Refused (409 <c>run-locked</c>) while generation runs; maintainer.
+    /// realtime clients get one <c>model.changed</c>. Refused (409 <c>run-locked</c>) while generation runs; editor.
     /// </summary>
     /// <param name="id">The id.</param>
     /// <param name="context">The request.</param>
@@ -203,7 +203,7 @@ public static class SnapshotEndpoints
     public static Task<IResult> Restore(string id, HttpContext context, SnapshotLibrary snapshots, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(snapshots);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
         var (body, error) = await Api.ReadJsonAsync(context.Request, new SnapshotRestoreBody(null), ct).ConfigureAwait(false);
         if (error is not null)
@@ -297,7 +297,7 @@ public static class SnapshotEndpoints
     public static Task<IResult> Import(HttpContext context, SnapshotLibrary snapshots, CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(snapshots);
-        if (Api.Require(context, "maintainer") is { } forbidden)
+        if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
 
         // The host bounds every request body (536,870,912 bytes in static-site-hosting 0.4.0, the engine's own 512 MiB archive
