@@ -312,29 +312,13 @@ public sealed partial class SnapshotLibrary
         var temp = Path.Combine(Folder, "." + id + ".zip.tmp");
         Guard(final);
         Guard(temp);
-        var paths = ScopePaths(live, request.IncludePacks);
         Directory.CreateDirectory(Folder);
         try
         {
             SnapshotMetadata metadata;
             IReadOnlyList<SnapshotIndexRow> rows;
             await using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024))
-            {
-                using var writer = new SnapshotArchiveWriter(stream);
-                await ReadChunksAsync(paths, live.ReadAsync, (row, bytes) => writer.Add(row, bytes), ct).ConfigureAwait(false);
-                rows = [.. writer.Rows];
-                metadata = writer.Finish(new SnapshotMetadata
-                {
-                    Name = request.Name.Trim(),
-                    Description = request.Description ?? "",
-                    Author = request.Author ?? "",
-                    CreatedUtc = created.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-                    Origin = origin,
-                    IncludesPacks = request.IncludePacks,
-                    ModelFormat = _store.Current?.Settings.FormatVersion ?? EngineVersion.FormatVersion,
-                });
-                await stream.FlushAsync(ct).ConfigureAwait(false);
-            }
+                (metadata, rows) = await WriteArchiveAsync(live, request, origin, created, stream, ct).ConfigureAwait(false);
 
             File.Move(temp, final, overwrite: false);
             return (InfoOf(id, metadata, new FileInfo(final).Length), rows);
@@ -344,6 +328,80 @@ public sealed partial class SnapshotLibrary
             AtomicFile.TryDelete(temp);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Writes an archive of the working model to a stream without storing a snapshot (<c>snapshot export --current</c>): the same
+    /// documents and layout as <see cref="CreateAsync"/>, with every settings, element, locale shard and custom kind document in
+    /// canonical form (as <c>maquettiste format</c> writes it; a document too invalid to rewrite keeps its bytes), so
+    /// <see cref="ImportAsync"/> accepts a hand-edited or older model as is.
+    /// </summary>
+    /// <param name="request">The name, description, author and whether to hold the packs.</param>
+    /// <param name="output">The stream (left open).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The archive's metadata, with <see cref="Working"/> as its id and 0 as its size.</returns>
+    /// <exception cref="ArgumentException">The name or description is not valid.</exception>
+    /// <exception cref="InvalidDataException">A JSON document does not parse; the message names every such file.</exception>
+    public async Task<SnapshotInfo> ExportWorkingAsync(SnapshotCreateRequest request, Stream output, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(output);
+        CheckName(request.Name);
+        if (request.Description is not null)
+            CheckDescription(request.Description);
+        if (_store.Documents is not FileDocumentStore live)
+            throw new InvalidOperationException("Snapshots are taken of the model folder.");
+        var created = _options.EffectiveTimeProvider.GetUtcNow().ToUniversalTime();
+        var unreadable = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var (metadata, _) = await WriteArchiveAsync(live, request, "user", created, output, ct,
+            async (path, token) => Canonical(path, await live.ReadAsync(path, token).ConfigureAwait(false), unreadable),
+            () => unreadable.IsEmpty ? null : new InvalidDataException(
+                "These files are not valid JSON, so the model was not exported: " + string.Join(", ", unreadable.Order(StringComparer.Ordinal).Select(_paths.ToRepoPath))
+                + ". Fix them (maquettiste validate says where) and export again.")).ConfigureAwait(false);
+        return InfoOf(Working, metadata, 0);
+    }
+
+    /// <summary>A document's canonical bytes for an export: settings, elements, locale shards and custom kinds; any other file as it is.</summary>
+    private byte[]? Canonical(string path, byte[]? bytes, System.Collections.Concurrent.ConcurrentBag<string> unreadable)
+    {
+        if (bytes is null || SnapshotLayout.IsTemplatePath(path)
+            || ModelPaths.Classify(path) is not ({ } kind and (ModelFileKind.Settings or ModelFileKind.Element or ModelFileKind.LocaleShard or ModelFileKind.CustomKind)))
+            return bytes;
+        try
+        {
+            using var parsed = System.Text.Json.JsonDocument.Parse(DocumentReader.StripBom(bytes), DocumentReader.ParseOptions);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            unreadable.Add(path);
+            return bytes;
+        }
+
+        return ModelFormatter.Canonical(_store.Services.Schemas, _store.Services.Json, bytes, kind, _paths.ToRepoPath(path)) ?? bytes;
+    }
+
+    private async Task<(SnapshotMetadata Metadata, IReadOnlyList<SnapshotIndexRow> Rows)> WriteArchiveAsync(FileDocumentStore live,
+        SnapshotCreateRequest request, string origin, DateTimeOffset created, Stream stream, CancellationToken ct,
+        Func<string, CancellationToken, Task<byte[]?>>? read = null, Func<Exception?>? refusal = null)
+    {
+        var paths = ScopePaths(live, request.IncludePacks);
+        using var writer = new SnapshotArchiveWriter(stream);
+        await ReadChunksAsync(paths, read ?? live.ReadAsync, (row, bytes) => writer.Add(row, bytes), ct).ConfigureAwait(false);
+        if (refusal?.Invoke() is { } refused)
+            throw refused;
+        IReadOnlyList<SnapshotIndexRow> rows = [.. writer.Rows];
+        var metadata = writer.Finish(new SnapshotMetadata
+        {
+            Name = request.Name.Trim(),
+            Description = request.Description ?? "",
+            Author = request.Author ?? "",
+            CreatedUtc = created.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+            Origin = origin,
+            IncludesPacks = request.IncludePacks,
+            ModelFormat = _store.Current?.Settings.FormatVersion ?? EngineVersion.FormatVersion,
+        });
+        await stream.FlushAsync(ct).ConfigureAwait(false);
+        return (metadata, rows);
     }
 
     /// <summary>

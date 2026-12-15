@@ -29,7 +29,7 @@ internal sealed class CommandLine
     {
         "--version", "--help", "--quiet", "--no-color", "--hooks", "--gitignore", "--force", "--watch", "--dry-run", "--diff", "--check", "--keep", "--no-wait",
         "--no-example-packs", "--mcp", "--skill", "--agent-setup", "--apply", "--resolved", "--keep-hints", "--packs", "--all", "--keep-names", "--library",
-        "--update", "--frozen", "--nested",
+        "--update", "--frozen", "--nested", "--current",
     };
 
     /// <summary>Short aliases.</summary>

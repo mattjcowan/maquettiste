@@ -1413,7 +1413,7 @@
         ],
         "operationId": "saveSettings",
         "summary": "Save maquettiste.json (conventions, type maps, outputs, packs)",
-        "description": "Editors save the settings (tags, locales, conventions and the rest are model content). Only an admin changes `branding`: an editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`.",
+        "description": "Editors save the settings (tags, locales, conventions and the rest are model content). Only an admin changes `branding`: an editor's save whose `branding` differs from the saved one answers 403 `branding-admin-only`. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, \"Only an administrator sets up this server's model.\"); once the model has content the usual roles apply.",
         "x-maquettiste-role": "editor",
         "x-engine-addition": "E3 ModelStore.SaveSettingsAsync",
         "parameters": [
@@ -10266,7 +10266,7 @@
         ],
         "operationId": "importSnapshot",
         "summary": "Import an exported snapshot",
-        "description": "The body is the archive, `Content-Type: application/zip` (the one body the sign-in gate takes that is not JSON). It is copied\nto the cache folder (512 MB at most), checked (a zip; every entry a safe path of the snapshot layout, no duplicate even\nignoring case, at most 64 MB each, 4 GB together, 500,000 entries, no entry over 1 MB that expands more than 200 times; a\n`snapshot.json` of format 1 and a model format this release reads), rewritten the way the engine writes archives, and loaded\nonce: a document that does not parse (MQ1001), is not canonical (MQ1003) or names an unsupported format (MQ1007) refuses it.\nIt is stored under a new id; the working model is never touched. The host bounds a request body too (536,870,912\nbytes in static-site-hosting 0.4.0, the same 512 MiB): a body over it is the same 413 with `tooLarge` and MQ1011, and\nthe command line (`maquettiste snapshot import`) has no such bound.\n",
+        "description": "The body is the archive, `Content-Type: application/zip` (the one body the sign-in gate takes that is not JSON). It is copied\nto the cache folder (512 MB at most), checked (a zip; every entry a safe path of the snapshot layout, no duplicate even\nignoring case, at most 64 MB each, 4 GB together, 500,000 entries, no entry over 1 MB that expands more than 200 times; a\n`snapshot.json` of format 1 and a model format this release reads), rewritten the way the engine writes archives, and loaded\nonce: a document that does not parse (MQ1001), is not canonical (MQ1003) or names an unsupported format (MQ1007) refuses it.\nIt is stored under a new id; the working model is never touched. The host bounds a request body too (536,870,912\nbytes in static-site-hosting 0.4.0, the same 512 MiB): a body over it is the same 413 with `tooLarge` and MQ1011, and\nthe command line (`maquettiste snapshot import`) has no such bound. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, \"Only an administrator sets up this server's model.\"); once the model has content the usual roles apply.\n",
         "x-maquettiste-role": "editor",
         "requestBody": {
           "required": true,
@@ -10432,7 +10432,7 @@
         ],
         "operationId": "restoreSnapshot",
         "summary": "Replace the working model with a snapshot's content",
-        "description": "One operation: refused with 409 `run-locked` while a generation run holds the run lock (the restore then holds it); first a\nsafety snapshot of the working model (`before-restore-<yyyymmdd-hhmmss>`, holding the packs when they are restored); then\nevery document that differs is written and every document the snapshot does not have is deleted, all or nothing, and the\nmodel reloads and publishes one `model.changed`. The packs are restored only when the snapshot holds them and `includePacks`\nis true. Restoring the safety snapshot undoes it (`undo` says so); the editor's undo stack is not involved. The body is\noptional.\n",
+        "description": "One operation: refused with 409 `run-locked` while a generation run holds the run lock (the restore then holds it); first a\nsafety snapshot of the working model (`before-restore-<yyyymmdd-hhmmss>`, holding the packs when they are restored); then\nevery document that differs is written and every document the snapshot does not have is deleted, all or nothing, and the\nmodel reloads and publishes one `model.changed`. The packs are restored only when the snapshot holds them and `includePacks`\nis true. Restoring the safety snapshot undoes it (`undo` says so); the editor's undo stack is not involved. The body is\noptional. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, \"Only an administrator sets up this server's model.\"); once the model has content the usual roles apply.\n",
         "x-maquettiste-role": "editor",
         "requestBody": {
           "required": false,
@@ -12022,6 +12022,10 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{16}$"
+          },
+          "empty": {
+            "description": "Hosted mode only, true while the server has no model yet (no `maquettiste.json`, no element, and no file under `templates/`, `extensions/` or `branding/`); the editor then shows its first-run screen, where an administrator uploads a model zip (`POST /api/snapshots/import`, then restore with packs) or starts an empty model (`PUT /api/project/settings` with a name). Always false in local mode; an older server leaves it out.",
+            "type": "boolean"
           }
         }
       },

@@ -173,7 +173,10 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       });
     }),
     http.delete("/api/session", ({ response }) => response(204).empty()),
-    http.get("/api/project", ({ response }) => response(200).json(model.project())),
+    http.get("/api/project", ({ response }) => {
+      // Hosted mode: a server with no model yet says so (the `fresh` scenario).
+      return response(200).json({ ...model.project(), mode: backend.accounts.hosted ? "hosted" : "local", empty: backend.isEmptyServer });
+    }),
     http.get("/api/project/settings", () => {
       const doc = model.settingsDocument();
       return HttpResponse.json(doc, { headers: etag(doc.hash) });
@@ -184,6 +187,7 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       const body = await jsonBody(request);
       // Editors save the settings; only an admin changes branding (hosted mode; local callers are admins).
       if (backend.role === "viewer") return problem(403, "forbidden", "This needs the editor role.");
+      if (backend.setUpRefusal) return problem(403, "forbidden", backend.setUpRefusal);
       if (backend.role !== "admin" && body.ok) {
         const sent = (body.value as { branding?: unknown } | null)?.branding;
         const saved = (model.settingsDocument().json as { branding?: unknown }).branding;

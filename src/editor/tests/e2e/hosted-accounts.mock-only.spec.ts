@@ -1,5 +1,6 @@
 // Hosted mode and named accounts (mock `?mock=hosted`): a viewer sees the editor read-only with a badge, and an administrator
-// creates a user (the link is shown once) and approves a sign-up request in Settings › Users.
+// creates a user (the link is shown once) and approves a sign-up request in Settings › Users. An empty server (`fresh`) shows the
+// first-run screen.
 import { card, expect, openEditor, test } from "./fixtures";
 
 test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) => {
@@ -57,4 +58,17 @@ test("an administrator creates a user and approves a request", async ({ page }) 
   // The last administrator cannot be demoted.
   await users.getByTestId("user-admin").getByRole("combobox").selectOption("viewer");
   await expect(users.getByTestId("users-error")).toHaveText("There must be at least one administrator.");
+});
+
+test("an empty server asks an administrator to set up its model, and tells others to wait", async ({ page }) => {
+  await page.goto("/?mock=hosted,fresh,role-viewer");
+  await expect(page.getByTestId("first-run-waiting")).toHaveText("This server has no model yet. An administrator sets it up.");
+
+  await page.goto("/?mock=hosted,fresh");
+  await expect(page.getByRole("heading", { name: "Set up this server's model" })).toBeVisible();
+  await expect(page.getByTestId("first-run-upload")).toContainText("maquettiste snapshot export --current --packs --out model.zip");
+  await page.getByLabel("Project name").fill("Acme");
+  await page.getByTestId("first-run-empty-submit").click();
+  await expect(page.getByTestId("shell")).toBeVisible();
+  await expect(page.getByTestId("first-run")).toHaveCount(0);
 });

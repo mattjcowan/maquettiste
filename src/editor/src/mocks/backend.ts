@@ -48,7 +48,8 @@ export type Scenario =
   | "noai"
   | "role-viewer"
   | "role-editor"
-  | "hosted";
+  | "hosted"
+  | "fresh";
 
 export interface MockBackendOptions {
   scenarios?: Scenario[];
@@ -102,6 +103,17 @@ export class MockBackend {
     return this.scenarioRole;
   }
 
+  /** Hosted mode with no model yet (no maquettiste.json written, no element, pack or extension; the `fresh` scenario): GET /api/project says `empty`. */
+  get isEmptyServer(): boolean {
+    const m = this.model;
+    return this.accounts.hosted && m.entries.size === 0 && m.packs.length === 0 && m.extensions.length === 0 && m.settingsHash === sha256Hex("");
+  }
+
+  /** While the server is empty, setting it up (import, restore, the settings save) is an administrator's, as on the host. */
+  get setUpRefusal(): string | null {
+    return this.isEmptyServer && this.role !== "admin" ? "Only an administrator sets up this server's model." : null;
+  }
+
   private get scenarioRole(): Role {
     if (this.scenarios.has("role-viewer")) return "viewer";
     if (this.scenarios.has("role-editor")) return "editor";
@@ -117,7 +129,15 @@ export class MockBackend {
     this.validationDelay = options.validationDelayMs ?? 150;
     const seed =
       options.seed ??
-      (this.scenarios.has("empty") ? emptySeed() : this.scenarios.has("medium") ? mediumSeed() : this.scenarios.has("wide") ? mediumSeed(400) : billingSeed());
+      (this.scenarios.has("fresh")
+        ? { files: [], packs: [] }
+        : this.scenarios.has("empty")
+          ? emptySeed()
+          : this.scenarios.has("medium")
+            ? mediumSeed()
+            : this.scenarios.has("wide")
+              ? mediumSeed(400)
+              : billingSeed());
     const lifecycle = this.scenarios.has("lifecycle") ? withLifecycleProblems(seed) : seed;
     const drifted = this.scenarios.has("drift") ? withDrift(lifecycle) : lifecycle;
     // `chart400`: a 400-state process with its diagram, for the statechart canvas's budgets (phase-3-design.md 4.5).
@@ -143,6 +163,9 @@ export class MockBackend {
     // `legacy`: a project from before 0.5.5, whose maquettiste.json still sets the retired `commit` flag (MQ1010) and is not in
     // canonical form (MQ1003), with one element file hand-written out of canonical form too.
     if (this.scenarios.has("legacy")) withLegacyFiles(this.model);
+    // `fresh` (with `hosted`): a server with no model yet, whose maquettiste.json was never written (the hash of no bytes), so
+    // GET /api/project says `empty` and the editor shows its first-run screen.
+    if (this.scenarios.has("fresh")) this.model.settingsHash = sha256Hex("");
     this.generation = new MockGeneration(this.model, newId);
     this.packs = new MockPacks(this.model);
     this.packAuthoring = new MockPackAuthoring(this.model, this.generation, (pack) => this.packs.registrations(pack));
@@ -360,6 +383,7 @@ export function scenariosFrom(search: string): Scenario[] {
     "role-viewer",
     "role-editor",
     "hosted",
+    "fresh",
   ];
   return all.filter((v): v is Scenario => (known as string[]).includes(v));
 }

@@ -192,19 +192,26 @@ public static class SnapshotEndpoints
 
     /// <summary>
     /// Restores a snapshot into the working model after an automatic safety snapshot (<c>before-restore-…</c>; restoring it undoes this);
-    /// realtime clients get one <c>model.changed</c>. Refused (409 <c>run-locked</c>) while generation runs; editor.
+    /// realtime clients get one <c>model.changed</c>. Refused (409 <c>run-locked</c>) while generation runs; editor (admin while a hosted
+    /// server has no model yet).
     /// </summary>
     /// <param name="id">The id.</param>
     /// <param name="context">The request.</param>
     /// <param name="snapshots">The library.</param>
+    /// <param name="store">The model store (whether a hosted server has a model yet).</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>200 with what was done, 403, 404, 409 or 422.</returns>
     [HttpPost("/api/snapshots/{id}/restore")]
-    public static Task<IResult> Restore(string id, HttpContext context, SnapshotLibrary snapshots, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    public static Task<IResult> Restore(string id, HttpContext context, SnapshotLibrary snapshots, ModelStore store, EditorSettings settings, EditorAuth auth,
+        CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(snapshots);
         if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (await ProjectEndpoints.RequireAdminWhileEmptyAsync(context, store, settings, auth, ct).ConfigureAwait(false) is { } setUp)
+            return setUp;
         var (body, error) = await Api.ReadJsonAsync(context.Request, new SnapshotRestoreBody(null), ct).ConfigureAwait(false);
         if (error is not null)
             return error;
@@ -287,18 +294,24 @@ public static class SnapshotEndpoints
 
     /// <summary>
     /// Imports an exported snapshot sent as the <c>application/zip</c> body: checked (paths, sizes, metadata, every document parses and is
-    /// canonical) and stored under a new id; the working model is not touched. Maintainer.
+    /// canonical) and stored under a new id; the working model is not touched. Editor (admin while a hosted server has no model yet).
     /// </summary>
     /// <param name="context">The request.</param>
     /// <param name="snapshots">The library.</param>
+    /// <param name="store">The model store (whether a hosted server has a model yet).</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="auth">The sign-in state (the mode in force).</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>201 with the snapshot, 403, 413 or 422 with the diagnostics.</returns>
     [HttpPost("/api/snapshots/import")]
-    public static Task<IResult> Import(HttpContext context, SnapshotLibrary snapshots, CancellationToken ct) => Api.GuardAsync(context, async () =>
+    public static Task<IResult> Import(HttpContext context, SnapshotLibrary snapshots, ModelStore store, EditorSettings settings, EditorAuth auth,
+        CancellationToken ct) => Api.GuardAsync(context, async () =>
     {
         ArgumentNullException.ThrowIfNull(snapshots);
         if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (await ProjectEndpoints.RequireAdminWhileEmptyAsync(context, store, settings, auth, ct).ConfigureAwait(false) is { } setUp)
+            return setUp;
 
         // The host bounds every request body (536,870,912 bytes in static-site-hosting 0.4.0, the engine's own 512 MiB archive
         // limit). A body over the host's bound is refused here as the engine refuses an archive over its own, 413 with tooLarge

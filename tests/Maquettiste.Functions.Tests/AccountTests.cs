@@ -327,6 +327,55 @@ public sealed class AccountTests
         Assert.Null(session.Json["user"]!["id"]);
     }
 
+    [Fact]
+    public async Task An_empty_server_says_so_until_an_uploaded_model_is_restored_with_its_packs()
+    {
+        // The upload: the billing model with two packs, in the archive format `snapshot export --current --packs` writes.
+        byte[] zip;
+        await using (var local = EditorHost.Create())
+        {
+            var id = (await local.SendJsonAsync("POST", "/api/snapshots", new { name = "Billing", includePacks = true })).Json["id"]!.GetValue<string>();
+            zip = (await local.GetAsync($"/api/snapshots/{id}/export")).Body;
+        }
+
+        await using var host = Hosted();
+        Directory.Delete(host.ModelRoot, recursive: true);
+        Directory.CreateDirectory(host.ModelRoot);
+        var admin = await AdminAsync(host);
+        var (_, editor) = await AddUserAsync(host, admin, "eve", "editor");
+        var project = await host.SendAsync(As(admin, "GET", "/api/project"));
+        Contract.AssertResponse(project, "/api/project");
+        Assert.True(project.Json["empty"]!.GetValue<bool>());
+
+        // Setting up an empty server is an administrator's.
+        var editorImport = await host.SendAsync(As(editor, "POST", "/api/snapshots/import").With(r => { r.Body = zip; r.ContentType = "application/zip"; }));
+        Assert.Equal(403, editorImport.Status);
+        Assert.Equal("forbidden", editorImport.ProblemCode);
+        var settings = await host.SendAsync(As(editor, "GET", "/api/project/settings"));
+        var editorStart = await host.SendAsync(As(editor, "PUT", "/api/project/settings").WithJson(new { formatVersion = 1, name = "Acme" }).IfMatch(settings.ETag!.Trim('"')));
+        Assert.Equal(403, editorStart.Status);
+        Assert.Equal("forbidden", editorStart.ProblemCode);
+
+        var imported = await host.SendAsync(As(admin, "POST", "/api/snapshots/import").With(r => { r.Body = zip; r.ContentType = "application/zip"; }));
+        Assert.Equal(201, imported.Status);
+        var snapshot = imported.Json["snapshot"]!["id"]!.GetValue<string>();
+        var editorRestore = await host.SendAsync(As(editor, "POST", $"/api/snapshots/{snapshot}/restore").WithJson(new { includePacks = true }));
+        Assert.Equal(403, editorRestore.Status);
+        Assert.Equal("forbidden", editorRestore.ProblemCode);
+        var restored = await host.SendAsync(As(admin, "POST", $"/api/snapshots/{snapshot}/restore").WithJson(new { includePacks = true }));
+        Assert.Equal("restored", restored.Json["outcome"]!.GetValue<string>());
+        Assert.True(restored.Json["packsRestored"]!.GetValue<bool>());
+
+        project = await host.SendAsync(As(admin, "GET", "/api/project"));
+        Assert.False(project.Json["empty"]!.GetValue<bool>());
+        Assert.Equal(["csharp-dapper", "sql-ddl"], project.Json["packs"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        Assert.Equal(200, (await host.SendAsync(As(admin, "GET", "/api/model/elements/" + EditorHost.InvoiceId))).Status);
+        var snapshots = await host.SendAsync(As(admin, "GET", "/api/snapshots"));
+        Assert.Contains(snapshots.Json.AsArray(), s => s!["id"]!.GetValue<string>() == snapshot);
+        // With a model, today's roles apply again.
+        Assert.Equal(201, (await host.SendAsync(As(editor, "POST", "/api/snapshots/import").With(r => { r.Body = zip; r.ContentType = "application/zip"; }))).Status);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static EditorHost Hosted() => EditorHost.CreateHosted(v => v.Set(EditorSettings.AdminPasswordVariable, AdminPassword, isPublic: false));

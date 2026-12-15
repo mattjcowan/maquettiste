@@ -16,6 +16,10 @@ one.
   editor read-only, with a Viewer badge. Avatars show people's names, and the conflict screen says who saved an element
   first. Admins choose whether viewers can use the assistant (on by default) and whether the server writes generated
   files (off by default). Local mode is unchanged.
+- **Move a local model to a hosted server.** `maquettiste snapshot export --current --packs --out model.zip` writes the
+  working model and its packs as one zip, without saving a snapshot in the project. On an empty hosted server, an admin
+  sees **Set up this server's model**: upload that zip (it stays in the Snapshots list), or start an empty model with a
+  name. Other people read that an administrator sets it up.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

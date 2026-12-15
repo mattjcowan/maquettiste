@@ -155,7 +155,9 @@ restoring it undoes the restore. The packs are restored only when the snapshot h
 
 ## 7. Export and import
 
-Export streams the archive as stored. Import (`ImportAsync(stream)`) copies the upload into the cache folder (512 MB at most),
+Export streams the archive as stored. `ExportWorkingAsync(request, stream)` (`snapshot export --current`) writes the working
+model to a stream in the same layout as a snapshot it takes, without storing one, so a hosted server's first-run upload imports
+it as is. Import (`ImportAsync(stream)`) copies the upload into the cache folder (512 MB at most),
 then checks it: a zip; at most 500,000 entries; every entry a safe content path, `snapshot.json` or `snapshot-index.json`
 (folder entries are ignored); no name twice, ignoring case; at most 64 MB per document and 4 GB in all; no entry over 1 MB that
 expands more than 200 times; a readable `snapshot.json` of format 1 whose model format this release reads (MQ1007). It
@@ -170,7 +172,7 @@ Every refusal is MQ1011 (or the document's rule) with the entry's path.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | API | `GET /api/snapshots` | `POST /api/snapshots` | `GET`, `PATCH /api/snapshots/{id}` | `DELETE /api/snapshots/{id}` | `GET /api/snapshots/compare`, `/compare/element` | `POST /api/snapshots/{id}/restore` | `GET /api/snapshots/{id}/export` | `POST /api/snapshots/import` (`application/zip`) |
 | Role | viewer | editor | viewer, editor | maintainer | viewer | maintainer | editor | maintainer |
-| CLI | `snapshot list` | `snapshot create` | `snapshot show` | `snapshot delete` | `snapshot compare` | `snapshot restore` (`--apply`) | `snapshot export` | `snapshot import` |
+| CLI | `snapshot list` | `snapshot create` | `snapshot show` | `snapshot delete` | `snapshot compare` | `snapshot restore` (`--apply`) | `snapshot export` (`--current`: the working model) | `snapshot import` |
 | MCP | `list_snapshots` | `create_snapshot` | | | `compare_snapshots` | `restore_snapshot` | | |
 
 The auth model has no owner role; restore, delete and import take `maintainer`, the role above editor that generation and
