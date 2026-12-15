@@ -20,6 +20,12 @@ public sealed partial class SnapshotLibrary
     /// <summary>The name of the working model in a comparison.</summary>
     public const string Working = "working";
 
+    /// <summary>
+    /// The origin of a backup (<see cref="CreateBackupAsync"/>): a snapshot with packs that a hosted server takes on its schedule or when
+    /// an administrator asks. The archive is an ordinary snapshot; only <c>snapshot.json</c>'s <c>origin</c> says so.
+    /// </summary>
+    public const string BackupOrigin = "backup";
+
     /// <summary>The longest name.</summary>
     public const int MaxNameLength = 200;
 
@@ -113,6 +119,30 @@ public sealed partial class SnapshotLibrary
         try
         {
             return (await CreateCoreAsync(request, "user", ct).ConfigureAwait(false)).Info;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes a backup: a snapshot of the working model with its packs, whatever <paramref name="request"/> says about them, whose origin
+    /// is <see cref="BackupOrigin"/>. A hosted server keeps the last few of them and deletes older ones; snapshots of any other origin
+    /// are never touched by that.
+    /// </summary>
+    /// <param name="request">The name, description and author.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The backup.</returns>
+    /// <exception cref="ArgumentException">The name or description is not valid.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path policy refused the write.</exception>
+    public async Task<SnapshotInfo> CreateBackupAsync(SnapshotCreateRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _writes.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return (await CreateCoreAsync(request with { IncludePacks = true }, BackupOrigin, ct).ConfigureAwait(false)).Info;
         }
         finally
         {

@@ -20,6 +20,11 @@ one.
   working model and its packs as one zip, without saving a snapshot in the project. On an empty hosted server, an admin
   sees **Set up this server's model**: upload that zip (it stays in the Snapshots list), or start an empty model with a
   name. Other people read that an administrator sets it up.
+- **Backups on a hosted server.** Admins set them up in **Settings › Backups**: daily at a chosen time or off, keep the
+  last 30 (or another number), **Back up now**, and **Download** or **Restore** each one (with its packs, after a safety
+  snapshot). Each backup can also be copied to any S3-compatible bucket, with **Test connection**; the secret key is
+  stored encrypted and never shown again. Backups show in Snapshots marked **Backup**. An empty server can restore a
+  bucket backup from its first screen.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

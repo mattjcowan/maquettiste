@@ -69,7 +69,7 @@ export function snapshotHandlers(
     return id;
   };
 
-  const take = (name: string, description: string, includePacks: boolean, origin: "user" | "before-restore"): SnapshotInfo => {
+  const take = (name: string, description: string, includePacks: boolean, origin: SnapshotInfo["origin"]): SnapshotInfo => {
     const time = stamp(new Date());
     const id = freshId(name, time);
     const entries = [...model.entries.values()].map((e) => ({ ...e, json: clone(e.json) }));
@@ -95,6 +95,44 @@ export function snapshotHandlers(
       kinds: Object.fromEntries(Object.entries(kinds).sort(([a], [b]) => (a < b ? -1 : 1))),
       size: entries.reduce((n, e) => n + e.text.length, 0),
     };
+  };
+
+  /** Restores a snapshot after a safety snapshot, as the engine does. */
+  const restore = (found: MockSnapshot, includePacks: boolean): SnapshotRestoreResult => {
+    const packs = includePacks && found.info.includesPacks;
+    const safety = take(`before-restore-${stamp(new Date()).id}`, `Taken automatically before restoring ${found.info.id}.`, packs, "before-restore");
+    const comparison = compare(WORKING, found.info.id, 0, 5000)!;
+    const changes = model.replaceAll(found.entries, found.settings);
+    return {
+      outcome: "restored",
+      snapshot: found.info,
+      safety,
+      written: comparison.added + comparison.changed + comparison.files.length,
+      deleted: comparison.removed,
+      packsRestored: packs,
+      undo: `Restore snapshot ${safety.id} to undo this restore.`,
+      elementsChanged: changes.changed.length,
+      elementsDeleted: changes.deleted.length,
+      diagnostics: [],
+    };
+  };
+
+  // What the backups mock (backups.ts) uses: a backup is a snapshot with packs whose origin is `backup`.
+  backend.library = {
+    takeBackup: (description) => take("backup", description, true, "backup"),
+    all: () => list().map((s) => s.info),
+    remove: (id) => {
+      const at = list().findIndex((s) => s.info.id === id);
+      if (at >= 0) list().splice(at, 1);
+    },
+    restore: (id) => {
+      const found = find(id);
+      return found ? restore(found, true) : null;
+    },
+    archive: (id) => {
+      const found = find(id);
+      return found ? archive(found) : null;
+    },
   };
 
   /** The archive as the engine lays it out (docs/engineering/snapshots.md section 3), stored and dated 1980-01-01. */
@@ -165,6 +203,7 @@ export function snapshotHandlers(
         description: typeof info.description === "string" ? info.description : "",
         author: typeof info.author === "string" ? info.author : "",
         createdUtc: typeof info.createdUtc === "string" ? info.createdUtc : time.utc,
+        // An uploaded archive never keeps origin `backup`: only the server makes backups.
         origin: info.origin === "before-restore" ? "before-restore" : "user",
         includesPacks: false,
         published: info.published === true,
@@ -362,6 +401,8 @@ export function snapshotHandlers(
       const all = list();
       const index = all.findIndex((s) => s.info.id === String(params.id));
       if (index < 0) return missing(String(params.id));
+      const backup = all[index].info.origin === "backup" ? forbidden("admin") : null;
+      if (backup) return backup;
       all.splice(index, 1);
       return new HttpResponse(null, { status: 204 });
     }),
@@ -372,23 +413,7 @@ export function snapshotHandlers(
       if (!found) return missing(String(params.id));
       if (backend.runLocked) return problem(409, "run-locked", "A generation run is writing; restore the snapshot when it ends.");
       const body = ((await request.json().catch(() => ({}))) ?? {}) as Json;
-      const packs = body.includePacks === true && found.info.includesPacks;
-      const safety = take(`before-restore-${stamp(new Date()).id}`, `Taken automatically before restoring ${found.info.id}.`, packs, "before-restore");
-      const comparison = compare(WORKING, found.info.id, 0, 5000)!;
-      const changes = model.replaceAll(found.entries, found.settings);
-      const result: SnapshotRestoreResult = {
-        outcome: "restored",
-        snapshot: found.info,
-        safety,
-        written: comparison.added + comparison.changed + comparison.files.length,
-        deleted: comparison.removed,
-        packsRestored: packs,
-        undo: `Restore snapshot ${safety.id} to undo this restore.`,
-        elementsChanged: changes.changed.length,
-        elementsDeleted: changes.deleted.length,
-        diagnostics: [],
-      };
-      return HttpResponse.json(result);
+      return HttpResponse.json(restore(found, body.includePacks === true));
     }),
     rawHttp.get(url("/api/snapshots/:id/export"), ({ params }) => {
       const denied = forbidden("editor");

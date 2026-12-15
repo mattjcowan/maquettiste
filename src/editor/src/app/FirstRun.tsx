@@ -1,8 +1,12 @@
 // The first-run screen of a hosted server with no model yet (ProjectInfo.empty): an administrator uploads a model zip (made with
-// `maquettiste snapshot export --current --packs`), which is imported and restored with its packs, or starts an empty model
-// with a name. Everyone else reads one line. Local mode never shows it: the server says `empty` in hosted mode only.
+// `maquettiste snapshot export --current --packs`), which is imported and restored with its packs, restores a backup from an
+// S3-compatible bucket (the saved backup settings' bucket, or one typed here when the server lost its disk), or starts an empty
+// model with a name. Everyone else reads one line. Local mode never shows it: the server says `empty` in hosted mode only.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { backupMessage, getBackupSettings, listBucketBackups, restoreBackup, type BackupInfo } from "@/api/backups";
+import { BucketFields, bucketInput, emptyBucket, formatSize, type BucketDraft } from "@/workspaces/settings/BackupsSettings";
+import { formatWhen } from "@/app/SecretBox";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/misc";
@@ -101,6 +105,19 @@ function FirstRun() {
     }
   };
 
+  const restoreFromBucket = async (backup: BackupInfo, bucket: BucketDraft) => {
+    if (busy) return;
+    setError(null);
+    setStep(`Restoring ${backup.id} from the bucket…`);
+    try {
+      const restored = await restoreBackup(backup.id, bucketInput(bucket));
+      if (restored.outcome !== "restored") return fail(`The backup could not be restored: ${restored.diagnostics[0]?.message ?? restored.outcome}.`);
+      await openEditor("The backup held no model. Pick another one.");
+    } catch (err) {
+      fail(`The backup could not be restored: ${backupMessage(err)}`);
+    }
+  };
+
   const startEmpty = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -139,6 +156,8 @@ function FirstRun() {
         </div>
       </form>
 
+      <BucketRestore busy={busy} onRestore={(b, bucket) => void restoreFromBucket(b, bucket)} />
+
       <form onSubmit={startEmpty} className="flex flex-col gap-2 rounded-[8px] border border-default bg-surface p-3" data-testid="first-run-empty">
         <h2 className="text-13 font-semibold">Start with an empty model</h2>
         <Field label="Project name" htmlFor="first-run-name">
@@ -163,5 +182,70 @@ function FirstRun() {
         </p>
       ) : null}
     </Frame>
+  );
+}
+
+/** Restore from a bucket backup: the saved bucket's fields (its secret kept on the server), or a bucket typed here. */
+function BucketRestore({ busy, onRestore }: { busy: boolean; onRestore: (backup: BackupInfo, bucket: BucketDraft) => void }) {
+  const saved = useQuery({ queryKey: keys.backupSettings, queryFn: getBackupSettings, retry: false });
+  const savedBucket = saved.data?.bucket ?? null;
+  const [draft, setDraft] = useState<BucketDraft | null>(null);
+  const [found, setFound] = useState<BackupInfo[] | null>(null);
+  const [listing, setListing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const bucket = draft ?? (savedBucket ? { ...savedBucket, secretKey: "" } : emptyBucket);
+
+  const list = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFound(null);
+    setListing(true);
+    try {
+      setFound(await listBucketBackups(bucketInput(bucket)));
+    } catch (err) {
+      setError(backupMessage(err));
+    } finally {
+      setListing(false);
+    }
+  };
+
+  return (
+    <form onSubmit={list} className="flex flex-col gap-2 rounded-[8px] border border-default bg-surface p-3" data-testid="first-run-bucket">
+      <h2 className="text-13 font-semibold">Restore from a bucket backup</h2>
+      <p className="text-12 text-secondary">
+        {savedBucket
+          ? "This server's backup settings name a bucket. List its backups and restore one, with its template packs."
+          : "If this server's backups were copied to an S3-compatible bucket, enter it here, list its backups and restore one."}
+      </p>
+      <BucketFields draft={bucket} onChange={setDraft} secretSet={savedBucket?.secretSet ?? false} disabled={busy || listing} idPrefix="first-run-bucket" />
+      <div className="flex justify-end">
+        <Button type="submit" disabled={busy || listing} data-testid="first-run-bucket-list">
+          {listing ? "Listing…" : "List backups"}
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="text-12 text-danger">
+          {error}
+        </p>
+      ) : null}
+      {found && found.length === 0 ? <p className="text-12 text-secondary">The bucket holds no backups.</p> : null}
+      {found && found.length > 0 ? (
+        <table className="w-full text-12" data-testid="first-run-bucket-backups">
+          <tbody>
+            {found.map((b) => (
+              <tr key={b.id} className="border-t border-default">
+                <td className="py-0.5">{formatWhen(b.createdUtc)}</td>
+                <td>{formatSize(b.size)}</td>
+                <td className="text-right">
+                  <Button size="sm" variant="primary" disabled={busy} onClick={() => onRestore(b, bucket)}>
+                    Restore
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </form>
   );
 }

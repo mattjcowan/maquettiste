@@ -79,6 +79,7 @@ internal sealed class EditorHost : IAsyncDisposable
         services.AddSingleton<IAiChat>(Site.Ai);
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         services.AddSingleton<TimeProvider>(Clock);
+        services.AddSingleton<IHttpClientFactory>(Bucket);
         services.AddSingleton<ILogger>(Logs.CreateLogger("functions:" + Domain));
         EditorSetup.Configure(services, Variables, Site.Data);
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
@@ -102,6 +103,9 @@ internal sealed class EditorHost : IAsyncDisposable
     public FakeRealtime Realtime => Site.Realtime;
 
     public TestClock Clock { get; } = new();
+
+    /// <summary>The S3-compatible store the host's HTTP clients reach (every request goes to it).</summary>
+    public FakeBucket Bucket { get; } = new();
 
     public CapturingLoggers Logs { get; } = new();
 

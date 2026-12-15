@@ -45,6 +45,18 @@ Conventions every handler follows:
   memory who saved what for `savedBy` on save conflicts and `by` on `model.changed`. `docker/compose.hosted.yaml` runs it on one
   named volume.
 
+- Hosted backups (`BackupService.cs`, `BackupEndpoints.cs`, `BucketClient.cs`; admins only, 404 `not-hosted` in local mode): a
+  backup is a snapshot with packs whose origin is `backup` (`SnapshotLibrary.CreateBackupAsync`), so it shows in Snapshots; keep
+  the last N deletes backups only, on the server and in the bucket. Settings, the last run and the schedule's bookkeeping live in
+  `server/backups.json` (the bucket's secret key encrypted with the host's `IDataProtectionProvider`, never sent back). `[Every("1m")]`
+  checks whether the daily time (in the server's time zone) has come since the last run; a semaphore and `server/backup.lock`
+  keep two runs from overlapping, also while a deploy overlaps two builds. `BucketClient` is a small S3 client on the host's
+  `IHttpClientFactory` (Signature Version 4; put, get, list v2, delete; one PUT per backup, so 5 GB at most; no timeout on object
+  bodies, two minutes for other calls). A bucket-only backup is fetched and imported as a backup (`ImportBackupAsync`, same id, no
+  upload size limit) and restored; an uploaded archive never keeps origin `backup`, and only an admin deletes a backup. The file
+  is read from disk on every use and the schedule decides while holding the lock file, so two overlapping builds never run one
+  slot twice; a slot counts as done only when its run ends (a run stopped by a restart is recorded and tried again).
+
 - Workspace detection (`WorkspaceDetection.cs`): the name `GET /api/project` and the assistant's `get_project` report,
   from `MAQUETTISTE_WORKSPACE` or the files a checkout keeps (`.git/HEAD`, a linked worktree's `.git` file), read
   without running git. It is a host feature because the engine reads no version control (next-phase-1-design.md section

@@ -5798,6 +5798,33 @@ workspace from `MAQUETTISTE_WORKSPACE` when you set it, else the branch in `.git
 MAQUETTISTE_WORKSPACE="$(git rev-parse --abbrev-ref HEAD)" MAQUETTISTE_PORT=8081 docker compose -f <maquettiste>/docker/compose.yaml --project-directory . -p billing up -d
 ```
 
+### Backups on a hosted server
+
+A hosted server (`MAQUETTISTE_MODE=hosted`, see `docker/compose.hosted.yaml`) backs up its own model. Admins set it up in
+**Settings › Backups**:
+
+- **Schedule.** Off, or daily at a time you choose. The time is in the server's time zone, which the screen names.
+- **Keep the last N** (30 by default). Older backups are deleted. Snapshots that people took by hand are never deleted.
+- **Back up now** takes one at once.
+- **Copy to a bucket** (optional). Any S3-compatible store: its address, region, bucket name, an optional folder, an
+  access key and a secret key. Turn on path-style addresses for stores that need them (many self-hosted ones do).
+  **Test connection** writes, lists and deletes a small test file. After you save, the secret key is never shown again;
+  the screen only says it is set. Leave the field empty to keep it (for the same address, bucket and access key). Each
+  backup goes to the bucket in one request, so it can be at most 5 GB, the limit S3-compatible stores set for that. If the
+  server can no longer read the saved secret key (its key storage was replaced), backups are still made on the server, and
+  each run says the copy failed until you enter the secret key again.
+- **The list** shows each backup's date, size and where its copies are: on the server, in the bucket, or both. The line
+  at the top says how the last run went, and why when it failed.
+- **Download** saves a backup as a zip. **Restore** makes the model and its template packs those of the backup. A safety
+  snapshot of the current model is taken first, so you can undo it from Snapshots.
+
+A backup is a snapshot with its packs, so backups also show in the Snapshots list, marked **Backup**, where you can open
+and compare them. The backup settings belong to the server, not to the model: they never travel with a snapshot or an
+export.
+
+If a server loses its disk, start it again with the same settings. On the empty server's first screen, an admin can choose
+**Restore from a bucket backup**, enter the bucket, list its backups and restore one.
+
 ## Which version is running
 
 The release is `0.5.3` in all of these:

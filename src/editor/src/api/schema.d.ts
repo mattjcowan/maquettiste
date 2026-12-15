@@ -317,6 +317,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The backups on the server and in the bucket, and the last run (hosted mode)
+         * @description Newest first. A backup is a snapshot with its packs whose origin is `backup`, so it is also in `GET /api/snapshots`.
+         *     `where` says where its copies are. When the bucket cannot be listed, the server's backups are still listed and
+         *     `bucketProblem` says why.
+         */
+        get: operations["listBackups"];
+        put?: never;
+        /**
+         * Back up now (hosted mode)
+         * @description Takes a snapshot of the model with its packs (origin `backup`), copies it to the bucket when one is set (in one request,
+         *     so at most 5 GB, the S3 limit for one PUT), then deletes the oldest backups past the number kept: always on the server,
+         *     and in the bucket when the copy worked. Hand-made and uploaded snapshots are never deleted. The run is recorded whether
+         *     it worked or not, with every problem, and goes on if the request is dropped. Send an empty JSON object.
+         */
+        post: operations["createBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The backup settings (hosted mode)
+         * @description Kept by the server in `server/backups.json`, never in the model. The bucket's secret key is never sent, only `secretSet`.
+         */
+        get: operations["getBackupSettings"];
+        /**
+         * Save the backup settings (hosted mode)
+         * @description `bucket: null` removes the bucket. An empty `secretKey` keeps the one saved; a new bucket needs one. The secret key is
+         *     stored encrypted with the host's key protection.
+         */
+        put: operations["saveBackupSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the connection to a bucket (hosted mode)
+         * @description Puts a small object under the bucket's folder, lists the folder and deletes the object. The body's `bucket` is tested (an
+         *     empty `secretKey` uses the saved one); without it, the saved bucket.
+         */
+        post: operations["testBackupBucket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/bucket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The backups in a bucket (hosted mode)
+         * @description The saved bucket; or, for the first-run screen of a server that lost its disk, the body's `bucket` (its secret key
+         *     included), which is taken only while the server has no model yet (400 `bad-request` otherwise).
+         */
+        post: operations["listBucketBackups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description A snapshot id (`<slug>-<yyyymmdd-hhmmss>`).
+                 * @example release-1-model-20261005-120000
+                 */
+                id: components["parameters"]["SnapshotId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a backup (hosted mode)
+         * @description The server's copy, or else the bucket's. A snapshot archive that `POST /api/snapshots/import` takes back.
+         */
+        get: operations["downloadBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description A snapshot id (`<slug>-<yyyymmdd-hhmmss>`).
+                 * @example release-1-model-20261005-120000
+                 */
+                id: components["parameters"]["SnapshotId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a backup with its packs (hosted mode)
+         * @description As `POST /api/snapshots/{id}/restore` with `includePacks: true`: a safety snapshot of the model first, then the model and
+         *     packs become the backup's. A backup only in the bucket is fetched and imported first, as a backup with the same id and
+         *     without the upload size limit (it then shows in Snapshots and is listed as `both`). While the server has no model yet,
+         *     the body's `bucket` names the bucket to fetch from (the first-run screen; 400 `bad-request` once there is a model); when
+         *     the server has no bucket saved, that one is saved once the restore worked.
+         */
+        post: operations["restoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project": {
         parameters: {
             query?: never;
@@ -2525,7 +2677,7 @@ export interface paths {
          *     ignoring case, at most 64 MB each, 4 GB together, 500,000 entries, no entry over 1 MB that expands more than 200 times; a
          *     `snapshot.json` of format 1 and a model format this release reads), rewritten the way the engine writes archives, and loaded
          *     once: a document that does not parse (MQ1001), is not canonical (MQ1003) or names an unsupported format (MQ1007) refuses it.
-         *     It is stored under a new id; the working model is never touched. The host bounds a request body too (536,870,912
+         *     It is stored under a new id (an archive that says origin `backup` is stored as `user`: only a server makes backups); the working model is never touched. The host bounds a request body too (536,870,912
          *     bytes in static-site-hosting 0.4.0, the same 512 MiB): a body over it is the same 413 with `tooLarge` and MQ1011, and
          *     the command line (`maquettiste snapshot import`) has no such bound. While a hosted server has no model yet (`ProjectInfo.empty`), only an administrator may call it (403 `forbidden`, "Only an administrator sets up this server's model."); once the model has content the usual roles apply.
          */
@@ -2553,7 +2705,10 @@ export interface paths {
         get: operations["getSnapshot"];
         put?: never;
         post?: never;
-        /** Delete a snapshot */
+        /**
+         * Delete a snapshot
+         * @description A backup (origin `backup`, Settings › Backups) is deleted by an admin only; an editor gets 403 `forbidden`.
+         */
         delete: operations["deleteSnapshot"];
         options?: never;
         head?: never;
@@ -2861,7 +3016,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported" | "not-hosted" | "bad-credentials" | "account-pending" | "account-blocked" | "password-change-required" | "wrong-password" | "weak-password" | "passwords-differ" | "invalid-username" | "invalid-email" | "username-taken" | "invalid-link" | "sign-up-off" | "not-pending" | "last-admin" | "generation-writes-off" | "assistant-off" | "key-cannot-make-keys" | "branding-admin-only";
+            code: "bad-request" | "unsupported-media-type" | "too-large" | "unauthenticated" | "bad-token" | "too-many-attempts" | "forbidden" | "forbidden-origin" | "not-found" | "not-a-diagram" | "not-a-database" | "not-a-query" | "invalid-icon" | "precondition-required" | "queue-full" | "job-finished" | "model-unavailable" | "superseded" | "conflict" | "internal" | "assist-not-configured" | "assist-budget-exhausted" | "assist-busy" | "run-locked" | "snapshot-read-only" | "snapshot-unsupported" | "not-hosted" | "bad-credentials" | "account-pending" | "account-blocked" | "password-change-required" | "wrong-password" | "weak-password" | "passwords-differ" | "invalid-username" | "invalid-email" | "username-taken" | "invalid-link" | "sign-up-off" | "not-pending" | "last-admin" | "generation-writes-off" | "backup-running" | "no-bucket" | "bucket-failed" | "assistant-off" | "key-cannot-make-keys" | "branding-admin-only";
             traceId?: string;
         };
         /** @description `token` in local mode; `username` and `password` in hosted mode. A missing member is a failed sign-in. */
@@ -2912,6 +3067,108 @@ export interface components {
             assistantForViewers: boolean;
             /** @description Generation may write files on the server (`POST /api/generate/apply`); plans, diffs, previews and explain run either way. Off by default. */
             generationWrites: boolean;
+        };
+        /** @description A bucket in the backup settings. The secret key is never sent; `secretSet` says one is kept (encrypted). */
+        BucketView: {
+            /** @description The store's address, for example `https://s3.example.com`. */
+            endpoint: string;
+            /** @description The region the requests are signed for; `us-east-1` when none was given. */
+            region: string;
+            bucket: string;
+            /** @description The folder inside the bucket, empty or ending in `/`. */
+            prefix: string;
+            accessKey: string;
+            secretSet: boolean;
+            /** @description Address the bucket as `endpoint/bucket` rather than `bucket.endpoint`. */
+            pathStyle: boolean;
+            /** @description A secret key is kept but this server can no longer decrypt it (its key protection changed); `secretSet` is then false. Backups are still made on the server, each run fails its copy with a reason, until the secret key is entered again. */
+            secretUnreadable: boolean;
+        };
+        /** @description A bucket as a request gives it (any S3-compatible store). An empty `secretKey` uses the saved one only for the same `endpoint`, `bucket` and `accessKey`; otherwise it is required. `prefix` has no empty, `.` or `..` parts. */
+        BucketInput: {
+            endpoint?: string | null;
+            region?: string | null;
+            bucket?: string | null;
+            prefix?: string | null;
+            accessKey?: string | null;
+            secretKey?: string | null;
+            pathStyle?: boolean | null;
+        };
+        /** @description A bucket to use instead of the saved one, or none. */
+        BucketRequest: {
+            bucket?: components["schemas"]["BucketInput"] | null;
+        };
+        /** @description The backup settings of a hosted server, kept in `server/backups.json`, never in the model. */
+        BackupSettings: {
+            /** @enum {string} */
+            schedule: "off" | "daily";
+            /**
+             * @description The time of the daily backup in the server's time zone.
+             * @example 03:00
+             */
+            time: string;
+            /** @description How many backups are kept (30 by default); older ones are deleted on the server and in the bucket. */
+            keep: number;
+            /** @description The server's time zone and its offset now, for example `Etc/UTC (UTC+00:00)`. */
+            timeZone: string;
+            /**
+             * Format: date-time
+             * @description When the next scheduled backup runs; null when the schedule is off.
+             */
+            nextRunUtc: string | null;
+            bucket: components["schemas"]["BucketView"] | null;
+        };
+        /** @description The body of `PUT /api/backups/settings`. */
+        BackupSettingsInput: {
+            /** @enum {string|null} */
+            schedule?: "off" | "daily" | null;
+            time?: string | null;
+            keep?: number | null;
+            bucket?: components["schemas"]["BucketInput"] | null;
+        };
+        /** @description One backup run. */
+        BackupRun: {
+            /** Format: date-time */
+            startedUtc: string;
+            /** Format: date-time */
+            finishedUtc: string;
+            /** @enum {string} */
+            trigger: "schedule" | "manual";
+            /** @description Everything worked, the bucket copy included. */
+            ok: boolean;
+            /** @description The backup it made; null when none was made. */
+            backupId: string | null;
+            /** @description Why it failed, in plain words. */
+            reason: string | null;
+        };
+        /** @description A backup. */
+        BackupInfo: {
+            /** @description The snapshot id, `backup-<yyyymmdd-hhmmss>`. */
+            id: string;
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: int64 */
+            size: number;
+            /** @enum {string} */
+            where: "server" | "bucket" | "both";
+        };
+        BackupList: {
+            backups: components["schemas"]["BackupInfo"][];
+            lastRun: components["schemas"]["BackupRun"] | null;
+            running: boolean;
+            /** @description Why the bucket could not be listed. */
+            bucketProblem: string | null;
+        };
+        BackupRunResult: {
+            run: components["schemas"]["BackupRun"];
+            backup: components["schemas"]["BackupInfo"] | null;
+        };
+        BucketTestResult: {
+            ok: boolean;
+            reason: string | null;
+        };
+        BucketBackups: {
+            backups: components["schemas"]["BackupInfo"][];
         };
         /**
          * @description `pending`: a sign-up request an admin has not approved; `blocked`: cannot sign in and its keys do not work.
@@ -8966,10 +9223,10 @@ export interface components {
             /** @example 2026-10-05T12:00:00Z */
             createdUtc: string;
             /**
-             * @description `before-restore` for the safety snapshot a restore takes first.
+             * @description `before-restore` for the safety snapshot a restore takes first; `backup` for a backup a hosted server took (Settings › Backups), which always holds the packs.
              * @enum {string}
              */
-            origin: "user" | "before-restore";
+            origin: "user" | "before-restore" | "backup";
             /** @description Marked as ready for review. */
             published: boolean;
             includesPacks: boolean;
@@ -15113,6 +15370,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The bucket could not be used (`bucket-failed`); `detail` says why in plain words (for example the secret key does not match the access key). */
+        BucketFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The server runs in local mode, which has no accounts (`not-hosted`). */
         NotHosted: {
             headers: {
@@ -16097,6 +16363,306 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotHosted"];
+        };
+    };
+    listBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    createBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description No backup could be made; `run.reason` says why. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunResult"];
+                };
+            };
+            /** @description A backup was made; `run.ok` is false, with a reason, when its copy to the bucket failed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupRunResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+            /** @description A backup is running now (`backup-running`); try again when it ends. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBackupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    saveBackupSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "schedule": "daily",
+                 *       "time": "03:00",
+                 *       "keep": 30,
+                 *       "bucket": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["BackupSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    testBackupBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BucketRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether it worked, and why not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BucketTestResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+        };
+    };
+    listBucketBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BucketRequest"];
+            };
+        };
+        responses: {
+            /** @description The backups in the bucket, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BucketBackups"];
+                };
+            };
+            /** @description The bucket given is not valid (`bad-request`; `detail` says why). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotHosted"];
+            /** @description No bucket was given and none is saved, or its secret key can no longer be read (`no-bucket`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BucketFailed"];
+        };
+    };
+    downloadBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description A snapshot id (`<slug>-<yyyymmdd-hhmmss>`).
+                 * @example release-1-model-20261005-120000
+                 */
+                id: components["parameters"]["SnapshotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no backup has that id (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            502: components["responses"]["BucketFailed"];
+        };
+    };
+    restoreBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description A snapshot id (`<slug>-<yyyymmdd-hhmmss>`).
+                 * @example release-1-model-20261005-120000
+                 */
+                id: components["parameters"]["SnapshotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BucketRequest"];
+            };
+        };
+        responses: {
+            /** @description Restored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotRestoreResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description Local mode (`not-hosted`), or no backup has that id on the server or in the bucket (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A generation run holds the run lock (`run-locked`); nothing changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The fetched archive was refused on import, or the write was refused by the path policy (MQ6004); nothing changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotImportResult"] | components["schemas"]["SnapshotRestoreResult"];
+                };
+            };
+            502: components["responses"]["BucketFailed"];
         };
     };
     getProject: {

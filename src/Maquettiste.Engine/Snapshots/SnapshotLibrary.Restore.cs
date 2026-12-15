@@ -94,7 +94,21 @@ public sealed partial class SnapshotLibrary
     /// <param name="archive">The archive's bytes, read to the end.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The stored snapshot, or why it was refused.</returns>
-    public async Task<SnapshotImportResult> ImportAsync(Stream archive, CancellationToken ct)
+    /// <remarks>An archive whose <c>snapshot.json</c> says origin <c>backup</c> is stored with origin <c>user</c>: only
+    /// <see cref="CreateBackupAsync"/> and <see cref="ImportBackupAsync"/> make backups.</remarks>
+    public Task<SnapshotImportResult> ImportAsync(Stream archive, CancellationToken ct) => ImportArchiveAsync(archive, backup: false, ct);
+
+    /// <summary>
+    /// Imports a backup a hosted server fetched back from its own bucket: as <see cref="ImportAsync(Stream, CancellationToken)"/>, but
+    /// stored with origin <see cref="BackupOrigin"/> and without the upload size limit on the archive (a backup has no size limit
+    /// when it is taken; the limits on each document, the documents together and the entries still apply).
+    /// </summary>
+    /// <param name="archive">The archive's bytes, read to the end.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The stored backup, or why it was refused.</returns>
+    public Task<SnapshotImportResult> ImportBackupAsync(Stream archive, CancellationToken ct) => ImportArchiveAsync(archive, backup: true, ct);
+
+    private async Task<SnapshotImportResult> ImportArchiveAsync(Stream archive, bool backup, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(archive);
         var uploads = Path.Combine(_options.CacheDirectory, "snapshot-imports");
@@ -113,7 +127,7 @@ public sealed partial class SnapshotLibrary
                 while ((read = await archive.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     total += read;
-                    if (total > Limits.MaxArchiveBytes)
+                    if (!backup && total > Limits.MaxArchiveBytes)
                         return Invalid($"The archive is larger than {Limits.MaxArchiveBytes.ToString(CultureInfo.InvariantCulture)} bytes.", tooLarge: true);
                     await copy.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                 }
@@ -122,7 +136,7 @@ public sealed partial class SnapshotLibrary
             await _writes.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                return await ImportCoreAsync(upload, ct).ConfigureAwait(false);
+                return await ImportCoreAsync(upload, backup, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -135,7 +149,7 @@ public sealed partial class SnapshotLibrary
         }
     }
 
-    private async Task<SnapshotImportResult> ImportCoreAsync(string upload, CancellationToken ct)
+    private async Task<SnapshotImportResult> ImportCoreAsync(string upload, bool backup, CancellationToken ct)
     {
         ZipArchive zip;
         try
@@ -233,7 +247,8 @@ public sealed partial class SnapshotLibrary
                         writer.Add(SnapshotIndexRow.Of(name, bytes), bytes);
                     }
 
-                    written = writer.Finish(metadata with { IncludesPacks = content.Keys.Any(SnapshotLayout.IsTemplatePath) });
+                    var origin = backup ? BackupOrigin : metadata.Origin == BackupOrigin ? "user" : metadata.Origin;
+                    written = writer.Finish(metadata with { IncludesPacks = content.Keys.Any(SnapshotLayout.IsTemplatePath), Origin = origin });
                     await stream.FlushAsync(ct).ConfigureAwait(false);
                 }
 
