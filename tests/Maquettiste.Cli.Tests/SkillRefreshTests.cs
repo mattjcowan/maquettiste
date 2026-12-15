@@ -1,6 +1,6 @@
 using System.Text;
 using Maquettiste.Cli.Commands;
-using Maquettiste.Cli.Mcp;
+using Maquettiste.Mcp;
 using Maquettiste.Engine;
 using Maquettiste.Testing;
 using ModelContextProtocol.Protocol;

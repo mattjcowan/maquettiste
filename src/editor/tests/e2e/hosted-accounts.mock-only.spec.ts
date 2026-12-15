@@ -1,5 +1,7 @@
 // Hosted mode and named accounts (mock `?mock=hosted`): a viewer sees the editor read-only with a badge, and an administrator
-// creates a user (the link is shown once) and approves a sign-up request in Settings › Users.
+// creates a user (the link is shown once) and approves a sign-up request in Settings › Users. An empty server (`fresh`) shows the
+// first-run screen. Settings › Backups takes a backup and keeps the bucket's secret without showing it. The account menu explains
+// how to connect Claude Desktop.
 import { card, expect, openEditor, test } from "./fixtures";
 
 test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) => {
@@ -15,6 +17,7 @@ test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) =
   // Users are for administrators.
   await page.getByTestId("rail-settings").click();
   await expect(page.getByRole("tab", { name: "Users" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Backups" })).toHaveCount(0);
 });
 
 test("a viewer is offered no way to create, delete or change an entity", async ({ page }) => {
@@ -57,4 +60,51 @@ test("an administrator creates a user and approves a request", async ({ page }) 
   // The last administrator cannot be demoted.
   await users.getByTestId("user-admin").getByRole("combobox").selectOption("viewer");
   await expect(users.getByTestId("users-error")).toHaveText("There must be at least one administrator.");
+});
+
+test("an administrator backs up now and saves a bucket whose secret then only shows as set", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted");
+  await page.getByTestId("rail-settings").click();
+  await page.getByRole("tab", { name: "Backups" }).click();
+  const backups = page.getByTestId("backups-settings");
+  await expect(backups.getByText("No backups yet.")).toBeVisible();
+  await backups.getByTestId("backups-now").click();
+  await expect(backups.getByTestId("backup-row")).toHaveCount(1);
+  await expect(backups.getByTestId("backups-last-run")).toContainText("worked.");
+
+  await backups.getByLabel("Also copy each backup to an S3-compatible bucket").check();
+  await backups.getByLabel("Address", { exact: true }).fill("https://s3.example.com");
+  await backups.getByLabel("Bucket", { exact: true }).fill("company-backups");
+  await backups.getByLabel("Access key", { exact: true }).fill("AKIDEXAMPLE");
+  await backups.getByLabel("Secret key", { exact: true }).fill("a-secret-value");
+  await backups.getByTestId("backups-save").click();
+  await expect(backups.getByTestId("backups-secret-set")).toHaveText("set");
+  await expect(backups.getByLabel("Secret key", { exact: true })).toHaveValue("");
+});
+
+test("an empty server asks an administrator to set up its model, and tells others to wait", async ({ page }) => {
+  await page.goto("/?mock=hosted,fresh,role-viewer");
+  await expect(page.getByTestId("first-run-waiting")).toHaveText("This server has no model yet. An administrator sets it up.");
+
+  await page.goto("/?mock=hosted,fresh");
+  await expect(page.getByRole("heading", { name: "Set up this server's model" })).toBeVisible();
+  await expect(page.getByTestId("first-run-upload")).toContainText("maquettiste snapshot export --current --packs --out model.zip");
+  await page.getByLabel("Project name").fill("Acme");
+  await page.getByTestId("first-run-empty-submit").click();
+  await expect(page.getByTestId("shell")).toBeVisible();
+  await expect(page.getByTestId("first-run")).toHaveCount(0);
+});
+
+test("the account menu shows how to use the server from Claude Desktop", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted");
+  await page.getByTestId("rail-account").click();
+  await page.getByTestId("account-claude-desktop").click();
+  const dialog = page.getByTestId("claude-desktop-dialog");
+  await expect(dialog.getByTestId("mcp-address")).toHaveText(/^https?:\/\/[^/]+\/mcp$/);
+  await dialog.getByTestId("mcp-make-key").click();
+  const key = (await dialog.getByTestId("mcp-key").textContent()) ?? "";
+  expect(key).toMatch(/^mq_/);
+  const config = dialog.getByTestId("mcp-config");
+  await expect(config).toContainText('"--url"');
+  await expect(config).toContainText(`"MAQUETTISTE_KEY": "${key}"`);
 });

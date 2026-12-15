@@ -31,6 +31,9 @@ public sealed record CliEnvironment
     /// </summary>
     public Func<Stream>? OpenStandardOutput { get; init; }
 
+    /// <summary>The HTTP handler <c>maquettiste mcp --url</c> sends through (tests give a fake server); <see langword="null"/> for the network.</summary>
+    public HttpMessageHandler? HttpHandler { get; init; }
+
     /// <summary>Whether <see cref="Error"/> is an interactive terminal (<c>--progress auto</c> then rewrites one line).</summary>
     public bool ErrorIsTerminal { get; init; }
 }

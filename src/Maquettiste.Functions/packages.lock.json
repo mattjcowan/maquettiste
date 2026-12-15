@@ -32,6 +32,11 @@
           "Json.More.Net": "3.0.1"
         }
       },
+      "Microsoft.Extensions.AI.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.8.3",
+        "contentHash": "K0B05oApxmviWalNHPMBBcRC7erKiDATz3ENNR/jqTR9JwIwLRefgDhj2jCRwL1aca99pXUe0qyQC73/xIuZig=="
+      },
       "maquettiste.engine": {
         "type": "Project",
         "dependencies": {
@@ -39,6 +44,13 @@
           "JsonSchema.Net": "[9.4.0, )",
           "Scriban": "[7.5.0, )",
           "Ulid": "[1.4.1, )"
+        }
+      },
+      "maquettiste.mcp": {
+        "type": "Project",
+        "dependencies": {
+          "Maquettiste.Engine": "[0.32.0, )",
+          "ModelContextProtocol.Core": "[2.2.0, )"
         }
       },
       "Jint": {
@@ -57,6 +69,15 @@
         "contentHash": "muE4nPuzbD9x5XA1mkXJNqX4mhz47oF3EY8qFLY1pyUY7lhXFKq65t/dSKIHeNSLBV17zwZuq24MD1em90rMNg==",
         "dependencies": {
           "JsonPointer.Net": "7.0.2"
+        }
+      },
+      "ModelContextProtocol.Core": {
+        "type": "CentralTransitive",
+        "requested": "[2.2.0, )",
+        "resolved": "2.2.0",
+        "contentHash": "FeBfXU6T8k+jw4afg4sfxdEX2rL/e5oKOk9ROOGztu9k47+7Bz08sdaToYt2XvMY1opNbwxYQOFMj6wH9TInhA==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.8.3"
         }
       },
       "Scriban": {

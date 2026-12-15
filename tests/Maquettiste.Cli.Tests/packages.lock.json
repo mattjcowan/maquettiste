@@ -192,15 +192,6 @@
         "resolved": "5.0.0",
         "contentHash": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
       },
-      "ModelContextProtocol.Core": {
-        "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "FeBfXU6T8k+jw4afg4sfxdEX2rL/e5oKOk9ROOGztu9k47+7Bz08sdaToYt2XvMY1opNbwxYQOFMj6wH9TInhA==",
-        "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.8.3",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.10"
-        }
-      },
       "Newtonsoft.Json": {
         "type": "Transitive",
         "resolved": "13.0.3",
@@ -276,14 +267,15 @@
       "maquettiste.bench": {
         "type": "Project",
         "dependencies": {
-          "Maquettiste.Engine": "[1.0.0-alpha.1, )"
+          "Maquettiste.Engine": "[0.32.0, )"
         }
       },
       "maquettiste.cli": {
         "type": "Project",
         "dependencies": {
-          "Maquettiste.Bench": "[1.0.0-alpha.1, )",
-          "Maquettiste.Engine": "[1.0.0-alpha.1, )",
+          "Maquettiste.Bench": "[0.32.0, )",
+          "Maquettiste.Engine": "[0.32.0, )",
+          "Maquettiste.Mcp": "[0.32.0, )",
           "ModelContextProtocol": "[2.2.0, )"
         }
       },
@@ -296,10 +288,17 @@
           "Ulid": "[1.4.1, )"
         }
       },
+      "maquettiste.mcp": {
+        "type": "Project",
+        "dependencies": {
+          "Maquettiste.Engine": "[0.32.0, )",
+          "ModelContextProtocol.Core": "[2.2.0, )"
+        }
+      },
       "maquettiste.testing": {
         "type": "Project",
         "dependencies": {
-          "Maquettiste.Engine": "[1.0.0-alpha.1, )"
+          "Maquettiste.Engine": "[0.32.0, )"
         }
       },
       "Jint": {
@@ -329,6 +328,16 @@
           "Microsoft.Extensions.Caching.Abstractions": "10.0.10",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.10",
           "ModelContextProtocol.Core": "[2.2.0]"
+        }
+      },
+      "ModelContextProtocol.Core": {
+        "type": "CentralTransitive",
+        "requested": "[2.2.0, )",
+        "resolved": "2.2.0",
+        "contentHash": "FeBfXU6T8k+jw4afg4sfxdEX2rL/e5oKOk9ROOGztu9k47+7Bz08sdaToYt2XvMY1opNbwxYQOFMj6wH9TInhA==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.8.3",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.10"
         }
       },
       "Scriban": {

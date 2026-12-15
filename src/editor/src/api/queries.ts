@@ -30,6 +30,8 @@ export const keys = {
   users: ["users"] as const,
   apiKeys: ["apiKeys"] as const,
   serverSettings: ["serverSettings"] as const,
+  backups: ["backups"] as const,
+  backupSettings: ["backupSettings"] as const,
   project: ["project"] as const,
   settings: ["settings"] as const,
   index: ["index"] as const,

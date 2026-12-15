@@ -3,7 +3,7 @@ using Maquettiste.Engine;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The extension file tools, mirroring the pack file tools: the model's custom property schemas (<c>extensions/&lt;name&gt;.json</c>),
@@ -44,7 +44,7 @@ internal sealed partial class ModelTools
             return BadRequest("path and text are required.");
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required: the file's hash, or 'new' to create it.");
-        var result = await _store.WriteExtensionFileAsync(path, text, expectedHash == "new" ? null : expectedHash, ct, ChangeSource.Cli).ConfigureAwait(false);
+        var result = await _store.WriteExtensionFileAsync(path, text, expectedHash == "new" ? null : expectedHash, ct, _source).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, null);
     }), ct);
 
@@ -60,7 +60,7 @@ internal sealed partial class ModelTools
             return BadRequest("path is required.");
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required.");
-        var result = await _store.DeleteExtensionFileAsync(path, expectedHash, ct, ChangeSource.Cli).ConfigureAwait(false);
+        var result = await _store.DeleteExtensionFileAsync(path, expectedHash, ct, _source).ConfigureAwait(false);
         return result.Outcome == SaveOutcome.NotFound ? NotFound("extension file", path) : FromOutcome(result.Outcome, result, null);
     }), ct);
 
@@ -77,7 +77,7 @@ internal sealed partial class ModelTools
             return BadRequest("from and to are required.");
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required.");
-        var result = await _store.MoveExtensionFileAsync(new ExtensionFileMove(from, to), expectedHash, ct, ChangeSource.Cli).ConfigureAwait(false);
+        var result = await _store.MoveExtensionFileAsync(new ExtensionFileMove(from, to), expectedHash, ct, _source).ConfigureAwait(false);
         return result.Outcome == SaveOutcome.NotFound ? NotFound("extension file", from) : FromOutcome(result.Outcome, result, null);
     }), ct);
 

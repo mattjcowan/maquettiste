@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Maquettiste.Cli.Commands;
 using Maquettiste.Engine;
 using Maquettiste.Engine.Diagnostics;
 using Maquettiste.Engine.Json;
@@ -13,7 +12,7 @@ using Maquettiste.Engine.Pipeline;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The tools of <c>maquettiste mcp</c> (docs/mcp.md): thin wrappers over <see cref="ModelStore"/> and <see cref="GenerationService"/>
@@ -24,17 +23,26 @@ namespace Maquettiste.Cli.Mcp;
 /// the API's. A failure is a tool error (<see cref="CallToolResult.IsError"/>) whose text is a problem object: the API's
 /// <c>code</c>, <c>status</c> and <c>title</c>, plus the body the API returns with that status (diagnostics, the disk version,
 /// referrers, stale units). Every read starts with a stat rescan of the model folder, so edits made behind the server (by the agent's
-/// own file tools, git or the editor) are seen. Writes are recorded as <see cref="ChangeSource.Cli"/>. Cancellation of a request
+/// own file tools, git or the editor) are seen. Writes are recorded with the source the host gives (<see cref="ChangeSource.Cli"/> for <c>maquettiste mcp</c>). Cancellation of a request
 /// cancels the engine call; a cancelled request gets no result, as the protocol requires.
 /// </remarks>
 /// <param name="store">The model store.</param>
 /// <param name="generation">The generation service over <paramref name="store"/>.</param>
 /// <param name="repoRoot">The repo root, for the project name when the settings have none.</param>
 /// <param name="log">Where an internal failure is reported, one line each (standard error, never the protocol stream).</param>
-/// <param name="workspace">What the checkout is called, which <c>get_project</c> reports (<see cref="Functions.WorkspaceDetection"/>);
-/// <see langword="null"/> means nothing is known.</param>
-internal sealed partial class ModelTools(ModelStore store, GenerationService generation, string repoRoot, TextWriter log, WorkspaceInfo? workspace = null)
+/// <param name="workspace">What the checkout is called, which <c>get_project</c> reports; <see langword="null"/> means nothing is known.</param>
+/// <param name="mode">The mode <c>get_project</c> reports: <c>local</c> for <c>maquettiste mcp</c>, <c>hosted</c> on a hosted server.</param>
+/// <param name="allowFolderBaselines">Whether a baseline may name a folder (true on the user's machine, false on a server).</param>
+/// <param name="source">What writes are recorded as.</param>
+/// <param name="starters">The built-in starter packs <c>new_pack</c> copies from (the command line's), by name; <see langword="null"/> for none.</param>
+internal sealed partial class ModelTools(ModelStore store, GenerationService generation, string repoRoot, TextWriter log, WorkspaceInfo? workspace = null,
+    string mode = "local", bool allowFolderBaselines = true, ChangeSource source = ChangeSource.Cli,
+    IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, byte[]>>>? starters = null)
 {
+    private readonly ChangeSource _source = source;
+    private readonly bool _allowFolderBaselines = allowFolderBaselines;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, byte[]>>>? _starters = starters;
+
     private readonly TextWriter _log = log ?? throw new ArgumentNullException(nameof(log));
     private readonly ModelStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly GenerationService _generation = generation ?? throw new ArgumentNullException(nameof(generation));
@@ -47,8 +55,8 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     {
         RepoRoot = repoRoot ?? throw new ArgumentNullException(nameof(repoRoot)),
         Workspace = workspace ?? WorkspaceInfo.None,
-        Mode = "local",
-        AllowFolderBaselines = true,
+        Mode = mode,
+        AllowFolderBaselines = allowFolderBaselines,
         LogFailure = async (tool, failure, ct) =>
         {
             await log.WriteLineAsync($"maquettiste mcp: {tool} failed: {failure}".AsMemory(), ct).ConfigureAwait(false);
@@ -80,7 +88,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         if (DocumentBytes(element) is not { } body)
             return BadRequest("element is required: a JSON object (the whole element document).");
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
-        var result = await _store.SaveAsync(id, body, expectedHash, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.SaveAsync(id, body, expectedHash, _source, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, element);
     }, ct);
 
@@ -112,7 +120,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         if (text is null)
             return BadRequest("patch is required: an array of RFC 6902 operations, or a string holding one.");
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
-        var result = await _store.PatchAsync(id, Encoding.UTF8.GetBytes(text), expectedHash, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.PatchAsync(id, Encoding.UTF8.GetBytes(text), expectedHash, _source, ct).ConfigureAwait(false);
         var answer = Node(result.Items[0] with { Facts = result.Outcome == SaveOutcome.Saved ? result.Facts : null })!;
         answer["ids"] = JsonSerializer.SerializeToNode(result.Ids, JsonOptions);
         if (result.Outcome == SaveOutcome.Conflict)
@@ -133,7 +141,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         if (DocumentBytes(element) is not { } body)
             return BadRequest("element is required: a JSON object (the whole element document).");
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
-        var result = await _store.CreateAsync(body, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.CreateAsync(body, _source, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, null);
     }, ct);
 
@@ -184,7 +192,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
 
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required: read the element with get_element first.");
-        var result = await _store.DeleteAsync(id, expectedHash, mode, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.DeleteAsync(id, expectedHash, mode, _source, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, null);
     }, ct);
 
@@ -202,17 +210,17 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     {
         if (operations is not { ValueKind: JsonValueKind.Array or JsonValueKind.Object or JsonValueKind.String } ops)
             return BadRequest("operations is required: an array of operations (or a batch document with an operations array).");
-        var parsed = _store.ParseBatch(BatchOutput.Document(ops.ValueKind == JsonValueKind.String ? ops.GetString() ?? string.Empty : ops.GetRawText()));
+        var parsed = _store.ParseBatch(BatchAnswers.Document(ops.ValueKind == JsonValueKind.String ? ops.GetString() ?? string.Empty : ops.GetRawText()));
         if (parsed.Batch is null)
             return Problem("invalid", 422, "The batch is not valid.", body: Node(parsed));
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
         if (dryRun == true)
         {
             var preview = await _generation.PreviewBatchAsync(parsed.Batch, ct).ConfigureAwait(false);
-            return FromOutcome(preview.Outcome, BatchOutput.Preview(preview), null);
+            return FromOutcome(preview.Outcome, BatchAnswers.Preview(preview), null);
         }
 
-        var result = await _store.ApplyBatchAsync(parsed.Batch, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.ApplyBatchAsync(parsed.Batch, _source, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, null);
     }, ct);
 
@@ -281,7 +289,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
                 hashes[property.Name] = property.Value.GetString() ?? "";
         }
 
-        var result = await _store.SaveTranslationsAsync(locale, edits, hashes, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.SaveTranslationsAsync(locale, edits, hashes, _source, ct).ConfigureAwait(false);
         var body = new { outcome = result.Outcome switch { SaveOutcome.Saved => "saved", SaveOutcome.Conflict => "conflict", _ => "invalid" }, hashes = result.ShardHashes, diagnostics = result.Diagnostics };
         return result.Outcome switch
         {
@@ -348,7 +356,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         ImportResult? result;
         try
         {
-            result = await _store.ImportSeedCsvAsync(id, csv, mode == "replace", !apply, expectedHash, ChangeSource.Cli, ct).ConfigureAwait(false);
+            result = await _store.ImportSeedCsvAsync(id, csv, mode == "replace", !apply, expectedHash, _source, ct).ConfigureAwait(false);
         }
         catch (FormatException ex)
         {
@@ -461,14 +469,14 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         {
             if (many is not null)
             {
-                result = await _generation.ImportRowsAsync(many, dryRun != false, ChangeSource.Cli, ct).ConfigureAwait(false);
+                result = await _generation.ImportRowsAsync(many, dryRun != false, _source, ct).ConfigureAwait(false);
             }
             else
             {
                 var (content, format) = csv is not null ? (csv, "csv")
                     : (rows!.Value.ValueKind == JsonValueKind.String ? rows.Value.GetString() ?? "" : rows.Value.GetRawText(), "json");
                 result = await _generation.ImportRowsAsync(new RowImportRequest(kind ?? "", string.IsNullOrEmpty(list) ? null : list, content, format, dryRun != false),
-                    ChangeSource.Cli, ct).ConfigureAwait(false);
+                    _source, ct).ConfigureAwait(false);
             }
         }
         catch (FormatException ex)
@@ -497,7 +505,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         if (string.IsNullOrEmpty(type))
             return BadRequest("type is required.");
         await _store.GetSnapshotAsync(ct).ConfigureAwait(false);
-        var result = await _store.CreateSeedAsync(type, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.CreateSeedAsync(type, _source, ct).ConfigureAwait(false);
         return result is null ? NotFound("reference type", type) : FromOutcome(result.Outcome, result, null);
     }, ct);
 
@@ -517,7 +525,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
             return Problem("precondition-required", 428, "expectedHash is required: read the settings with get_settings first.");
         if (DocumentBytes(settings) is not { } body)
             return BadRequest("settings is required: a JSON object (the whole maquettiste.json document).");
-        var result = await _store.SaveSettingsAsync(body, expectedHash, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.SaveSettingsAsync(body, expectedHash, _source, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, settings);
     }, ct);
 
@@ -531,7 +539,7 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
         [Description("Repo-relative model files (.maquettiste/maquettiste.json, .maquettiste/model/...); default: every model file.")] string[]? paths = null,
         CancellationToken ct = default) => GuardAsync(async () =>
     {
-        var result = await _store.FormatAsync(paths, ChangeSource.Cli, ct).ConfigureAwait(false);
+        var result = await _store.FormatAsync(paths, _source, ct).ConfigureAwait(false);
         return result.Refused.Count > 0
             ? BadRequest("Only model files can be formatted (maquettiste.json, model/**/*.json): " + string.Join(", ", result.Refused) + ".")
             : Ok(result);
@@ -698,6 +706,13 @@ internal sealed partial class ModelTools(ModelStore store, GenerationService gen
     /// <param name="detail">Which argument and why.</param>
     /// <returns>The tool error.</returns>
     internal CallToolResult ArgumentError(string detail) => BadRequest(detail);
+
+    /// <summary>A problem result a host's check answers (a refused role, a server not set up yet).</summary>
+    /// <param name="code">The stable code.</param>
+    /// <param name="status">The HTTP status the API answers with.</param>
+    /// <param name="title">The plain message.</param>
+    /// <returns>The tool error.</returns>
+    internal CallToolResult Refusal(string code, int status, string title) => Problem(code, status, title);
 
     private CallToolResult BadRequest(string detail) => Problem("bad-request", 400, "The request is not valid.", detail);
 

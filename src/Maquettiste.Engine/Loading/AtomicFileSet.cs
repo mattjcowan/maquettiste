@@ -97,10 +97,22 @@ internal sealed class AtomicFileSet(IOutputPathPolicy paths, string modelRoot, A
             return new FileSetFailure(current, "Staging failed: " + ex.Message, false);
         }
 
-        // 3. Commit: renames, then deletes; roll back everything done so far on any failure.
+        // 3. Commit: renames, then deletes; roll back everything done so far on any failure. A delete whose path a write matches
+        // ignoring case (a case-only rename) goes first: on a case-insensitive disk, deleting it after the write would delete the file
+        // just written.
+        var caseOnly = new HashSet<string>(written, StringComparer.OrdinalIgnoreCase);
+        var first = removals.Where(r => caseOnly.Contains(r.Target)).ToList();
         var done = new List<Staged>();
         try
         {
+            foreach (var item in first)
+            {
+                if (!item.BackedUp)
+                    continue;
+                File.Delete(item.Target);
+                done.Add(item);
+            }
+
             foreach (var item in staged)
             {
                 File.Move(item.Temp!, item.Target, overwrite: true);
@@ -108,7 +120,7 @@ internal sealed class AtomicFileSet(IOutputPathPolicy paths, string modelRoot, A
                 done.Add(item);
             }
 
-            foreach (var item in removals)
+            foreach (var item in removals.Except(first))
             {
                 if (!item.BackedUp)
                     continue;

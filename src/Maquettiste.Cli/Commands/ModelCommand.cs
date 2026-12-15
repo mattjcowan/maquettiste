@@ -390,7 +390,7 @@ internal static class ModelCommand
             // Through the generation service, so the impact lists the generated files per pack (next-phase-2-design.md section 6.1).
             var preview = await new GenerationService(store, options).PreviewBatchAsync(parsed.Batch, ct).ConfigureAwait(false);
             (outcome, items) = (preview.Outcome, preview.Items);
-            await context.Out.WriteAsync(json ? JsonSerializer.Serialize(BatchOutput.Preview(preview), Options) + "\n"
+            await context.Out.WriteAsync(json ? JsonSerializer.Serialize(Maquettiste.Mcp.BatchAnswers.Preview(preview), Options) + "\n"
                 : outcome == SaveOutcome.Saved ? BatchOutput.PreviewText(preview, snapshot, parsed.Batch) : "").ConfigureAwait(false);
             if (outcome == SaveOutcome.Saved)
             {

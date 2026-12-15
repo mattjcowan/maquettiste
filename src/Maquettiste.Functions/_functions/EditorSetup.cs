@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Maquettiste.Engine;
+using Maquettiste.Mcp;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using StaticSiteHost.Functions;
 
@@ -12,7 +14,7 @@ public static class EditorSetup
     /// <summary>
     /// Registers singletons only: <see cref="EditorSettings"/>, its <see cref="EngineOptions"/>, the <see cref="ModelStore"/> (no I/O,
     /// never throws for model content), the <see cref="GenerationService"/>, the <see cref="SnapshotLibrary"/>, the <see cref="JobQueue"/> (16 queued jobs), the sign-in
-    /// state, the realtime publisher, the presence registry, the git reader and the assistant service. The container disposes the store and the queue.
+    /// state, the realtime publisher, the presence registry, the git reader, the assistant service and the backups. The container disposes the store and the queue.
     /// </summary>
     /// <param name="services">The functions' services.</param>
     /// <param name="variables">The site's variables.</param>
@@ -41,6 +43,16 @@ public static class EditorSetup
         services.AddSingleton<AssistService>();
         services.AddSingleton<AccountStore>();
         services.AddSingleton<SaveAuthors>();
+        services.AddSingleton<BackupService>();
+        // The MCP tools of /mcp (hosted mode): the same as maquettiste mcp, writing as the editor does, never naming a folder baseline.
+        services.AddSingleton(sp => new McpModelServer(sp.GetRequiredService<ModelStore>(), sp.GetRequiredService<GenerationService>(), new McpModelServerOptions
+        {
+            RepoRoot = settings.Engine.RepoRoot,
+            Workspace = WorkspaceDetection.Detect(settings.Engine.RepoRoot, variables.Get(EditorSettings.WorkspaceVariable)),
+            Mode = "hosted",
+            Source = ChangeSource.Editor,
+            Log = line => sp.GetRequiredService<ILoggerFactory>().CreateLogger("Maquettiste.Mcp").LogError("maquettiste: {Line}", line),
+        }));
     }
 }
 

@@ -5,7 +5,7 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
-## Next release (unreleased)
+## 0.33.0 (2026-12-15)
 
 - **Hosted mode: one server for a whole company.** Set `MAQUETTISTE_MODE=hosted` (see `docker/compose.hosted.yaml`) and
   people sign in with a user name and password. There are three roles: viewers browse and ask the assistant, editors
@@ -16,6 +16,29 @@ one.
   editor read-only, with a Viewer badge. Avatars show people's names, and the conflict screen says who saved an element
   first. Admins choose whether viewers can use the assistant (on by default) and whether the server writes generated
   files (off by default). Local mode is unchanged.
+- **Move a local model to a hosted server.** `maquettiste snapshot export --current --packs --out model.zip` writes the
+  working model and its packs as one zip, without saving a snapshot in the project. On an empty hosted server, an admin
+  sees **Set up this server's model**: upload that zip (it stays in the Snapshots list), or start an empty model with a
+  name. Other people read that an administrator sets it up.
+- **Backups on a hosted server.** Admins set them up in **Settings › Backups**: daily at a chosen time or off, keep the
+  last 30 (or another number), **Back up now**, and **Download** or **Restore** each one (with its packs, after a safety
+  snapshot). Each backup can also be copied to any S3-compatible bucket, with **Test connection**; the secret key is
+  stored encrypted and never shown again. Backups show in Snapshots marked **Backup**. An empty server can restore a
+  bucket backup from its first screen.
+- **Claude Desktop on a hosted server.** The account menu's **Use with Claude Desktop** gives the server's MCP address
+  (`/mcp`) and makes an API key. Claude gets the same tools as `maquettiste mcp`, limited by your role, and what it saves
+  shows in open editors under your name. A public server connects as a custom connector; a server on a company network
+  goes through `maquettiste mcp --url <address>` (key in `MAQUETTISTE_KEY` or `--key`), which passes every message
+  through.
+- **Pull a hosted model into a repository.** `maquettiste pull --url <address>` (key in `MAQUETTISTE_KEY` or `--key`;
+  the address can sit in `MAQUETTISTE_URL`) replaces the repository's model and packs with the server's and says what
+  changed. What generation recorded stays, so CI can run `maquettiste pull && maquettiste generate`. `maquettiste push
+  --packs` sends pack files changed since the pull back to the server, and refuses (naming it) a file someone changed
+  on the server since then. The model itself is never pushed: change it in the browser or through Claude.
+- **A hosting guide and a load test.** [Hosting for a team](hosting.md) walks through the hosted compose file, the two admin
+  accounts, roles, backups, an optional git export job, Claude Desktop and pull. `Maquettiste.Bench load-test` simulates 50 people
+  browsing and 10 editing against a running server and reports read and save times; on a 1,369-element model, saves took 44 ms
+  at the 95th percentile (target 300 ms). It is run by hand before a release, not in CI.
 - **Roles.** The maintainer level is gone: editors now also change packs, templates and generation settings. It only
   mattered for hosted mode, which had no accounts before.
 

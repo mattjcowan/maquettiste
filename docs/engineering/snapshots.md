@@ -65,7 +65,7 @@ snapshot.json           the metadata, always the last entry
   and compressed with `Fastest`. The same documents and metadata give the same bytes (a test compares two repositories,
   and an import of another tool's zip of the same documents writes the same bytes again).
 - **`snapshot.json`**: `kind` (`maquettiste-model-snapshot`), `format` (1), `name`, `description`, `author`, `createdUtc`
-  (`yyyy-MM-ddTHH:mm:ssZ`), `origin` (`user` or `before-restore`), `published`, `includesPacks`, `modelFormat`, `engine`
+  (`yyyy-MM-ddTHH:mm:ssZ`), `origin` (`user`, `before-restore`, or `backup` for a hosted server's backup, which always holds the packs), `published`, `includesPacks`, `modelFormat`, `engine`
   (the release), `modelHash` (over every document's path and hash, the packs aside: the model it was taken from),
   `packsHash` (with the packs), `files`, `elements`, `kinds` (count per kind). It is last, so a rename, a description or the
   published flag rewrites only the archive's tail (`ZipArchiveMode.Update` on the last entry: about 0.2 s on a 40,000-entry
@@ -155,7 +155,10 @@ restoring it undoes the restore. The packs are restored only when the snapshot h
 
 ## 7. Export and import
 
-Export streams the archive as stored. Import (`ImportAsync(stream)`) copies the upload into the cache folder (512 MB at most),
+Export streams the archive as stored. `ExportWorkingAsync(request, stream)` (`snapshot export --current`) writes the working
+model to a stream in the same layout as a snapshot it takes, without storing one, so a hosted server's first-run upload imports
+it as is. An imported archive that says origin `backup` is stored as `user`: only `CreateBackupAsync` and `ImportBackupAsync` (a hosted
+server fetching its own backup back from its bucket, without the 512 MB upload limit) make backups. Import (`ImportAsync(stream)`) copies the upload into the cache folder (512 MB at most),
 then checks it: a zip; at most 500,000 entries; every entry a safe content path, `snapshot.json` or `snapshot-index.json`
 (folder entries are ignored); no name twice, ignoring case; at most 64 MB per document and 4 GB in all; no entry over 1 MB that
 expands more than 200 times; a readable `snapshot.json` of format 1 whose model format this release reads (MQ1007). It
@@ -164,13 +167,25 @@ the new archive once as an opened snapshot would, and refuses it when a document
 (MQ1003) or names an unsupported format (MQ1007). Then it is stored under a new id; the working model is never touched.
 Every refusal is MQ1011 (or the document's rule) with the entry's path.
 
+A pull (`maquettiste pull`) is the same export and check end to end: a hosted server answers `GET /api/project/export` (viewer)
+with `ExportWorkingAsync` and the packs, and the CLI hands the download to `ReplaceWorkingAsync`, which runs the import checks
+without the upload size limit and without storing a snapshot, then writes the documents that differ and deletes the ones the
+archive lacks under `maquettiste.json`, `model/`, `extensions/`, `branding/` and `templates/`, all or nothing under the run lock,
+after removing staged leftovers (`.mq-*.tmp`, `.bak`) of a killed write. A guard decides what happens to local documents that
+differ from the archive's or that it lacks: a first pull (no `.cache/pull.json`) refuses and lists them; `--force` keeps them in a
+safety snapshot (`before-pull-<time>`, origin `before-restore`, with packs) first. Everything else in the model folder (manifests,
+schema snapshots, stored snapshots, `.cache/`) stays. Before loading an archive's central directory, an import reads the zip's end
+records and refuses a declared entry count over the limit; the CLI stops a download past 4 GB. The export reads under the store's
+write gate, so a batch save in progress is in it whole or not at all.
+The index's hash of a pack file is the ETag of the pack file requests, which `push --packs` sends back as `If-Match`.
+
 ## 8. Surfaces
 
 | | List | Take | Read, rename, publish | Delete | Compare | Restore | Export | Import |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | API | `GET /api/snapshots` | `POST /api/snapshots` | `GET`, `PATCH /api/snapshots/{id}` | `DELETE /api/snapshots/{id}` | `GET /api/snapshots/compare`, `/compare/element` | `POST /api/snapshots/{id}/restore` | `GET /api/snapshots/{id}/export` | `POST /api/snapshots/import` (`application/zip`) |
 | Role | viewer | editor | viewer, editor | maintainer | viewer | maintainer | editor | maintainer |
-| CLI | `snapshot list` | `snapshot create` | `snapshot show` | `snapshot delete` | `snapshot compare` | `snapshot restore` (`--apply`) | `snapshot export` | `snapshot import` |
+| CLI | `snapshot list` | `snapshot create` | `snapshot show` | `snapshot delete` | `snapshot compare` | `snapshot restore` (`--apply`) | `snapshot export` (`--current`: the working model) | `snapshot import` |
 | MCP | `list_snapshots` | `create_snapshot` | | | `compare_snapshots` | `restore_snapshot` | | |
 
 The auth model has no owner role; restore, delete and import take `maintainer`, the role above editor that generation and
@@ -212,7 +227,7 @@ background: the list is read when the picker opens, a comparison when it is aske
 - **Picker** (`SnapshotPicker.tsx`): the project name is its trigger. A search (name, description, author, id), **Take
   snapshot…** (name, description, *Include the template packs* off by default), **Import snapshot…** (a `.zip`, sent as
   `application/zip` outside the JSON client), the working model, then the snapshots newest first with date and time,
-  author, element count, description and badges (Published, Safety for `before-restore`, Packs). A row opens the snapshot
+  author, element count, description and badges (Published, Safety for `before-restore`, Backup for `backup`, Packs). A row opens the snapshot
   as of; its menu has Open, Compare with working, Compare with…, Restore…, Export (.zip), Rename or describe…,
   Publish/Unpublish and Delete…. The list is not refreshed on a timer (no `snapshots.changed` event yet): it is read each
   time the picker opens.

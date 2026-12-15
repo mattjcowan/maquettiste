@@ -111,7 +111,8 @@ export function baselineOperations(): BaselineOperation[] {
       if (!operation) continue;
       const operationId = String(operation.operationId);
       const responses = operation.responses as Record<string, Json>;
-      const status = Object.keys(responses).find((s) => /^2\d\d$/.test(s)) ?? "200";
+      // The first 2xx; an operation that never succeeds (GET /mcp answers only 405) answers its first status.
+      const status = Object.keys(responses).find((s) => /^2\d\d$/.test(s)) ?? Object.keys(responses)[0] ?? "200";
       const response = responses[status] ?? {};
       const content = response.content as Record<string, Json> | undefined;
       const contentType = content ? Object.keys(content)[0] : null;

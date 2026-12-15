@@ -5798,6 +5798,83 @@ workspace from `MAQUETTISTE_WORKSPACE` when you set it, else the branch in `.git
 MAQUETTISTE_WORKSPACE="$(git rev-parse --abbrev-ref HEAD)" MAQUETTISTE_PORT=8081 docker compose -f <maquettiste>/docker/compose.yaml --project-directory . -p billing up -d
 ```
 
+### Backups on a hosted server
+
+The [hosting guide](hosting.md) covers running a hosted server end to end.
+
+A hosted server (`MAQUETTISTE_MODE=hosted`, see `docker/compose.hosted.yaml`) backs up its own model. Admins set it up in
+**Settings › Backups**:
+
+- **Schedule.** Off, or daily at a time you choose. The time is in the server's time zone, which the screen names.
+- **Keep the last N** (30 by default). Older backups are deleted. Snapshots that people took by hand are never deleted.
+- **Back up now** takes one at once.
+- **Copy to a bucket** (optional). Any S3-compatible store: its address, region, bucket name, an optional folder, an
+  access key and a secret key. Turn on path-style addresses for stores that need them (many self-hosted ones do).
+  **Test connection** writes, lists and deletes a small test file. After you save, the secret key is never shown again;
+  the screen only says it is set. Leave the field empty to keep it (for the same address, bucket and access key). Each
+  backup goes to the bucket in one request, so it can be at most 5 GB, the limit S3-compatible stores set for that. If the
+  server can no longer read the saved secret key (its key storage was replaced), backups are still made on the server, and
+  each run says the copy failed until you enter the secret key again.
+- **The list** shows each backup's date, size and where its copies are: on the server, in the bucket, or both. The line
+  at the top says how the last run went, and why when it failed.
+- **Download** saves a backup as a zip. **Restore** makes the model and its template packs those of the backup. A safety
+  snapshot of the current model is taken first, so you can undo it from Snapshots.
+
+A backup is a snapshot with its packs, so backups also show in the Snapshots list, marked **Backup**, where you can open
+and compare them. The backup settings belong to the server, not to the model: they never travel with a snapshot or an
+export.
+
+If a server loses its disk, start it again with the same settings. On the empty server's first screen, an admin can choose
+**Restore from a bucket backup**, enter the bucket, list its backups and restore one.
+
+### Claude Desktop with a hosted server
+
+Claude Desktop can use a hosted server's model with the same tools as `maquettiste mcp`, limited by your role: viewers
+read, validate, preview and explain; editors also save, delete, run batches and edit packs. Tools that write generated
+files on the server are offered only to editors, and only while an admin has turned on writing generated files. What
+Claude saves shows in open editors at once, under your name.
+
+Open the account menu and choose **Use with Claude Desktop**. It shows the server's MCP address (the editor's address
+followed by `/mcp`) and makes an API key for you (shown once). Then connect one of two ways:
+
+- **The server is on the internet.** In Claude Desktop, open Settings › Connectors › Add custom connector, paste the
+  address, choose API key, and paste the key.
+- **The server is only on your company network.** Claude's connectors connect from Anthropic's cloud, so they cannot
+  reach it. Your own computer can: copy the config entry the dialog shows into Claude Desktop's config file (Settings ›
+  Developer › Edit Config) and restart Claude Desktop. It runs `maquettiste mcp --url <address>` on your computer, which
+  passes every message through to the server, with the key in `MAQUETTISTE_KEY` (or `--key`). If the address is
+  wrong, the server cannot be reached, the server is not hosted, or the key is refused, the command says so in Claude
+  Desktop's MCP log and stops.
+
+Revoke the key under **API keys** to cut Claude off. A key acts with your current role, so a role change applies at once.
+
+### Pull the model into a repository
+
+A repository that generates code from a hosted model pulls it first. Make an API key in the account menu (**API keys**),
+then run this in the repository:
+
+```bash
+maquettiste pull --url https://models.example.com --key mq_...
+maquettiste generate
+```
+
+`pull` replaces the model and the packs under `.maquettiste/` with the server's and says how many elements and pack
+files were added, changed and removed. It works in a folder with no model yet. It keeps what `generate` recorded, so
+generation carries on as before. In CI, put the address in `MAQUETTISTE_URL` and the key in `MAQUETTISTE_KEY`; the two
+lines above then need no options. Whether you commit the pulled model is up to your team: Maquettiste never runs git.
+
+To change a pack's templates in your own editor, pull, edit the files under `.maquettiste/templates/`, and send them back
+with `maquettiste push --packs`. It sends only pack files added, changed or deleted since your pull, and needs the editor
+role. If someone changed one of those files on the server since your pull, nothing is sent and the file is named: copy
+your changes aside, run `maquettiste pull --force`, and make them again. New packs and removing a pack are done in the
+editor. The model itself is never pushed: change it in the browser or through Claude, then pull again.
+
+`pull` never drops your work silently. After a pull, it refuses to replace pack files you changed and did not push. On a
+first pull into a folder that already holds a model, it refuses when any of its files differ from the server's or the
+server lacks them, and lists them. A clone whose committed copy matches the server pulls as usual. Add `--force` to
+replace them anyway: a safety snapshot of your local model and packs is taken first, and `pull` names it so you can
+restore it. A download over 4 GB is refused.
+
 ## Which version is running
 
 The release is `0.5.3` in all of these:
@@ -5868,6 +5945,7 @@ the editor reads one: `zh_cn` is `zh-CN` and `fr_ca` is `fr-CA`; a tag that cann
 | `maquettiste snapshot compare <from> [<to>]` | What differs between two snapshots, or a snapshot and the working model (`working`, the default `to`): counts per kind, then `+` added, `-` removed and `~` changed elements (a rename and a moved file say so) and the other documents; `--element <id>` prints that element's changed fields; `--format json`. |
 | `maquettiste snapshot restore <id>` | Previews what restoring the snapshot changes; `--apply` takes a safety snapshot of the working model (`before-restore-<time>`, restore it to undo) and then makes the working model the snapshot's; `--packs` restores its packs too. Refused (exit 4) while a generation run holds the run lock. |
 | `maquettiste snapshot export <id> --out <file>` | Copies a snapshot's archive out of the model folder, to mail or share; `snapshot import <file>` checks an archive (paths, sizes, metadata, every document parses and is canonical) and stores it as a new snapshot without touching the working model (exit 1 and the reasons when refused). |
+| `maquettiste snapshot export --current --out <file>` | Writes the working model as a snapshot archive, named after the project and the time, without storing a snapshot in the project; `--packs` adds the template packs. A hosted server's first-run screen takes this file to load its model (`--current --packs` carries everything). |
 | `maquettiste pack new <name>` | Scaffolds a pack under `.maquettiste/templates/<name>/` (`--from empty`, `sql-ddl` or `csharp-dapper`). Give it an `output` under an allowed root in `maquettiste.json` before the next `generate` (packs/README.md). |
 | `maquettiste pack test [<pack>...]` | Runs the packs' own tests: each case under `tests/` against its `expected/` tree, then the helper tests (`--case <name>` for one case, `--update` to rewrite `expected/`). Exit 0 when all pass, 1 when any fails (see "Test a pack"). |
 
@@ -5893,7 +5971,7 @@ maquettiste model stats
 maquettiste model export --kind entity --fields name,attributes --format ndjson > entities.ndjson
 maquettiste model export --resolved --scope tables --database main --format ndjson > tables.ndjson
 # a first line with the contract version, then one line per table, each with the table's columns, keys, foreign keys and indexes:
-# {"contract":"0.32.0","schema":"resolved-model.json"}
+# {"contract":"0.33.0","schema":"resolved-model.json"}
 # {"id":"01J92P0V0ETQKXXP951CMMNHH3@01J92P0V1QRN2181XM2ZWE02W4","kind":"table","name":"customers","database":"01J92P0V1QRN2181XM2ZWE02W4","table":{...}}
 ```
 

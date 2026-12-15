@@ -6,7 +6,7 @@ using Maquettiste.Engine;
 namespace Maquettiste.Cli.Commands;
 
 /// <summary>
-/// <c>maquettiste snapshot create|list|show|delete|restore|compare|export|import</c> (docs/engineering/snapshots.md): named, immutable copies
+/// <c>maquettiste snapshot create|list|show|delete|restore|compare|export|import</c> (docs/engineering/snapshots.md; <c>export --current</c> writes the working model): named, immutable copies
 /// of the whole model as zip archives under <c>.maquettiste/model-snapshots/</c>, over the same <see cref="SnapshotLibrary"/> the editor API
 /// (<c>/api/snapshots</c>) and the MCP tools use. <c>restore</c> previews what it would change and writes only with <c>--apply</c>.
 /// </summary>
@@ -41,7 +41,10 @@ internal static class SnapshotCommand
                 line.Expect("snapshot compare", line.Positionals.Count, "--element", "--format");
                 break;
             case "export":
-                line.Expect("snapshot export", 3, "--out");
+                if (line.Has("--current"))
+                    line.Expect("snapshot export --current", 2, "--out", "--current", "--packs");
+                else
+                    line.Expect("snapshot export", 3, "--out");
                 if (line.Value("--out") is null)
                     throw new UsageException("'snapshot export' needs --out <file>.");
                 break;
@@ -68,6 +71,7 @@ internal static class SnapshotCommand
                 "delete" => await DeleteAsync(context, library, argument, json, ct).ConfigureAwait(false),
                 "restore" => await RestoreAsync(context, library, argument, json, ct).ConfigureAwait(false),
                 "compare" => await CompareAsync(context, library, argument, line.Positionals.Count > 3 ? line.Positionals[3] : SnapshotLibrary.Working, json, ct).ConfigureAwait(false),
+                "export" when line.Has("--current") => await ExportCurrentAsync(context, library, ct).ConfigureAwait(false),
                 "export" => await ExportAsync(context, library, argument, ct).ConfigureAwait(false),
                 _ => await ImportAsync(context, library, argument, json, ct).ConfigureAwait(false),
             };
@@ -182,17 +186,11 @@ internal static class SnapshotCommand
 
     private static async Task<int> ExportAsync(GlobalContext context, SnapshotLibrary library, string id, CancellationToken ct)
     {
-        var output = context.Line.Value("--out")!;
-        var full = Path.GetFullPath(output, context.Environment.CurrentDirectory);
-        var model = Path.Combine(context.RepoRoot(), GlobalContext.ModelFolder) + Path.DirectorySeparatorChar;
-        if (full.StartsWith(model, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            throw new UsageException($"--out {output} lies inside the model folder; write the export elsewhere.");
+        var full = OutPath(context);
         if (library.OpenRead(id) is not { } source)
             return await MissingAsync(context, id).ConfigureAwait(false);
         await using (source.ConfigureAwait(false))
         {
-            if (Path.GetDirectoryName(full) is { } folder)
-                Directory.CreateDirectory(folder);
             var target = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024, useAsync: true);
             await using (target.ConfigureAwait(false))
                 await source.CopyToAsync(target, ct).ConfigureAwait(false);
@@ -200,6 +198,76 @@ internal static class SnapshotCommand
 
         context.Info("Wrote " + full + ".");
         return Program.ExitCodes.Success;
+    }
+
+    /// <summary>
+    /// <c>snapshot export --current --out &lt;file&gt; [--packs]</c>: the working model as a snapshot archive, written straight to the
+    /// file (no snapshot is stored in the project), named after the project and the time, its documents in canonical form, so a
+    /// server imports it as is. A JSON document that does not parse refuses the export (exit 1), naming the files.
+    /// </summary>
+    private static async Task<int> ExportCurrentAsync(GlobalContext context, SnapshotLibrary library, CancellationToken ct)
+    {
+        var full = OutPath(context);
+        var project = ProjectName(Path.Combine(context.RepoRoot(), GlobalContext.ModelFolder, "maquettiste.json")) ?? Path.GetFileName(context.RepoRoot());
+        var name = string.IsNullOrWhiteSpace(project) ? "Model" : project.Trim();
+        if (name.Length > SnapshotLibrary.MaxNameLength)
+            name = name[..SnapshotLibrary.MaxNameLength];
+        var temp = full + ".tmp";
+        SnapshotInfo written;
+        try
+        {
+            var target = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024, useAsync: true);
+            await using (target.ConfigureAwait(false))
+            {
+                written = await library.ExportWorkingAsync(new SnapshotCreateRequest(name, "Exported from the working model", context.Line.Has("--packs"), Author(context)),
+                    target, ct).ConfigureAwait(false);
+            }
+
+            File.Move(temp, full, overwrite: true);
+        }
+        catch (InvalidDataException ex)
+        {
+            File.Delete(temp);
+            await context.Error.WriteLineAsync("maquettiste: " + ex.Message).ConfigureAwait(false);
+            return Program.ExitCodes.Invalid;
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+
+        context.Info(string.Create(CultureInfo.InvariantCulture,
+            $"Wrote {full} ({written.Elements} elements, {written.Files} documents{(written.IncludesPacks ? ", packs included" : "")})."));
+        return Program.ExitCodes.Success;
+    }
+
+    /// <summary>The project's name from <c>maquettiste.json</c> (read without loading the model), or <see langword="null"/>.</summary>
+    private static string? ProjectName(string settings)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(settings));
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("name", out var n)
+                && n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()) ? n.GetString() : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The full path of <c>--out</c>, refused inside the model folder; its folder is created.</summary>
+    private static string OutPath(GlobalContext context)
+    {
+        var output = context.Line.Value("--out")!;
+        var full = Path.GetFullPath(output, context.Environment.CurrentDirectory);
+        var model = Path.Combine(context.RepoRoot(), GlobalContext.ModelFolder) + Path.DirectorySeparatorChar;
+        if (full.StartsWith(model, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new UsageException($"--out {output} lies inside the model folder; write the export elsewhere.");
+        if (Path.GetDirectoryName(full) is { } folder)
+            Directory.CreateDirectory(folder);
+        return full;
     }
 
     private static async Task<int> ImportAsync(GlobalContext context, SnapshotLibrary library, string file, bool json, CancellationToken ct)

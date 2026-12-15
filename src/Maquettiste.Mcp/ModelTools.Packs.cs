@@ -6,7 +6,7 @@ using Maquettiste.Engine.Pipeline;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace Maquettiste.Cli.Mcp;
+namespace Maquettiste.Mcp;
 
 /// <summary>
 /// The pack authoring tools (generation-ui.md section 5.4): a client can create a pack, add a unit, write its template, preview it on an
@@ -65,8 +65,7 @@ internal sealed partial class ModelTools
     {
         if (string.IsNullOrEmpty(name))
             return BadRequest("name is required.");
-        var starters = StarterPacks.Names.ToDictionary(n => n, n => StarterPacks.Files(n, out _), StringComparer.Ordinal);
-        var result = await _generation.CreatePackAsync(name, from ?? "empty", starters, library, ct).ConfigureAwait(false);
+        var result = await _generation.CreatePackAsync(name, from ?? "empty", _starters, library, ct).ConfigureAwait(false);
         return FromOutcome(result.Outcome, result, null);
     }), ct);
 
@@ -82,7 +81,7 @@ internal sealed partial class ModelTools
             return BadRequest("pack is required.");
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required: read the pack with get_pack first.");
-        var result = await _generation.DeletePackAsync(pack, expectedHash, ct, ChangeSource.Cli).ConfigureAwait(false);
+        var result = await _generation.DeletePackAsync(pack, expectedHash, ct, _source).ConfigureAwait(false);
         return result.Outcome == SaveOutcome.NotFound ? NotFound("pack", pack) : FromOutcome(result.Outcome, result, null);
     }), ct);
 
@@ -102,7 +101,7 @@ internal sealed partial class ModelTools
             return BadRequest("name is required.");
         if (string.IsNullOrEmpty(expectedHash))
             return Problem("precondition-required", 428, "expectedHash is required: read the pack with get_pack first.");
-        var result = await _generation.RenamePackAsync(pack, name, expectedHash, ct, ChangeSource.Cli, updateHints: updateHints).ConfigureAwait(false);
+        var result = await _generation.RenamePackAsync(pack, name, expectedHash, ct, _source, updateHints: updateHints).ConfigureAwait(false);
         return result.Outcome == SaveOutcome.NotFound ? NotFound("pack", pack) : FromOutcome(result.Outcome, result, null);
     }), ct);
 

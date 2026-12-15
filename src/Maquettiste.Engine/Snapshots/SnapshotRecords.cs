@@ -10,7 +10,7 @@ namespace Maquettiste.Engine;
 /// <param name="Description">What it is for; empty when none.</param>
 /// <param name="Author">Who took it; empty when unknown.</param>
 /// <param name="CreatedUtc">When it was taken, <c>yyyy-MM-ddTHH:mm:ssZ</c>.</param>
-/// <param name="Origin"><c>user</c>, or <c>before-restore</c> for the safety snapshot a restore takes first.</param>
+/// <param name="Origin"><c>user</c>; <c>before-restore</c> for the safety snapshot a restore takes first; <c>backup</c> for a hosted server's backup.</param>
 /// <param name="Published">Whether it is marked as ready for review.</param>
 /// <param name="IncludesPacks">Whether it holds the template packs.</param>
 /// <param name="ModelHash">The hash of the model it was taken from (every document's path and hash, packs aside).</param>

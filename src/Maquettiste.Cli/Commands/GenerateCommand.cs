@@ -155,17 +155,7 @@ internal static class GenerateCommand
     /// <summary>The JSON name of a file change kind.</summary>
     /// <param name="kind">The change kind.</param>
     /// <returns>The kebab-case name.</returns>
-    public static string KindName(FileChangeKind kind) => kind switch
-    {
-        FileChangeKind.Added => "added",
-        FileChangeKind.Modified => "modified",
-        FileChangeKind.Deleted => "deleted",
-        FileChangeKind.HandEdited => "hand-edited",
-        FileChangeKind.Kept => "kept",
-        FileChangeKind.OrphanedOwned => "orphaned-owned",
-        FileChangeKind.Conflict => "conflict",
-        _ => "unchanged",
-    };
+    public static string KindName(FileChangeKind kind) => Maquettiste.Mcp.GenerateSummary.KindName(kind);
 
     private static async Task<int> WatchAsync(GlobalContext context, GenerationService service, GenerationRequest request, EngineOptions options, CancellationToken ct)
     {

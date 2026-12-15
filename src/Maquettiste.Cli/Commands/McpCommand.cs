@@ -1,4 +1,5 @@
 using Maquettiste.Cli.Mcp;
+using Maquettiste.Mcp;
 using Maquettiste.Engine;
 using Maquettiste.Engine.Json;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,16 +13,29 @@ namespace Maquettiste.Cli.Commands;
 /// <c>generate</c> would use (<c>--repo</c>, else the nearest ancestor holding <c>.maquettiste/maquettiste.json</c>) with the same cache
 /// folder (<c>--cache-dir</c>, <c>$MAQUETTISTE_CACHE_DIR</c>, else the user cache folder). Stdout carries JSON-RPC messages only;
 /// messages for people go to stderr. The command ends with exit code 0 when the client closes stdin (after answering the requests it has read) or on Ctrl+C.
+/// With <c>--url &lt;server&gt;</c> and <c>--key</c> (or <c>$MAQUETTISTE_KEY</c>) it serves no model of its own: it passes every message
+/// through to that hosted server's <c>/mcp</c> (<see cref="McpBridge"/>).
 /// </summary>
 internal static class McpCommand
 {
+
     /// <summary>Runs the command.</summary>
     /// <param name="context">The global context.</param>
     /// <param name="ct">Cancellation (Ctrl+C); stops the server.</param>
     /// <returns>The exit code: 0 when the client disconnected or on Ctrl+C, 1 when there is no model.</returns>
     public static async Task<int> RunAsync(GlobalContext context, CancellationToken ct)
     {
-        context.Line.Expect("mcp", 1);
+        context.Line.Expect("mcp", 1, "--url", "--key");
+        if (context.Line.Value("--url") is { } url)
+        {
+            var key = context.Line.Value("--key") ?? context.Environment.GetEnvironmentVariable(McpBridge.KeyVariable);
+            if (string.IsNullOrWhiteSpace(key))
+                throw new UsageException($"mcp --url needs an API key: --key <key>, or the environment variable {McpBridge.KeyVariable}.");
+            return await McpBridge.RunAsync(context, url, key.Trim(), context.Environment.HttpHandler, ct).ConfigureAwait(false);
+        }
+
+        if (context.Line.Has("--key"))
+            throw new UsageException("--key goes with --url <server address>.");
         if (context.Environment.OpenStandardInput is not { } openInput || context.Environment.OpenStandardOutput is not { } openOutput)
             throw new UsageException("mcp needs the process's standard input and output.");
         if (await ProjectGuard.RepoAsync(context).ConfigureAwait(false) is not { } repo)
@@ -37,7 +51,8 @@ internal static class McpCommand
             // loaded for the server's life, and is the server's one library: the snapshot tools and the catalog's use it too.
             var generation = new GenerationService(store, options) { Baselines = new SnapshotLibrary(store), AllowFolderBaselines = true };
             var tools = new ModelTools(store, generation, repo, TextWriter.Synchronized(context.Error),
-                Functions.WorkspaceDetection.Detect(repo, context.Environment.GetEnvironmentVariable(WorkspaceInfo.Variable)));
+                Functions.WorkspaceDetection.Detect(repo, context.Environment.GetEnvironmentVariable(WorkspaceInfo.Variable)),
+                starters: StarterPacks.Names.ToDictionary(n => n, n => StarterPacks.Files(n, out _), StringComparer.Ordinal));
             var serverOptions = McpServerSetup.CreateOptions(tools, repo);
             context.Info($"maquettiste: serving {repo} over MCP (stdio).");
 
@@ -78,7 +93,7 @@ internal static class McpCommand
     /// <param name="options">The engine options.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>A task.</returns>
-    private static async Task RefreshSchemasAsync(GlobalContext context, EngineOptions options, CancellationToken ct)
+    internal static async Task RefreshSchemasAsync(GlobalContext context, EngineOptions options, CancellationToken ct)
     {
         try
         {

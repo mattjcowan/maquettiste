@@ -21,7 +21,7 @@ internal sealed class CommandLine
         "--inputs", "--scenario", "--domain", "--use", "--subject", "--into", "--processes", "--entity",
         "--kind", "--package", "--tag", "--category", "--stereotype", "--query", "--ids", "--fields", "--scope", "--database", "--by",
         "--resolution", "--description", "--element", "--column", "--attribute", "--against", "--grant-read", "--unit", "--case",
-        "--at", "--text", "--on", "--site", "--values", "--hierarchy", "--list-storage", "--schema", "--list",
+        "--at", "--text", "--on", "--site", "--values", "--hierarchy", "--list-storage", "--schema", "--list", "--url", "--key",
     };
 
     /// <summary>Options that are flags.</summary>
@@ -29,7 +29,7 @@ internal sealed class CommandLine
     {
         "--version", "--help", "--quiet", "--no-color", "--hooks", "--gitignore", "--force", "--watch", "--dry-run", "--diff", "--check", "--keep", "--no-wait",
         "--no-example-packs", "--mcp", "--skill", "--agent-setup", "--apply", "--resolved", "--keep-hints", "--packs", "--all", "--keep-names", "--library",
-        "--update", "--frozen", "--nested",
+        "--update", "--frozen", "--nested", "--current",
     };
 
     /// <summary>Short aliases.</summary>
