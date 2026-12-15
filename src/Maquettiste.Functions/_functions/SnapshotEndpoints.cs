@@ -175,7 +175,7 @@ public static class SnapshotEndpoints
         }
     });
 
-    /// <summary>Deletes a snapshot; editor.</summary>
+    /// <summary>Deletes a snapshot; editor, admin for a backup (origin <c>backup</c>).</summary>
     /// <param name="id">The id.</param>
     /// <param name="context">The request.</param>
     /// <param name="snapshots">The library.</param>
@@ -187,6 +187,8 @@ public static class SnapshotEndpoints
         ArgumentNullException.ThrowIfNull(snapshots);
         if (Api.Require(context, "editor") is { } forbidden)
             return forbidden;
+        if (await snapshots.GetAsync(id, ct).ConfigureAwait(false) is { Origin: SnapshotLibrary.BackupOrigin } && Api.Require(context, "admin") is { } notAdmin)
+            return notAdmin;
         return await snapshots.DeleteAsync(id, ct).ConfigureAwait(false) ? Results.NoContent() : Api.NotFound("snapshot", id);
     });
 

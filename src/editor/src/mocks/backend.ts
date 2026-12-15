@@ -4,7 +4,7 @@
 // whole-model validation.completed follows.
 import { MockPackAuthoring } from "./model/packAuthoring";
 import { namesPack } from "@/workspaces/generate/packHints";
-import type { PresenceEntry, Role, components } from "@/api/types";
+import type { PresenceEntry, Role, SnapshotInfo, SnapshotRestoreResult, components } from "@/api/types";
 import { MockAccounts } from "./accounts";
 import { newId as randomId } from "@/lib/ids";
 import { MockRealtime } from "@/realtime/mock";
@@ -62,6 +62,15 @@ export interface MockBackendOptions {
   seed?: Seed;
 }
 
+/** What the backups mock reaches of the snapshot library. */
+export interface MockLibrary {
+  takeBackup(description: string): SnapshotInfo;
+  all(): SnapshotInfo[];
+  remove(id: string): void;
+  restore(id: string): SnapshotRestoreResult | null;
+  archive(id: string): Uint8Array | null;
+}
+
 export class MockBackend {
   readonly realtime: MockRealtime;
   readonly model: MockModel;
@@ -93,6 +102,9 @@ export class MockBackend {
   previewElapsedMs: number | null = null;
   /** A generation run holds the run lock: a restore answers 409 run-locked (`window.__mqMock.runLocked = true`). */
   runLocked = false;
+
+  /** The snapshot library as the backups mock needs it (set by snapshots.ts when the handlers are made). */
+  library: MockLibrary | null = null;
 
   /** Hosted mode (`?mock=hosted`): accounts, API keys, users and the server settings, in memory (accounts.ts). */
   readonly accounts: MockAccounts;

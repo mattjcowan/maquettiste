@@ -1,6 +1,6 @@
 // Hosted mode and named accounts (mock `?mock=hosted`): a viewer sees the editor read-only with a badge, and an administrator
 // creates a user (the link is shown once) and approves a sign-up request in Settings › Users. An empty server (`fresh`) shows the
-// first-run screen.
+// first-run screen. Settings › Backups takes a backup and keeps the bucket's secret without showing it.
 import { card, expect, openEditor, test } from "./fixtures";
 
 test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) => {
@@ -16,6 +16,7 @@ test("a viewer sees a read-only editor and the Viewer badge", async ({ page }) =
   // Users are for administrators.
   await page.getByTestId("rail-settings").click();
   await expect(page.getByRole("tab", { name: "Users" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Backups" })).toHaveCount(0);
 });
 
 test("a viewer is offered no way to create, delete or change an entity", async ({ page }) => {
@@ -58,6 +59,26 @@ test("an administrator creates a user and approves a request", async ({ page }) 
   // The last administrator cannot be demoted.
   await users.getByTestId("user-admin").getByRole("combobox").selectOption("viewer");
   await expect(users.getByTestId("users-error")).toHaveText("There must be at least one administrator.");
+});
+
+test("an administrator backs up now and saves a bucket whose secret then only shows as set", async ({ page }) => {
+  await openEditor(page, "/?mock=hosted");
+  await page.getByTestId("rail-settings").click();
+  await page.getByRole("tab", { name: "Backups" }).click();
+  const backups = page.getByTestId("backups-settings");
+  await expect(backups.getByText("No backups yet.")).toBeVisible();
+  await backups.getByTestId("backups-now").click();
+  await expect(backups.getByTestId("backup-row")).toHaveCount(1);
+  await expect(backups.getByTestId("backups-last-run")).toContainText("worked.");
+
+  await backups.getByLabel("Also copy each backup to an S3-compatible bucket").check();
+  await backups.getByLabel("Address", { exact: true }).fill("https://s3.example.com");
+  await backups.getByLabel("Bucket", { exact: true }).fill("company-backups");
+  await backups.getByLabel("Access key", { exact: true }).fill("AKIDEXAMPLE");
+  await backups.getByLabel("Secret key", { exact: true }).fill("a-secret-value");
+  await backups.getByTestId("backups-save").click();
+  await expect(backups.getByTestId("backups-secret-set")).toHaveText("set");
+  await expect(backups.getByLabel("Secret key", { exact: true })).toHaveValue("");
 });
 
 test("an empty server asks an administrator to set up its model, and tells others to wait", async ({ page }) => {

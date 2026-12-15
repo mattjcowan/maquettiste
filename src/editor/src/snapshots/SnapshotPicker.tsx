@@ -201,6 +201,7 @@ function SnapshotRow({ snapshot: s, shown, close, onOpen }: { snapshot: Snapshot
           </span>
           {s.published ? <Badge tone="success">Published</Badge> : null}
           {s.origin === "before-restore" ? <Badge tone="warning">Safety</Badge> : null}
+          {s.origin === "backup" ? <Badge data-testid="snapshot-backup-badge">Backup</Badge> : null}
           {s.includesPacks ? <Badge>Packs</Badge> : null}
           {shown ? <Badge tone="accent">shown</Badge> : null}
         </span>

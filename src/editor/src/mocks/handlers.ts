@@ -25,6 +25,7 @@ import { previewExpression } from "./model/expressionPreview";
 import { assistHandlers } from "./assist";
 import { snapshotHandlers } from "./snapshots";
 import { accountHandlers, sessionOf } from "./accounts";
+import { backupHandlers } from "./backups";
 // Recorded by the functions test of GET /api/validation/rules, which fails when the catalog changes without a new recording.
 import validationRules from "./recorded/validation-rules.json";
 
@@ -152,6 +153,7 @@ export function statefulHandlers(backend: MockBackend, baseUrl = "", recorded: R
       }),
     ),
     ...accountHandlers(backend, baseUrl),
+    ...backupHandlers(backend, baseUrl),
     http.get("/api/session", ({ response }) => response(200).json(sessionOf(backend))),
     http.post("/api/session", async ({ request, response }) => {
       const text = await request.text();

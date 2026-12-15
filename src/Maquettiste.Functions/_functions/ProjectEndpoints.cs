@@ -66,6 +66,17 @@ public static class ProjectEndpoints
             : null;
     }
 
+    /// <summary>Whether the server has no model yet (<see cref="ProjectInfo.Empty"/>, whatever the mode).</summary>
+    /// <param name="store">The model store.</param>
+    /// <param name="settings">The editor settings (the model root).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns><see langword="true"/> while there is no model.</returns>
+    public static async Task<bool> IsEmptyAsync(ModelStore store, EditorSettings settings, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return IsEmpty(await store.GetSnapshotAsync(ct).ConfigureAwait(false), settings);
+    }
+
     /// <summary>
     /// A model folder with no model yet: <c>maquettiste.json</c> was never written (its hash is the hash of no bytes), no element is
     /// loaded and no file is under <c>templates/</c>, <c>extensions/</c> or <c>branding/</c>. The settings hash is checked first, so a

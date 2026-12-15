@@ -221,7 +221,7 @@ internal sealed record SnapshotMetadata
     /// <summary>When it was taken, UTC, <c>yyyy-MM-ddTHH:mm:ssZ</c>.</summary>
     public required string CreatedUtc { get; init; }
 
-    /// <summary>Why it exists: <c>user</c>, or <c>before-restore</c> for the automatic safety snapshot.</summary>
+    /// <summary>Why it exists: <c>user</c>, <c>before-restore</c> for the automatic safety snapshot, or <c>backup</c> for a hosted server's backup.</summary>
     public string Origin { get; init; } = "user";
 
     /// <summary>Whether it is marked as ready for review.</summary>
