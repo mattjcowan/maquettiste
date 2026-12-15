@@ -390,3 +390,16 @@ about 26 MB per locale; 24 cores, WSL2), rounds 2 to 5 (the first is a cold proc
 
 Four complete locales add about 1.2 to 1.4 s to the cold load, against the ≤ 400 ms target of
 reference-types-seeds-localization.md section 5: the target is **not met** (see that section for the breakdown and next steps).
+
+
+## Load test (`load-test`)
+
+`dotnet run -c Release --project bench/Maquettiste.Bench -- load-test --url <server> --admin-password <password>
+[--admin-user admin] [--viewers 50] [--editors 10] [--duration 120] [--target-ms 300] [--no-realtime]` simulates people against a
+running hosted server (`docker compose -f docker/compose.hosted.yaml up -d`, a model loaded, see docs/hosting.md): it signs in as
+the admin (the password may come from `MAQUETTISTE_ADMIN_PASSWORD`), creates real viewer and editor accounts through the API, and
+deletes them at the end. Viewers load the project and the model index and read elements; editors read an entity and save a small
+change to its description with `If-Match`, each on its own entities, and each holds one realtime connection (the SignalR hub over a
+web socket; counted, not interpreted). It prints count, p50, p95 and max in milliseconds and the errors for page loads, element reads
+and saves. Exit 0 when the saves' p95 is within `--target-ms` and no save failed, 1 when not, 4 when it could not run. It is run by
+hand and before a release, and is in no workflow. The last measured run is in docs/hosting.md.

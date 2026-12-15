@@ -5800,6 +5800,8 @@ MAQUETTISTE_WORKSPACE="$(git rev-parse --abbrev-ref HEAD)" MAQUETTISTE_PORT=8081
 
 ### Backups on a hosted server
 
+The [hosting guide](hosting.md) covers running a hosted server end to end.
+
 A hosted server (`MAQUETTISTE_MODE=hosted`, see `docker/compose.hosted.yaml`) backs up its own model. Admins set it up in
 **Settings › Backups**:
 
@@ -5969,7 +5971,7 @@ maquettiste model stats
 maquettiste model export --kind entity --fields name,attributes --format ndjson > entities.ndjson
 maquettiste model export --resolved --scope tables --database main --format ndjson > tables.ndjson
 # a first line with the contract version, then one line per table, each with the table's columns, keys, foreign keys and indexes:
-# {"contract":"0.32.0","schema":"resolved-model.json"}
+# {"contract":"0.33.0","schema":"resolved-model.json"}
 # {"id":"01J92P0V0ETQKXXP951CMMNHH3@01J92P0V1QRN2181XM2ZWE02W4","kind":"table","name":"customers","database":"01J92P0V1QRN2181XM2ZWE02W4","table":{...}}
 ```
 
