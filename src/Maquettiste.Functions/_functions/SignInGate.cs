@@ -104,6 +104,15 @@ public static class SignInGate
                 return;
             }
 
+            // A form from one of the server's pages (the change-password page after the session expired): back to that page, which
+            // shows sign-in with the reason, instead of a JSON answer at an API address.
+            if (HttpMethods.IsPost(method) && IsForm(request.ContentType) && FormPaths.Contains(path.Value ?? "", StringComparer.OrdinalIgnoreCase))
+            {
+                var back = path.Equals("/api/account/password", StringComparison.OrdinalIgnoreCase) ? AccountPages.PasswordPath : "/";
+                await Write(context, new SessionEndpoints.SeeOther(AccountPages.WithError(back, "signed-out"))).ConfigureAwait(false);
+                return;
+            }
+
             await Write(context, Api.Problem("unauthenticated", "Sign in to use the editor.", StatusCodes.Status401Unauthorized)).ConfigureAwait(false);
             return;
         }
@@ -180,6 +189,7 @@ public static class SignInGate
         }
 
         var returnUrl = ReturnUrlOf(context);
+        error ??= AccountPages.ErrorOf(context);
         var message = error is null ? "" : $"<p class=\"error\">{WebUtility.HtmlEncode(error)}</p>";
         await WritePage(context, status, "Sign in to Maquettiste", "/api/session", $$"""
             <h1>Sign in to Maquettiste</h1>
@@ -192,13 +202,23 @@ public static class SignInGate
             """).ConfigureAwait(false);
     }
 
-    /// <summary>Where a sign-in from this request returns to: the page asked for, or <c>/</c> for an API request.</summary>
+    /// <summary>
+    /// Where a sign-in from this request returns to: the page asked for without a failed sign-in's <c>?error=</c>, or <c>/</c> for an API
+    /// request.
+    /// </summary>
     /// <param name="context">The request.</param>
     /// <returns>A local path.</returns>
     public static string ReturnUrlOf(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ? "/" : context.Request.Path + context.Request.QueryString;
+        var request = context.Request;
+        if (request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+            return "/";
+        if (!request.Query.ContainsKey(AccountPages.ErrorParameter))
+            return request.Path + request.QueryString;
+        var kept = request.Query.Where(p => !string.Equals(p.Key, AccountPages.ErrorParameter, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(p => p.Value.Select(v => KeyValuePair.Create(p.Key, v)));
+        return request.Path + QueryString.Create(kept);
     }
 
     /// <summary>

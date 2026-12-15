@@ -5,6 +5,18 @@ What each version added, newest first. Every version is a tag on the repository,
 [getting started](getting-started.md) page and the [update steps](getting-started.md#updating) say how to move to a new
 one.
 
+## 0.33.1 (2026-12-15)
+
+- **A wrong password keeps you on the sign-in page.** A failed sign-in, sign-up request, one-time link or password change
+  now goes back to its page with the reason, instead of leaving `/api/session` (or another API address) in the address bar.
+- **A blocked person's open editor goes to the sign-in page.** On a hosted server, when an account is blocked or deleted,
+  its password changes or its session ends, the open editor now goes to the sign-in page instead of showing the model. With
+  unsaved changes it stays and offers **Sign in again** in a new tab, so they can be saved after.
+- **Daily backups on a day the clocks change.** A backup time the clocks skip now runs when the gap ends (02:30 on a day
+  02:00 jumps to 03:00 runs at 03:00, not 03:30). A time that comes twice runs once, the first time.
+- **Snapshots and backups wait for a save in progress.** A snapshot or backup taken while a batch or a pack is being saved
+  now holds all of that save or none of it.
+
 ## 0.33.0 (2026-12-15)
 
 - **Hosted mode: one server for a whole company.** Set `MAQUETTISTE_MODE=hosted` (see `docker/compose.hosted.yaml`) and

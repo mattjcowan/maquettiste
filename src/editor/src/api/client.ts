@@ -51,6 +51,70 @@ export function onApiProblem(listener: ProblemListener): () => void {
   return () => problemListeners.delete(listener);
 }
 
+// Hosted mode: once a session read in this page said "hosted", a 401 means the session ended (account blocked or deleted,
+// password changed, cookie expired). The page then navigates to where it is, and the server answers with its sign-in page.
+// Only after a successful session read, and only once per page, so a page that cannot read its session never loops.
+// Never while something would be lost: unsaved drafts (the leave check sync.ts registers) or anything a beforeunload
+// listener warns about (template buffers, table changes); the "signed out" banner shows then, as it does in local mode.
+// A 403 (a role that cannot do something) never leaves the page.
+let hostedSession = false;
+let leavingForSignIn = false;
+const assignLocation = (url: string) => window.location.assign(url);
+let navigateTo: (url: string) => void = assignLocation;
+const alwaysLeave = () => true;
+let mayLeave: () => boolean = alwaysLeave;
+
+/** Records the mode a session read answered (endpoints.getSession). */
+export function noteSessionMode(mode: string): void {
+  hostedSession = mode === "hosted";
+}
+
+/** Whether this page signed in to a hosted server. */
+export function isHostedSession(): boolean {
+  return hostedSession;
+}
+
+/** Whether the page is on its way to the sign-in page (no banner is needed then). */
+export function isLeavingForSignIn(): boolean {
+  return leavingForSignIn;
+}
+
+/** Registers what must hold before the page may leave for sign-in (no unsaved drafts); returns the unregister. */
+export function setSignInLeaveCheck(check: () => boolean): () => void {
+  mayLeave = check;
+  return () => {
+    if (mayLeave === check) mayLeave = alwaysLeave;
+  };
+}
+
+/** Whether a beforeunload listener would warn: asked with a synthetic event, so no prompt is ever shown. */
+function pageWouldWarn(): boolean {
+  const probe = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(probe);
+  return probe.defaultPrevented;
+}
+
+/**
+ * Hosted mode: goes to the sign-in page with a full navigation, once, unless that would lose unsaved work. Does nothing in
+ * local mode. Returns whether the page is leaving.
+ */
+export function goToSignIn(): boolean {
+  if (!hostedSession) return false;
+  if (leavingForSignIn) return true;
+  if (!mayLeave() || pageWouldWarn()) return false;
+  leavingForSignIn = true;
+  navigateTo(window.location.pathname + window.location.search);
+  return true;
+}
+
+/** Tests: replaces the navigation (the real one without an argument) and forgets the mode, the leave check and a departure. */
+export function resetSignInNavigation(navigate: (url: string) => void = assignLocation): void {
+  navigateTo = navigate;
+  hostedSession = false;
+  leavingForSignIn = false;
+  mayLeave = alwaysLeave;
+}
+
 /** The refusal the sign-in gate would answer for a request that a snapshot cannot serve, raised before it leaves the page. */
 export function snapshotRefusal(kind: "unsupported" | "read-only" | string, id: string): ApiProblem {
   const readOnly = kind === "read-only";
@@ -103,6 +167,7 @@ const contract: Middleware = {
         body = null;
       }
       const problem = new ApiProblem(response.status, body);
+      if (problem.status === 401) goToSignIn();
       for (const listener of problemListeners) listener(problem);
       throw problem;
     }

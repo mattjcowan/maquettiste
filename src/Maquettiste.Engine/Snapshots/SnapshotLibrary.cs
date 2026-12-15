@@ -105,7 +105,9 @@ public sealed partial class SnapshotLibrary
     /// <summary>
     /// Takes a snapshot of the working model: every document under <c>maquettiste.json</c>, <c>model/</c>, <c>extensions/</c> and
     /// <c>branding/</c>, and <c>templates/</c> when asked, read from disk in parallel chunks and streamed into the archive (never the
-    /// whole model in memory at once). The archive is written beside its final name and renamed into place.
+    /// whole model in memory at once). The archive is written beside its final name and renamed into place. The documents are read
+    /// between writes (<see cref="ModelStore.ReadBetweenWritesAsync{T}"/>, and the pack write gate when it holds the packs), so a save,
+    /// batch or pack save in progress finishes first.
     /// </summary>
     /// <param name="request">The name, description, author and whether to hold the packs.</param>
     /// <param name="ct">Cancellation.</param>
@@ -348,7 +350,13 @@ public sealed partial class SnapshotLibrary
             SnapshotMetadata metadata;
             IReadOnlyList<SnapshotIndexRow> rows;
             await using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024))
-                (metadata, rows) = await WriteArchiveAsync(live, request, origin, created, stream, ct).ConfigureAwait(false);
+            {
+                // Between writes while the documents are read: a batch or pack save in progress finishes first, so the snapshot never
+                // holds half of it. The archive streams as it reads (never the whole model in memory), so its writing is inside too;
+                // the rename and anything the caller does next (a backup's bucket copy) are not.
+                (metadata, rows) = await BetweenWritesAsync(request.IncludePacks, () => WriteArchiveAsync(live, request, origin, created, stream, ct), ct)
+                    .ConfigureAwait(false);
+            }
 
             File.Move(temp, final, overwrite: false);
             return (InfoOf(id, metadata, new FileInfo(final).Length), rows);
@@ -384,13 +392,22 @@ public sealed partial class SnapshotLibrary
         var created = _options.EffectiveTimeProvider.GetUtcNow().ToUniversalTime();
         var unreadable = new System.Collections.Concurrent.ConcurrentBag<string>();
         // Under the store's write gate: a batch save in progress finishes first, so the archive never holds half of it.
-        var (metadata, _) = await _store.ReadBetweenWritesAsync(() => WriteArchiveAsync(live, request, "user", created, output, ct,
+        var (metadata, _) = await BetweenWritesAsync(request.IncludePacks, () => WriteArchiveAsync(live, request, "user", created, output, ct,
             async (path, token) => Canonical(path, await live.ReadAsync(path, token).ConfigureAwait(false), unreadable),
             () => unreadable.IsEmpty ? null : new InvalidDataException(
                 "These files are not valid JSON, so the model was not exported: " + string.Join(", ", unreadable.Order(StringComparer.Ordinal).Select(_paths.ToRepoPath))
                 + ". Fix them (maquettiste validate says where) and export again.")), ct).ConfigureAwait(false);
         return InfoOf(Working, metadata, 0);
     }
+
+    /// <summary>
+    /// Runs a read of the working model under the store's write gate and, when it holds the packs, the pack write gate too: the pack
+    /// gate first, then the store's, the order a pack rename takes them in.
+    /// </summary>
+    private Task<T> BetweenWritesAsync<T>(bool packs, Func<Task<T>> read, CancellationToken ct) =>
+        packs
+            ? PackAuthoring.ReadBetweenPackWritesAsync(() => _store.ReadBetweenWritesAsync(read, ct), ct)
+            : _store.ReadBetweenWritesAsync(read, ct);
 
     /// <summary>A document's canonical bytes for an export: settings, elements, locale shards and custom kinds; any other file as it is.</summary>
     private byte[]? Canonical(string path, byte[]? bytes, System.Collections.Concurrent.ConcurrentBag<string> unreadable)

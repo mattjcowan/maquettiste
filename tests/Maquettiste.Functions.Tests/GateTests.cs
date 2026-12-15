@@ -247,7 +247,7 @@ public sealed class GateTests
     }
 
     [Fact]
-    public async Task The_sign_in_form_redirects_to_a_local_return_url_or_shows_the_page_again()
+    public async Task The_sign_in_form_redirects_to_a_local_return_url_or_back_to_the_page_with_the_reason()
     {
         await using var host = EditorHost.Create(EditorHost.WithToken);
         static TestRequest Form(string body) => TestRequest.FromElsewhere("POST", "/api/session")
@@ -255,6 +255,8 @@ public sealed class GateTests
 
         var ok = await host.SendAsync(Form("token=" + EditorHost.Token + "&returnUrl=%2Fentities%3Fsel%3D1"));
         var offsite = await host.SendAsync(Form("token=" + EditorHost.Token + "&returnUrl=%2F%2Fevil.example"));
+        var backslash = await host.SendAsync(Form("token=" + EditorHost.Token + "&returnUrl=%2F%5Cevil.example"));
+        var control = await host.SendAsync(Form("token=" + EditorHost.Token + "&returnUrl=%2Fa%0D%0ASet-Cookie%3Ax"));
         var wrong = await host.SendAsync(Form("token=guess&returnUrl=%2F"));
 
         Assert.Equal(303, ok.Status);
@@ -263,9 +265,13 @@ public sealed class GateTests
         Contract.AssertResponse(ok, "/api/session");
         Assert.Equal(303, offsite.Status);
         Assert.Equal("/", offsite.Headers.Location.ToString());
-        Assert.Equal(401, wrong.Status);
-        Assert.StartsWith("text/html", wrong.ContentType, StringComparison.Ordinal);
-        Assert.Contains("not the editor token", wrong.Text, StringComparison.Ordinal);
+        Assert.Equal("/", backslash.Headers.Location.ToString());
+        Assert.Equal("/", control.Headers.Location.ToString());
+        Assert.Equal(303, wrong.Status);
+        Assert.Equal("/?error=bad-token", wrong.Headers.Location.ToString());
+        var page = await host.SendAsync(TestRequest.FromElsewhere("GET", "/?error=bad-token"));
+        Assert.StartsWith("text/html", page.ContentType, StringComparison.Ordinal);
+        Assert.Contains("not the editor token", page.Text, StringComparison.Ordinal);
     }
 
     [Fact]

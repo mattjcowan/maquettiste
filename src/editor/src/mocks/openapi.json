@@ -276,7 +276,7 @@
         ],
         "operationId": "signIn",
         "summary": "Sign in with the editor token (local mode) or a user name and password (hosted mode)",
-        "description": "The caller receives the host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the\n`Host` header names a port: browsers share a host's cookies across its ports, so two editors on one host keep a\nsession each), protected with the host's data-protection keys and honoured for 7 days. The sign-in page posts the\nsame fields as a form.\n\nLocal mode: the caller presents `MAQUETTISTE_EDITOR_TOKEN` (`token`); the cookie is bound to a fingerprint of the\ntoken, so rotating the token ends every session. On an open editor nothing is checked and no cookie is set.\n\nHosted mode: the caller presents `username` (any case) and `password`; the cookie carries the account id, its\nsecurity stamp and the issue time. A pending account answers 403 `account-pending` (\"Your account is waiting for\nan administrator's approval\") and a blocked one 403 `account-blocked` (\"This account cannot sign in\"), only\nafter the right password. An account that must change its password is signed in with\n`user.mustChangePassword` true (the form redirects to `/account/password`).\n",
+        "description": "The caller receives the host-only, `HttpOnly`, `SameSite=Strict` cookie `mq_session` (`mq_session_<port>` when the\n`Host` header names a port: browsers share a host's cookies across its ports, so two editors on one host keep a\nsession each), protected with the host's data-protection keys and honoured for 7 days. The sign-in page posts the\nsame fields as a form. A failed form post answers 303 back to the page it came from (its `returnUrl`) with the\nreason's code in `?error=` (`bad-token`, `bad-credentials`, `account-pending`, `account-blocked`,\n`too-many-attempts`), which the sign-in page shows as fixed text; JSON callers get the problems below.\n\nLocal mode: the caller presents `MAQUETTISTE_EDITOR_TOKEN` (`token`); the cookie is bound to a fingerprint of the\ntoken, so rotating the token ends every session. On an open editor nothing is checked and no cookie is set.\n\nHosted mode: the caller presents `username` (any case) and `password`; the cookie carries the account id, its\nsecurity stamp and the issue time. A pending account answers 403 `account-pending` (\"Your account is waiting for\nan administrator's approval\") and a blocked one 403 `account-blocked` (\"This account cannot sign in\"), only\nafter the right password. An account that must change its password is signed in with\n`user.mustChangePassword` true (the form redirects to `/account/password`).\n",
         "security": [],
         "x-maquettiste-role": "anonymous",
         "requestBody": {
@@ -314,7 +314,7 @@
             }
           },
           "303": {
-            "description": "Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password.",
+            "description": "Form post signed in; redirects to `/` (or the `returnUrl` field when it is a local path), or to `/account/password` when the account must change its password. A failed form post redirects back to that page with `?error=<code>`.",
             "headers": {
               "Location": {
                 "schema": {
@@ -324,7 +324,7 @@
             }
           },
           "401": {
-            "description": "A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers the sign-in page again with the message.",
+            "description": "A wrong editor token (`bad-token`, local mode) or a wrong user name or password (`bad-credentials`, hosted mode). A form post answers 303 instead.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -384,7 +384,7 @@
         ],
         "operationId": "requestAccount",
         "summary": "Ask for an account (hosted mode, when sign-up requests are on)",
-        "description": "Creates a `pending` viewer an admin approves (`POST /api/users/{id}/approve`) or rejects (`DELETE /api/users/{id}`).\nIt cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and answers\nthe page with \"Request sent. An administrator will approve it.\" Failed requests count toward the sign-in throttle.\n",
+        "description": "Creates a `pending` viewer an admin approves (`POST /api/users/{id}/approve`) or rejects (`DELETE /api/users/{id}`).\nIt cannot sign in until approved. The `/signup` page posts the same fields as a form (with `confirm`) and is\nredirected to `/signup?sent=1` (\"Request sent. An administrator will approve it.\"), or on failure to\n`/signup?error=<code>`. Failed requests count toward the sign-in throttle.\n",
         "security": [],
         "x-maquettiste-role": "anonymous",
         "requestBody": {
@@ -411,6 +411,16 @@
         "responses": {
           "202": {
             "description": "The request is recorded; an admin approves it."
+          },
+          "303": {
+            "description": "Form post; redirects to `/signup?sent=1`, or to `/signup?error=<code>` when it failed.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -451,7 +461,7 @@
         ],
         "operationId": "acceptInvite",
         "summary": "Set a password with a one-time link and sign in (hosted mode)",
-        "description": "`token` is the last segment of the link (`/invite/<token>`) an admin gave out. Sets the password, uses up the link,\nclears `mustChangePassword` and signs in (the session cookie, as `POST /api/session`). The `/invite/<token>` page\nposts the same fields as a form (with `confirm`) and redirects to `/`. A link lasts 7 days; a newer link for the\nsame account replaces it.\n",
+        "description": "`token` is the last segment of the link (`/invite/<token>`) an admin gave out. Sets the password, uses up the link,\nclears `mustChangePassword` and signs in (the session cookie, as `POST /api/session`). The `/invite/<token>` page\nposts the same fields as a form (with `confirm`) and redirects to `/`, or on failure back to the page with\n`?error=<code>`. A link lasts 7 days; a newer link for the\nsame account replaces it.\n",
         "security": [],
         "x-maquettiste-role": "anonymous",
         "requestBody": {
@@ -481,7 +491,7 @@
             }
           },
           "303": {
-            "description": "Form post; redirects to `/`.",
+            "description": "Form post; redirects to `/`, or back to its page with `?error=<code>` when it failed.",
             "headers": {
               "Location": {
                 "schema": {
@@ -528,7 +538,7 @@
         ],
         "operationId": "changePassword",
         "summary": "Change the caller's own password (hosted mode)",
-        "description": "Needs the current password, also when the account must change it (after a temporary password from an admin).\nClears `mustChangePassword` and changes the account's security stamp, so its other sessions end; the caller's\ncookie is issued again. The `/account/password` page posts the same fields as a form (with `confirm`) and\nredirects to `/`. Reachable while the account must change its password. Five wrong current passwords a minute\nfrom one address answer 429.\n",
+        "description": "Needs the current password, also when the account must change it (after a temporary password from an admin).\nClears `mustChangePassword` and changes the account's security stamp, so its other sessions end; the caller's\ncookie is issued again. The `/account/password` page posts the same fields as a form (with `confirm`) and\nredirects to `/`, or on failure back to the page with `?error=<code>`. Reachable while the account must change its password. Five wrong current passwords a minute\nfrom one address answer 429.\n",
         "x-maquettiste-role": "viewer",
         "requestBody": {
           "required": true,
@@ -557,7 +567,7 @@
             }
           },
           "303": {
-            "description": "Form post; redirects to `/`.",
+            "description": "Form post; redirects to `/`, or back to its page with `?error=<code>` when it failed.",
             "headers": {
               "Location": {
                 "schema": {
@@ -2774,7 +2784,7 @@
                   "enums": {
                     "summary": "GET /api/model/resolved?scope=enums on the billing fixture",
                     "value": {
-                      "contract": "0.33.0",
+                      "contract": "0.33.1",
                       "schema": "resolved-model.json",
                       "items": [
                         {
@@ -2839,7 +2849,7 @@
                   "entity": {
                     "summary": "GET /api/model/resolved?scope=entities&limit=1&cursor=... (Product, two of its five attributes shown)",
                     "value": {
-                      "contract": "0.33.0",
+                      "contract": "0.33.1",
                       "schema": "resolved-model.json",
                       "items": [
                         {
